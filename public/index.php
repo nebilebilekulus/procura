@@ -109,12 +109,20 @@ if ($path === '/login' && $method === 'POST') {
 }
 
 if ($path === '/select-organization' && $method === 'GET') {
-    if (!isset($_SESSION['user_id'], $_SESSION['memberships'])) {
+    if (!isset($_SESSION['user_id'])) {
         redirectTo('/login');
     }
 
+    // Refresh membership state so revoked access cannot remain selectable.
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    if (!$memberships) {
+        Session::destroy();
+        redirectTo('/login');
+    }
+    $_SESSION['memberships'] = $memberships;
+
     $options = '';
-    foreach ($_SESSION['memberships'] as $membership) {
+    foreach ($memberships as $membership) {
         $id = Html::escape((string) $membership['membership_id']);
         $name = Html::escape((string) $membership['organization_name']);
         $options .= '<option value="' . $id . '">' . $name . '</option>';
@@ -131,7 +139,7 @@ if ($path === '/select-organization' && $method === 'GET') {
 }
 
 if ($path === '/select-organization' && $method === 'POST') {
-    if (!isset($_SESSION['user_id'], $_SESSION['memberships'])) {
+    if (!isset($_SESSION['user_id'])) {
         redirectTo('/login');
     }
     if (!Csrf::verify($_POST['_csrf'] ?? null)) {
@@ -139,9 +147,17 @@ if ($path === '/select-organization' && $method === 'POST') {
         renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
     }
 
+    // Never trust the membership list stored in the session for authorization.
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    if (!$memberships) {
+        Session::destroy();
+        redirectTo('/login');
+    }
+    $_SESSION['memberships'] = $memberships;
+
     $selectedId = (string) ($_POST['membership_id'] ?? '');
     $selected = null;
-    foreach ($_SESSION['memberships'] as $membership) {
+    foreach ($memberships as $membership) {
         if (hash_equals((string) $membership['membership_id'], $selectedId)) {
             $selected = $membership;
             break;
@@ -173,6 +189,34 @@ if ($path === '/app' && $method === 'GET') {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
     }
+
+    // Revalidate the active user, membership and organization on every
+    // protected request. Session values alone are not proof of authorization.
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    if (!$memberships) {
+        Session::destroy();
+        redirectTo('/login');
+    }
+
+    $activeMembership = null;
+    foreach ($memberships as $membership) {
+        if (
+            hash_equals((string) $membership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $membership['organization_id'], (string) $_SESSION['organization_id'])
+        ) {
+            $activeMembership = $membership;
+            break;
+        }
+    }
+
+    if ($activeMembership === null) {
+        unset($_SESSION['membership_id'], $_SESSION['organization_id'], $_SESSION['organization_name']);
+        $_SESSION['memberships'] = $memberships;
+        redirectTo('/select-organization');
+    }
+
+    $_SESSION['organization_name'] = $activeMembership['organization_name'];
+    $_SESSION['memberships'] = $memberships;
 
     $name = Html::escape((string) ($_SESSION['user_name'] ?? 'Korisnik'));
     $organization = Html::escape((string) ($_SESSION['organization_name'] ?? 'Organizacija'));
