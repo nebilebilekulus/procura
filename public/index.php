@@ -289,7 +289,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         $editMapping = null;
         $editId = trim((string) ($_GET['edit_mapping'] ?? ''));
         foreach ($mappings as $mapping) {
-            if ($mapping['id'] === $editId && (int) $mapping['is_active'] === 1) { $editMapping = $mapping; break; }
+            if ($mapping['id'] === $editId) { $editMapping = $mapping; break; }
         }
         $supplierOptions = '<option value="">Izaberite dobavljača</option>';
         foreach ($supplierRows as $supplier) {
@@ -336,7 +336,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         foreach ($mappings as $mapping) {
             $active = (int) $mapping['is_active'] === 1;
             $mappingTable .= '<tr><td>' . Html::escape((string) $mapping['product_name']) . '</td><td>' . Html::escape((string) $mapping['supplier_name']) . '</td><td>' . Html::escape((string) ($mapping['supplier_sku'] ?? '—')) . '</td><td>' . Html::escape((string) $mapping['order_unit_symbol']) . ' × ' . Html::escape((string) $mapping['units_per_order_unit']) . '</td><td>' . ((int) $mapping['is_preferred'] === 1 ? 'Da' : 'Ne') . '</td><td>' . ($active ? 'Aktivna' : 'Neaktivna') . '</td><td>' .
-                ($canManage && $active ? '<div class="actions"><a href="/suppliers?edit_mapping=' . rawurlencode((string) $mapping['id']) . '">Izmeni</a><form method="post" action="/suppliers/mapping-deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="mapping_id" value="' . Html::escape((string) $mapping['id']) . '"><button class="inline danger" type="submit">Deaktiviraj</button></form></div>' : '—') . '</td></tr>';
+                ($canManage ? '<div class="actions"><a href="/suppliers?edit_mapping=' . rawurlencode((string) $mapping['id']) . '">' . ($active ? 'Izmeni' : 'Reaktiviraj / izmeni') . '</a>' . ($active ? '<form method="post" action="/suppliers/mapping-deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="mapping_id" value="' . Html::escape((string) $mapping['id']) . '"><button class="inline danger" type="submit">Deaktiviraj</button></form>' : '') . '</div>' : '—') . '</td></tr>';
         }
         $notice = isset($_GET['saved']) ? '<p class="notice">Dobavljač je dodat.</p>' : '';
         if (isset($_GET['mapped'])) { $notice = '<p class="notice">Veza proizvoda i dobavljača je sačuvana.</p>'; }
