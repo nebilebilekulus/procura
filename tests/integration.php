@@ -368,6 +368,72 @@ try {
     $preservedWorkbook = PROCURA_ROOT . '/storage/imports/' . $organizationA . '/' . $importBatchId . '.xlsx';
     if (is_file($preservedWorkbook)) { unlink($preservedWorkbook); }
 
+    // A conflict introduced after approval must roll back every product in the batch.
+    $rollbackWorkbook = new Spreadsheet();
+    $rollbackSheet = $rollbackWorkbook->getActiveSheet();
+    $rollbackSheet->setTitle('ARTIKLI');
+    foreach ($headers as $column => $header) {
+        $rollbackSheet->setCellValue(Coordinate::stringFromColumnIndex($column + 1) . '1', $header);
+    }
+    $rollbackSkuOne = 'RB1-' . bin2hex(random_bytes(4));
+    $rollbackSkuTwo = 'RB2-' . bin2hex(random_bytes(4));
+    $rollbackNameOne = 'Rollback prvi proizvod ' . bin2hex(random_bytes(3));
+    $rollbackNameTwo = 'Rollback drugi proizvod ' . bin2hex(random_bytes(3));
+    foreach ([
+        [$rollbackSkuOne, $rollbackNameOne, 'Test kategorija izmenjena', '', 'Test unit', 'Da', 'Rollback test 1'],
+        [$rollbackSkuTwo, $rollbackNameTwo, 'Test kategorija izmenjena', '', 'Test unit', 'Da', 'Rollback test 2'],
+    ] as $rowIndex => $values) {
+        foreach ($values as $column => $value) {
+            $rollbackSheet->setCellValue(
+                Coordinate::stringFromColumnIndex($column + 1) . (string) ($rowIndex + 2),
+                $value
+            );
+        }
+    }
+    $rollbackTemporaryBase = tempnam(sys_get_temp_dir(), 'procura-rollback-');
+    $rollbackWorkbookPath = $rollbackTemporaryBase . '.xlsx';
+    unlink($rollbackTemporaryBase);
+    (new Xlsx($rollbackWorkbook))->save($rollbackWorkbookPath);
+    $rollbackWorkbook->disconnectWorksheets();
+    $rollbackBatchId = $importService->stageXlsx(
+        $membershipA, $organizationA, $rollbackWorkbookPath, 'integration-rollback.xlsx'
+    );
+    unlink($rollbackWorkbookPath);
+    foreach ([2, 3] as $sourceRow) {
+        $importService->resolveRow(
+            $membershipA, $organizationA, $rollbackBatchId, $sourceRow,
+            $categoryId, $unitId, 'not_applicable', null, 1, true
+        );
+    }
+    $importService->approveBatch($membershipA, $organizationA, $rollbackBatchId, 3);
+    $catalog->createProduct(
+        $membershipA, $organizationA, 'Konflikt nakon odobrenja', $unitId, $categoryId, $rollbackSkuTwo
+    );
+
+    $atomicApplyRejected = false;
+    try {
+        $importService->applyBatch($membershipA, $organizationA, $rollbackBatchId);
+    } catch (InvalidArgumentException) {
+        $atomicApplyRejected = true;
+    }
+    $rollbackFirstProduct = $db->prepare(
+        'SELECT COUNT(*) FROM products WHERE organization_id = :org AND sku = :sku'
+    );
+    $rollbackFirstProduct->execute(['org' => $organizationA, 'sku' => $rollbackSkuOne]);
+    $rollbackBatchAfterFailure = $importService->getBatch(
+        $membershipA, $organizationA, $rollbackBatchId
+    );
+    $assert(
+        'catalog_import_rolls_back_all_rows_when_late_conflict_occurs',
+        $atomicApplyRejected
+        && (int) $rollbackFirstProduct->fetchColumn() === 0
+        && $rollbackBatchAfterFailure['status'] === 'approved'
+        && $rollbackBatchAfterFailure['rows'][0]['applied_product_id'] === null
+        && $rollbackBatchAfterFailure['rows'][1]['applied_product_id'] === null
+    );
+    $rollbackPreservedWorkbook = PROCURA_ROOT . '/storage/imports/' . $organizationA . '/' . $rollbackBatchId . '.xlsx';
+    if (is_file($rollbackPreservedWorkbook)) { unlink($rollbackPreservedWorkbook); }
+
     $emptyCategoryId = $catalog->createCategory($membershipA, $organizationA, 'Kategorija za deaktivaciju');
     $catalog->deactivateCategory($membershipA, $organizationA, $emptyCategoryId);
     $inactiveCategory = array_values(array_filter(
