@@ -81,3 +81,18 @@ The audit writer is available as an application service, but it is not yet wired
 into every business workflow. Each workflow must add its event in the same
 transaction as the corresponding write before that workflow is considered
 audited.
+
+
+## Catalog import mapping and apply
+- Apply migration 0005 on a disposable MariaDB test database after migrations 0001–0004.
+- Resolve each staged row explicitly: category or no-category, base unit, supplier disposition, and active flag.
+- Verify missing required source fields and duplicate IDs/names remain blocking.
+- Verify unknown unit/category can be resolved without editing the source snapshot.
+- Verify supplier-source resolution does not create a supplier product mapping or infer pack conversion.
+- Change a row after approval and confirm batch version increments and approval is cleared.
+- Approve only the current batch version; stale version approval must fail.
+- Apply an approved batch and verify products, row links, batch status and audit events commit together.
+- Force one duplicate/conflicting row during apply and verify the entire transaction rolls back.
+- Verify cross-tenant batch, category, supplier and product references are rejected.
+- Verify an applied batch cannot be edited or applied a second time.
+- Verify preview pagination before using imports larger than 500 rows.
