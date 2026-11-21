@@ -338,8 +338,8 @@ try {
         'SELECT COUNT(*) FROM audit_logs
          WHERE organization_id = :organization_id
            AND actor_membership_id = :membership_id
-           AND action IN (\'catalog.category.created\', \'catalog.product.created\',
-                          \'supplier.created\', \'supplier.product_mapping.created\',
+           AND action IN (\'catalog.category.created\', \'catalog.product.created\', \'catalog.product.updated\',
+                          \'supplier.created\', \'supplier.updated\', \'supplier.product_mapping.created\',
                           \'supplier.product_mapping.preference_changed\')'
     );
     $auditCount->execute(['organization_id' => $organizationA, 'membership_id' => $membershipA]);
