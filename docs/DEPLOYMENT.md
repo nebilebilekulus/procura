@@ -6,9 +6,11 @@
 2. Keep application source, .env and storage outside the public document root where hosting permits.
 3. Set the document root to the project's public directory.
 4. Create a private .env file from .env.example outside the public directory.
-5. Enter database credentials only in that private .env file.
-6. Set file permissions so the web process can read .env but it is not web-accessible.
-7. Confirm HTTPS is active.
+5. Generate a unique APP_KEY with at least 32 random characters (for example, a 64-character hexadecimal value from a cryptographically secure generator). Never reuse the example value.
+6. Keep APP_KEY stable; changing it invalidates stored login-throttle fingerprints.
+7. Enter database credentials only in that private .env file.
+8. Set file permissions so the web process can read .env but it is not web-accessible.
+9. Confirm HTTPS is active.
 
 ## Database safety
 
@@ -25,4 +27,5 @@ The initial schema file is authored but has not yet been run on the hosting acco
 ## Health checks
 
 - /health returns an application status only.
-- /health/database checks database connectivity and does not reveal hostnames, usernames, SQL errors or credentials. Restrict or remove this route before public production use if the hosting environment does not provide an access-control layer.
+- /health does not connect to the database and reveals no infrastructure details.
+- Login requires migration 0002 and a configured APP_KEY. The initial login flow is implemented but has not yet passed integration testing on MariaDB.
