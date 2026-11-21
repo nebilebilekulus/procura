@@ -1,0 +1,313 @@
+<?php
+declare(strict_types=1);
+
+namespace Procura\Purchasing;
+
+use DateTimeImmutable;
+use InvalidArgumentException;
+use PDO;
+use Procura\Audit\AuditLogger;
+use Procura\Auth\Authorization;
+use Procura\Core\Database;
+use RuntimeException;
+use Throwable;
+
+final class PurchaseOrderService
+{
+    /**
+     * Each PO line is allocated in full to location demand. A draft does not
+     * change requisition status; only markOrdered() commits the demand state.
+     *
+     * @param array<int,array{product_id:string,quantity:string|int|float,unit_id:string,allocations:array<int,array{requisition_item_id:string,quantity:string|int|float}>,unit_price?:string|int|float|null,note?:?string}> $items
+     */
+    public function createDraft(
+        string $membershipId,
+        string $organizationId,
+        string $supplierId,
+        array $items,
+        ?string $note = null,
+        ?string $expectedDeliveryAt = null
+    ): array {
+        $this->authorize($membershipId, $organizationId, 'purchase_order.manage');
+        if ($items === [] || count($items) > 100) {
+            throw new InvalidArgumentException('A purchase order must contain between 1 and 100 lines.');
+        }
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $supplierQuery = $db->prepare(
+                'SELECT id, currency FROM suppliers
+                 WHERE id = :supplier AND organization_id = :org AND is_active = 1 FOR UPDATE'
+            );
+            $supplierQuery->execute(['supplier' => $supplierId, 'org' => $organizationId]);
+            $supplier = $supplierQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$supplier) {
+                throw new InvalidArgumentException('Supplier is not active in this organization.');
+            }
+
+            $poId = self::uuid();
+            $poNumber = 'PO-' . gmdate('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
+            $db->prepare(
+                'INSERT INTO purchase_orders
+                 (id, organization_id, supplier_id, order_number, status, created_by_membership_id,
+                  expected_delivery_at, currency, note, created_at, updated_at)
+                 VALUES (:id, :org, :supplier, :number, \'draft\', :member,
+                         :expected, :currency, :note, UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+            )->execute([
+                'id' => $poId, 'org' => $organizationId, 'supplier' => $supplierId,
+                'number' => $poNumber, 'member' => $membershipId,
+                'expected' => self::dateTime($expectedDeliveryAt),
+                'currency' => $supplier['currency'],
+                'note' => self::nullableText($note, 2000, 'Purchase order note'),
+            ]);
+
+            $poItemIds = [];
+            foreach ($items as $item) {
+                if (!is_array($item)) {
+                    throw new InvalidArgumentException('Invalid purchase order line.');
+                }
+                $productId = trim((string) ($item['product_id'] ?? ''));
+                $unitId = trim((string) ($item['unit_id'] ?? ''));
+                $quantity = self::quantity($item['quantity'] ?? null);
+                $allocations = $item['allocations'] ?? null;
+                if ($productId === '' || $unitId === '' || !is_array($allocations) || $allocations === []) {
+                    throw new InvalidArgumentException('Each purchase order line needs a product, unit and at least one demand allocation.');
+                }
+
+                $productQuery = $db->prepare(
+                    'SELECT id FROM products WHERE id = :id AND organization_id = :org AND is_active = 1'
+                );
+                $productQuery->execute(['id' => $productId, 'org' => $organizationId]);
+                if ($productQuery->fetchColumn() === false) {
+                    throw new InvalidArgumentException('Product is not active in this organization.');
+                }
+
+                $poItemId = self::uuid();
+                $price = $item['unit_price'] ?? null;
+                if ($price !== null && (!is_string($price) && !is_int($price) && !is_float($price))) {
+                    throw new InvalidArgumentException('Invalid unit price.');
+                }
+                if ($price !== null && !preg_match('/^\d{1,14}(?:\.\d{1,4})?$/', (string) $price)) {
+                    throw new InvalidArgumentException('Unit price must be a non-negative decimal with at most four decimal places.');
+                }
+                $db->prepare(
+                    'INSERT INTO purchase_order_items
+                     (id, organization_id, purchase_order_id, product_id, quantity, unit_id,
+                      unit_price, note, created_at)
+                     VALUES (:id, :org, :po, :product, :quantity, :unit, :price, :note, UTC_TIMESTAMP())'
+                )->execute([
+                    'id' => $poItemId, 'org' => $organizationId, 'po' => $poId,
+                    'product' => $productId, 'quantity' => $quantity, 'unit' => $unitId,
+                    'price' => $price,
+                    'note' => self::nullableText(isset($item['note']) ? (string) $item['note'] : null, 500, 'Purchase order line note'),
+                ]);
+
+                $seenDemand = [];
+                foreach ($allocations as $allocation) {
+                    if (!is_array($allocation)) {
+                        throw new InvalidArgumentException('Invalid demand allocation.');
+                    }
+                    $reqItemId = trim((string) ($allocation['requisition_item_id'] ?? ''));
+                    $allocatedQuantity = self::quantity($allocation['quantity'] ?? null);
+                    if ($reqItemId === '' || isset($seenDemand[$reqItemId])) {
+                        throw new InvalidArgumentException('Each demand line may appear only once per purchase order line.');
+                    }
+                    $seenDemand[$reqItemId] = true;
+
+                    $demandQuery = $db->prepare(
+                        'SELECT ri.product_id, ri.unit_id, ri.requested_quantity, ri.status, r.location_id
+                         FROM requisition_items ri
+                         INNER JOIN requisitions r
+                           ON r.id = ri.requisition_id AND r.organization_id = ri.organization_id
+                         WHERE ri.id = :item AND ri.organization_id = :org FOR UPDATE'
+                    );
+                    $demandQuery->execute(['item' => $reqItemId, 'org' => $organizationId]);
+                    $demand = $demandQuery->fetch(PDO::FETCH_ASSOC);
+                    if (!$demand || $demand['product_id'] !== $productId || $demand['unit_id'] !== $unitId
+                        || !in_array($demand['status'], ['requested', 'ordered_pending_delivery'], true)) {
+                        throw new InvalidArgumentException('Allocation must match an active requisition line with the same product and base unit.');
+                    }
+                    if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $demand['location_id'])) {
+                        throw new RuntimeException('You are not authorized for every location included in this purchase order.');
+                    }
+
+                    $remainingQuery = $db->prepare(
+                        'SELECT CAST(
+                           CAST(:requested AS DECIMAL(18,4)) -
+                           COALESCE((SELECT SUM(poa.allocated_quantity)
+                             FROM purchase_order_allocations poa
+                             INNER JOIN purchase_order_items poi
+                               ON poi.id = poa.purchase_order_item_id AND poi.organization_id = poa.organization_id
+                             INNER JOIN purchase_orders po
+                               ON po.id = poi.purchase_order_id AND po.organization_id = poi.organization_id
+                             WHERE poa.requisition_item_id = :item AND poa.organization_id = :org
+                               AND po.status <> \'cancelled\'), 0)
+                         AS DECIMAL(18,4)) AS remaining_quantity'
+                    );
+                    $remainingQuery->execute([
+                        'requested' => $demand['requested_quantity'], 'item' => $reqItemId, 'org' => $organizationId,
+                    ]);
+                    $remaining = (string) $remainingQuery->fetchColumn();
+                    $compare = $db->prepare(
+                        'SELECT CAST(:requested AS DECIMAL(18,4)) <= CAST(:remaining AS DECIMAL(18,4))'
+                    );
+                    $compare->execute(['requested' => $allocatedQuantity, 'remaining' => $remaining]);
+                    if ((int) $compare->fetchColumn() !== 1) {
+                        throw new InvalidArgumentException('Allocation exceeds the unallocated requested quantity.');
+                    }
+
+                    $db->prepare(
+                        'INSERT INTO purchase_order_allocations
+                         (id, organization_id, purchase_order_item_id, requisition_item_id, allocated_quantity, created_at)
+                         VALUES (:id, :org, :po_item, :req_item, :quantity, UTC_TIMESTAMP())'
+                    )->execute([
+                        'id' => self::uuid(), 'org' => $organizationId, 'po_item' => $poItemId,
+                        'req_item' => $reqItemId, 'quantity' => $allocatedQuantity,
+                    ]);
+                }
+
+                $sumQuery = $db->prepare(
+                    'SELECT CAST(COALESCE(SUM(allocated_quantity), 0) AS DECIMAL(18,4)) = CAST(:quantity AS DECIMAL(18,4))
+                     FROM purchase_order_allocations
+                     WHERE purchase_order_item_id = :item AND organization_id = :org'
+                );
+                $sumQuery->execute(['quantity' => $quantity, 'item' => $poItemId, 'org' => $organizationId]);
+                if ((int) $sumQuery->fetchColumn() !== 1) {
+                    throw new InvalidArgumentException('Purchase order line quantity must equal the sum of its demand allocations.');
+                }
+                $poItemIds[] = $poItemId;
+            }
+
+            AuditLogger::record($organizationId, $membershipId, 'purchase_order.draft_created',
+                'purchase_order', $poId, null,
+                ['order_number' => $poNumber, 'supplier_id' => $supplierId, 'line_count' => count($poItemIds)]);
+            $db->commit();
+            return ['purchase_order_id' => $poId, 'order_number' => $poNumber, 'item_ids' => $poItemIds];
+        } catch (Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
+    /** Confirm the order was sent; only this advances allocated demand to ordered-pending. */
+    public function markOrdered(string $membershipId, string $organizationId, string $purchaseOrderId): void
+    {
+        $this->authorize($membershipId, $organizationId, 'purchase_order.manage');
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $poQuery = $db->prepare(
+                'SELECT id, status, order_number FROM purchase_orders
+                 WHERE id = :id AND organization_id = :org FOR UPDATE'
+            );
+            $poQuery->execute(['id' => $purchaseOrderId, 'org' => $organizationId]);
+            $po = $poQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$po || $po['status'] !== 'draft') {
+                throw new InvalidArgumentException('Only a draft purchase order can be marked as ordered.');
+            }
+
+            $demandQuery = $db->prepare(
+                'SELECT DISTINCT ri.id AS item_id, ri.status, r.location_id
+                 FROM purchase_order_items poi
+                 INNER JOIN purchase_order_allocations poa
+                   ON poa.purchase_order_item_id = poi.id AND poa.organization_id = poi.organization_id
+                 INNER JOIN requisition_items ri
+                   ON ri.id = poa.requisition_item_id AND ri.organization_id = poa.organization_id
+                 INNER JOIN requisitions r
+                   ON r.id = ri.requisition_id AND r.organization_id = ri.organization_id
+                 WHERE poi.purchase_order_id = :po AND poi.organization_id = :org
+                 ORDER BY ri.id FOR UPDATE'
+            );
+            $demandQuery->execute(['po' => $purchaseOrderId, 'org' => $organizationId]);
+            $lines = $demandQuery->fetchAll(PDO::FETCH_ASSOC);
+            if ($lines === []) {
+                throw new InvalidArgumentException('A purchase order without demand allocations cannot be ordered.');
+            }
+
+            foreach ($lines as $line) {
+                if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $line['location_id'])) {
+                    throw new RuntimeException('You are not authorized for every location included in this purchase order.');
+                }
+                if (!in_array($line['status'], ['requested', 'ordered_pending_delivery'], true)) {
+                    throw new InvalidArgumentException('A linked requisition line is no longer eligible for ordering.');
+                }
+                if ($line['status'] === 'requested') {
+                    $db->prepare(
+                        'UPDATE requisition_items SET status = \'ordered_pending_delivery\', updated_at = UTC_TIMESTAMP()
+                         WHERE id = :item AND organization_id = :org AND status = \'requested\''
+                    )->execute(['item' => $line['item_id'], 'org' => $organizationId]);
+                    $db->prepare(
+                        'INSERT INTO requisition_status_history
+                         (id, organization_id, requisition_item_id, from_status, to_status,
+                          reason_code, note, changed_by_membership_id, changed_at)
+                         VALUES (:id, :org, :item, \'requested\', \'ordered_pending_delivery\',
+                                 NULL, :note, :member, UTC_TIMESTAMP())'
+                    )->execute([
+                        'id' => self::uuid(), 'org' => $organizationId, 'item' => $line['item_id'],
+                        'note' => 'Porudžbenica ' . $po['order_number'], 'member' => $membershipId,
+                    ]);
+                    AuditLogger::record($organizationId, $membershipId, 'requisition.allocated_and_ordered',
+                        'requisition_item', (string) $line['item_id'],
+                        ['status' => 'requested'],
+                        ['status' => 'ordered_pending_delivery', 'purchase_order_id' => $purchaseOrderId]);
+                }
+            }
+
+            $db->prepare(
+                'UPDATE purchase_orders SET status = \'ordered\', ordered_at = UTC_TIMESTAMP(),
+                 updated_at = UTC_TIMESTAMP() WHERE id = :id AND organization_id = :org AND status = \'draft\''
+            )->execute(['id' => $purchaseOrderId, 'org' => $organizationId]);
+            AuditLogger::record($organizationId, $membershipId, 'purchase_order.marked_ordered',
+                'purchase_order', $purchaseOrderId, ['status' => 'draft'], ['status' => 'ordered']);
+            $db->commit();
+        } catch (Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
+    private function authorize(string $membershipId, string $organizationId, string $permission): void
+    {
+        if (!Authorization::allows($membershipId, $organizationId, $permission)) {
+            throw new RuntimeException('You are not authorized for this purchase order operation.');
+        }
+    }
+
+    private static function quantity(mixed $value): string
+    {
+        if ((!is_string($value) && !is_int($value) && !is_float($value))
+            || !preg_match('/^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/', trim((string) $value))
+            || (float) $value <= 0) {
+            throw new InvalidArgumentException('Quantity must be greater than zero with at most four decimal places.');
+        }
+        return trim((string) $value);
+    }
+
+    private static function nullableText(?string $value, int $max, string $label): ?string
+    {
+        if ($value === null) { return null; }
+        $value = trim($value);
+        if ($value === '') { return null; }
+        if (strlen($value) > $max) { throw new InvalidArgumentException($label . ' is too long.'); }
+        return $value;
+    }
+
+    private static function dateTime(?string $value): ?string
+    {
+        if ($value === null || trim($value) === '') { return null; }
+        $date = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value);
+        if (!$date || $date->format('Y-m-d H:i:s') !== $value) {
+            throw new InvalidArgumentException('Expected delivery must use YYYY-MM-DD HH:MM:SS.');
+        }
+        return $value;
+    }
+
+    private static function uuid(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        $hex = bin2hex($bytes);
+        return sprintf('%s-%s-%s-%s-%s', substr($hex, 0, 8), substr($hex, 8, 4), substr($hex, 12, 4), substr($hex, 16, 4), substr($hex, 20, 12));
+    }
+}
