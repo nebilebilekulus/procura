@@ -272,6 +272,19 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
         }
         $canManage = Procura\\Auth\\Authorization::allows($membershipId, $organizationId, 'catalog.manage');
         $allProducts = $catalog->listProducts($membershipId, $organizationId, true);
+        $search = trim((string) ($_GET['q'] ?? ''));
+        if ($search !== '') {
+            $needle = mb_strtolower($search, 'UTF-8');
+            $allProducts = array_values(array_filter($allProducts, static function (array $product) use ($needle): bool {
+                $haystack = mb_strtolower(
+                    (string) ($product['sku'] ?? '') . ' ' . $product['name'] . ' '
+                    . (string) ($product['category_name'] ?? '') . ' '
+                    . (string) ($product['barcode'] ?? ''),
+                    'UTF-8'
+                );
+                return str_contains($haystack, $needle);
+            }));
+        }
         $inactiveProducts = $catalog->listProducts($membershipId, $organizationId, false);
         $inactiveProducts = array_values(array_filter($inactiveProducts, static fn (array $p): bool => (int) $p['is_active'] === 0));
         $units = $catalog->listUnits();
@@ -336,7 +349,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
 
         $content = '<div class="toolbar"><div><h2>Šifarnik proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a> · <form method="post" action="/logout" style="display:inline"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">Odjava</button></form></div></div>' . $notice . $editForm .
-            '<section class="panel"><h2>Aktivni proizvodi (' . count($allProducts) . ')</h2><table><thead><tr><th>Šifra</th><th>Proizvod</th><th>Kategorija</th><th>JM</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . $rows . '</tbody></table></section>' .
+            '<section class="panel"><div class="toolbar"><h2>Aktivni proizvodi (' . count($allProducts) . ')</h2><form method="get" action="/catalog" class="actions"><input name="q" placeholder="Pretraga: šifra, naziv, kategorija, barkod" value="' . Html::escape($search) . '" style="min-width:280px"><button class="inline secondary" type="submit">Pretraži</button>' . ($search !== '' ? '<a class="link" href="/catalog">Poništi</a>' : '') . '</form></div><table><thead><tr><th>Šifra</th><th>Proizvod</th><th>Kategorija</th><th>JM</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . $rows . '</tbody></table></section>' .
             '<section class="panel"><h2>Neaktivni proizvodi (' . count($inactiveProducts) . ')</h2><table><thead><tr><th>Šifra</th><th>Proizvod</th><th>JM</th><th>Status</th></tr></thead><tbody>' . ($inactiveRows ?: '<tr><td colspan="4">Nema neaktivnih proizvoda.</td></tr>') . '</tbody></table></section>';
         renderPage('Šifarnik proizvoda', $content, true);
     }
