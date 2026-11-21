@@ -897,7 +897,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered'], true)
         }
         $notice = isset($_GET['ordered']) ? '<p class="notice">Slanje porudžbenice je evidentirano. Povezana trebovanja su ažurirana.</p>' : '';
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
-        $content = '<div class="toolbar"><div><h2>Porudžbenice</h2><p>Pregled nacrta, poslatih i primljenih porudžbenica.</p></div><div><a href="/purchase-orders">Porudžbenice</a> · <a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
+        $content = '<div class="toolbar"><div><h2>Porudžbenice</h2><p>Pregled nacrta, poslatih i primljenih porudžbenica.</p></div><div><a href="/deliveries">Prijem robe</a> · <a href="/purchase-orders">Porudžbenice</a> · <a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . ($cards !== '' ? $cards : '<section class="panel">Nema porudžbenica za lokacije kojima imate pristup.</section>');
         renderPage('Porudžbenice', $content, true);
     }
@@ -990,7 +990,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
             $result = (new DeliveryService())->receive(
                 $membershipId, $organizationId, $poId, $locationId, $items,
                 trim((string) ($_POST['delivery_number'] ?? '')) ?: null,
-                trim((string) ($_POST['received_at'] ?? '')) ?: null,
+                (trim((string) ($_POST['received_at'] ?? '')) !== '' ? str_replace('T', ' ', trim((string) $_POST['received_at'])) . (strlen(trim((string) $_POST['received_at'])) === 16 ? ':00' : '') : null),
                 trim((string) ($_POST['note'] ?? '')) ?: null
             );
             redirectTo('/deliveries?received=' . rawurlencode((string) ($result['delivery_number'] ?? $result['delivery_id'])) .
@@ -1518,7 +1518,7 @@ if ($path === '/app' && $method === 'GET') {
         <h2>Dobro došli, ' . $name . '</h2>
         <p>Aktivna organizacija: <strong>' . $organization . '</strong></p>
         <p>Identitet i organizacioni kontekst su aktivni.</p>
-        <p><a href="/procurement">Nabavni pregled</a> · <a href="/requisitions">Trebovanja</a> · <a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a> · <a href="/suppliers">Dobavljači</a> · <a href="/catalog-import">Uvoz kataloga</a></p>
+        <p><a href="/procurement">Nabavni pregled</a> · <a href="/deliveries">Prijem robe</a> · <a href="/requisitions">Trebovanja</a> · <a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a> · <a href="/suppliers">Dobavljači</a> · <a href="/catalog-import">Uvoz kataloga</a></p>
         <form method="post" action="/logout">
             <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
             <button type="submit">Odjavi se</button>
