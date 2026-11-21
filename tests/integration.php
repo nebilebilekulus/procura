@@ -270,6 +270,39 @@ try {
     $assert('catalog_product_list_is_tenant_scoped', count($catalog->listProducts($membershipA, $organizationA)) === 1);
     $assert('supplier_created', $supplierId !== '');
     $assert('product_supplier_mapping_created', $mappingId !== '');
+
+    $catalog->updateProduct(
+        $membershipA, $organizationA, $productId, 'Test proizvod izmenjen',
+        $unitId, $categoryId, 'SKU-UPDATED', 'Opis izmenjen', '1234567890123'
+    );
+    $updatedProduct = array_values(array_filter(
+        $catalog->listProducts($membershipA, $organizationA),
+        static fn (array $row): bool => $row['id'] === $productId
+    ))[0] ?? null;
+    $assert(
+        'product_update_persists_validated_fields',
+        $updatedProduct !== null
+        && $updatedProduct['name'] === 'Test proizvod izmenjen'
+        && $updatedProduct['sku'] === 'SKU-UPDATED'
+        && $updatedProduct['barcode'] === '1234567890123'
+    );
+
+    $suppliers->updateSupplier(
+        $membershipA, $organizationA, $supplierId, 'Test dobavljač izmenjen',
+        'SUP-UPDATED', 'Kontakt osoba', 'kontakt@example.test',
+        '+381111111', 'Test adresa 1', 'Plaćanje 15 dana', 'RSD'
+    );
+    $updatedSupplier = array_values(array_filter(
+        $suppliers->listSuppliers($membershipA, $organizationA),
+        static fn (array $row): bool => $row['id'] === $supplierId
+    ))[0] ?? null;
+    $assert(
+        'supplier_update_persists_contact_and_terms',
+        $updatedSupplier !== null
+        && $updatedSupplier['name'] === 'Test dobavljač izmenjen'
+        && $updatedSupplier['email'] === 'kontakt@example.test'
+        && $updatedSupplier['payment_terms'] === 'Plaćanje 15 dana'
+    );
     $assert('supplier_mapping_has_preferred_flag', (int) $suppliers->listProductMappings($membershipA, $organizationA, $productId)[0]['is_preferred'] === 1);
     $assert('catalog_denies_other_tenant_context', !Authorization::allows($membershipA, $organizationB, 'catalog.view'));
 
