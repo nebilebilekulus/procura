@@ -1,19 +1,32 @@
 # Testing and release gates
 
-## Current baseline checks
+## Local checks
 
-- PHP syntax validation: run php -l against every PHP file.
-- Runtime smoke test: php tests/smoke.php after private .env is configured.
-- Migration review: inspect SQL and run only against the dedicated empty PROCURA database.
-- Schema verification: confirm all expected tables, foreign keys and indexes exist after migration.
-- Seed verification: confirm exactly one Be Well organization and the three pilot locations.
+Run from the repository root after creating a private .env file:
+
+```bash
+find app public database -name '*.php' -print0 | xargs -0 -n1 php -l
+php tests/security.php
+php tests/smoke.php
+```
+
+- `tests/security.php` checks dotenv parsing, CSRF token issuance/verification/rotation and session ID regeneration.
+- `tests/smoke.php` checks bootstrap configuration, PDO MySQL availability and a basic database query.
+
+## Database installation checks
+
+- Review migration SQL before execution.
+- Run migrations only against the dedicated empty PROCURA database.
+- Confirm all expected tables, foreign keys and indexes exist.
+- Run the Be Well seed and confirm exactly one organization, three pilot locations and the reference units.
+- Confirm migration 0002 created the login_attempts table.
 
 ## Required before pilot use
 
-- Authentication and password reset tests.
+- Login integration test against MariaDB, including failed-attempt throttling.
 - Role and location authorization tests.
 - Cross-tenant isolation tests using two test organizations.
-- CSRF and session security tests.
+- Password setup/reset and administrator provisioning tests.
 - Duplicate requisition concurrency tests.
 - Allocation and partial-receipt invariants.
 - Backup restore rehearsal.
