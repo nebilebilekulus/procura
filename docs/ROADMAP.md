@@ -15,7 +15,7 @@
 - [x] CSRF protection and failed-login throttling foundation
 - [x] CLI administrator provisioning and initial role/permission seed
 - [ ] End-to-end authentication and tenant-isolation tests
-- [ ] Audit foundation
+- [x] Audit log schema and append-only application writer (integration tests pending)
 
 ## Stage 2 — Catalog and suppliers
 - [ ] Product categories and units
