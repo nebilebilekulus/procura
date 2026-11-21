@@ -1,46 +1,48 @@
 # PROCURA — Development roadmap
 
 ## Stage 0 — Foundation
-- Repository and documentation
-- Runtime/bootstrap and configuration
-- Database connection and migration runner
-- Health check without exposing secrets
-- Automated test harness
-- Deployment and backup procedure
+- [x] Repository and documentation
+- [x] Runtime/bootstrap and configuration
+- [x] Database connection and migration runner
+- [x] Health check without exposing secrets
+- [x] Automated test harness
+- [x] Deployment and backup procedure (documented; rehearsal pending)
 
 ## Stage 1 — Identity and organization
-- Organizations, locations, users and memberships
-- Login/logout and secure sessions
-- Server-side permissions and location scoping
-- Audit foundation
-- Tenant isolation tests
+- [x] Login/logout routes and secure session foundation (integration test pending)
+- [x] Organization membership lookup and organization selection
+- [x] Server-side permission and location-scope query services
+- [x] CSRF protection and failed-login throttling foundation
+- [ ] Administrator provisioning and role/permission seed
+- [ ] End-to-end authentication and tenant-isolation tests
+- [ ] Audit foundation
 
 ## Stage 2 — Catalog and suppliers
-- Product categories and units
-- Products and active/inactive state
-- Suppliers and product-supplier mappings
-- Import staging and human validation
+- [ ] Product categories and units
+- [ ] Products and active/inactive state
+- [ ] Suppliers and product-supplier mappings
+- [ ] Import staging and human validation
 
 ## Stage 3 — Requisitions
-- Mobile-friendly request entry
-- Duplicate-demand protection
-- Requisition line state machine
-- Hold reasons and history
-- Procurement dashboard
+- [ ] Mobile-friendly request entry
+- [ ] Duplicate-demand protection
+- [ ] Requisition line state machine
+- [ ] Hold reasons and history
+- [ ] Procurement dashboard
 
 ## Stage 4 — Orders and receiving
-- Supplier purchase orders
-- Demand allocations
-- Delivery documents
-- Partial receipt and discrepancy handling
-- Audit trail and basic reports
+- [ ] Supplier purchase orders
+- [ ] Demand allocations
+- [ ] Delivery documents
+- [ ] Partial receipt and discrepancy handling
+- [ ] Audit trail and basic reports
 
 ## Stage 5 — Pilot hardening
-- Security review
-- Backup/restore rehearsal
-- Performance checks
-- User acceptance testing at all three pilot locations
-- Operational documentation
+- [ ] Security review
+- [ ] Backup/restore rehearsal
+- [ ] Performance checks
+- [ ] User acceptance testing at all three pilot locations
+- [ ] Operational documentation
 
 ## Future evolution
 - Supplier calendars and minimum order rules
