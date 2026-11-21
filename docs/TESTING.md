@@ -41,6 +41,15 @@ substitute for using an isolated database.
 - Run the Be Well seed and confirm exactly one organization, three pilot locations and the reference units.
 - Confirm migration 0002 created the login_attempts table.
 
+## Catalog import checks
+
+- Install Composer dependencies and verify the PhpSpreadsheet reader can open a representative XLSX workbook.
+- Apply migration 0004 only to the dedicated PROCURA test database.
+- Upload a workbook with ARTIKLI and verify source checksum, row provenance and JSON snapshots.
+- Verify missing/unknown units, unknown categories, duplicate IDs/names and unresolved suppliers are reported with the correct severity.
+- Verify a staged upload does not change products or suppliers.
+- Verify batch and row reads are tenant-scoped and require catalog.manage.
+
 ## Required before pilot use
 
 - Execute `tests/integration.php` against a disposable MariaDB test database and retain the output.
