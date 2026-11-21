@@ -31,6 +31,21 @@ Status is per line, not per requisition header. A single requisition may contain
 
 Cancellation and reopening after delivery are deliberately out of the first release pending an explicit business decision.
 
+## Purchase-order allocation boundary
+
+A supplier purchase order belongs to exactly one supplier. Its lines may consolidate the same product from multiple locations, but every quantity must be fully allocated to one or more existing requisition lines in the same organization and base unit.
+
+Creating a draft purchase order records allocations but does not change requisition line status. The procurement user must explicitly confirm that the order was sent to the supplier. Only then does the system change allocated `requested` lines to `ordered_pending_delivery`, with status history and audit events.
+
+Allocation constraints:
+- A requisition line may be split across multiple purchase orders.
+- A purchase-order line may consolidate allocations from multiple locations.
+- Total active allocations across purchase orders cannot exceed the requested quantity.
+- A purchase-order line quantity must equal the sum of its allocations; unallocated over-ordering is not supported in this first implementation.
+- On-hold lines cannot be allocated.
+- Draft creation and confirmation are tenant- and location-scoped and transactional.
+- Supplier selection on the requisition remains a preference; procurement may select another supplier without rewriting the original request.
+
 ## Duplicate-demand protection
 
 The duplicate key is organization + location + product + active demand. Supplier selection is deliberately excluded: choosing another supplier does not make the same demand a new requirement.
