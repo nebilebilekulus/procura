@@ -14,6 +14,7 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use Procura\Suppliers\SupplierService;
 use Procura\Requisitions\RequisitionService;
 use Procura\Requisitions\DuplicateDemandException;
+use Procura\Purchasing\PurchaseOrderService;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
@@ -454,7 +455,7 @@ try {
         $membershipA, $organizationA, 'Test dobavljač', 'SUP-' . bin2hex(random_bytes(3))
     );
 
-    foreach (['requisition.create', 'requisition.view_own', 'requisition.view_location', 'requisition.manage_location'] as $code) {
+    foreach (['requisition.create', 'requisition.view_own', 'requisition.view_location', 'requisition.manage_location', 'purchase_order.manage'] as $code) {
         $findPermission = $db->prepare('SELECT id FROM permissions WHERE code = :code');
         $findPermission->execute(['code' => $code]);
         $permission = $findPermission->fetchColumn();
@@ -613,6 +614,41 @@ try {
         && $onHold[0]['hold_reason_code'] === 'awaiting_confirmation'
         && $released[0]['status'] === 'requested'
     );
+    $purchaseOrders = new PurchaseOrderService();
+    $draftOrder = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $productId,
+            'quantity' => '2.5',
+            'unit_id' => $unitId,
+            'unit_price' => '125.50',
+            'allocations' => [[
+                'requisition_item_id' => $createdRequisition['item_ids'][0],
+                'quantity' => '2.5',
+            ]],
+        ]],
+        'Test porudžbenica'
+    );
+    $demandBeforeOrder = $db->prepare(
+        'SELECT status FROM requisition_items WHERE id = :id AND organization_id = :org'
+    );
+    $demandBeforeOrder->execute(['id' => $createdRequisition['item_ids'][0], 'org' => $organizationA]);
+    $statusBeforeOrder = $demandBeforeOrder->fetchColumn();
+    $purchaseOrders->markOrdered($membershipA, $organizationA, $draftOrder['purchase_order_id']);
+    $demandBeforeOrder->execute(['id' => $createdRequisition['item_ids'][0], 'org' => $organizationA]);
+    $statusAfterOrder = $demandBeforeOrder->fetchColumn();
+    $poStatusQuery = $db->prepare(
+        'SELECT status FROM purchase_orders WHERE id = :id AND organization_id = :org'
+    );
+    $poStatusQuery->execute(['id' => $draftOrder['purchase_order_id'], 'org' => $organizationA]);
+    $assert(
+        'purchase_order_draft_allocation_advances_demand_only_when_ordered',
+        $statusBeforeOrder === 'requested'
+        && $statusAfterOrder === 'ordered_pending_delivery'
+        && $poStatusQuery->fetchColumn() === 'ordered'
+        && count($draftOrder['item_ids']) === 1
+    );
+
     $mappingId = $suppliers->mapProductToSupplier(
         $membershipA, $organizationA, $productId, $supplierId, $unitId, '12', 'SUP-SKU-1', 'Test pakovanje', true
     );
