@@ -23,8 +23,13 @@ if (!is_string($databaseName) || !str_ends_with($databaseName, '_test')) {
     exit(2);
 }
 
-$db = Database::connection();
-$db->beginTransaction();
+try {
+    $db = Database::connection();
+    $db->beginTransaction();
+} catch (Throwable $exception) {
+    fwrite(STDERR, 'Cannot start integration test transaction: ' . $exception->getMessage() . PHP_EOL);
+    exit(2);
+}
 $checks = [];
 
 $assert = static function (string $name, bool $passed) use (&$checks): void {
