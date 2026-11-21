@@ -6,6 +6,7 @@
 /storage/cache/*
 /storage/sessions/*
 /storage/uploads/*
+/storage/imports/*
 !/storage/.gitkeep
 *.log
 .DS_Store
