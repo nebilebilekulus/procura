@@ -287,6 +287,99 @@ final class SupplierService
         }
     }
 
+    public function updateSupplier(
+        string $membershipId,
+        string $organizationId,
+        string $supplierId,
+        string $name,
+        ?string $code = null,
+        ?string $contactName = null,
+        ?string $email = null,
+        ?string $phone = null,
+        ?string $address = null,
+        ?string $paymentTerms = null,
+        string $currency = 'RSD'
+    ): void {
+        $this->authorize($membershipId, $organizationId, 'supplier.manage');
+
+        $name = trim($name);
+        $code = self::nullableTrim($code);
+        $contactName = self::nullableTrim($contactName);
+        $email = self::nullableTrim($email);
+        $phone = self::nullableTrim($phone);
+        $address = self::nullableTrim($address);
+        $paymentTerms = self::nullableTrim($paymentTerms);
+        $currency = strtoupper(trim($currency));
+
+        if ($name === '' || self::length($name) > 190) {
+            throw new InvalidArgumentException('Supplier name must contain 1 to 190 characters.');
+        }
+        if ($code !== null && self::length($code) > 60) {
+            throw new InvalidArgumentException('Supplier code must not exceed 60 characters.');
+        }
+        if ($contactName !== null && self::length($contactName) > 190) {
+            throw new InvalidArgumentException('Contact name must not exceed 190 characters.');
+        }
+        if ($email !== null && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190)) {
+            throw new InvalidArgumentException('Supplier email address is invalid.');
+        }
+        if ($phone !== null && self::length($phone) > 80) {
+            throw new InvalidArgumentException('Supplier phone must not exceed 80 characters.');
+        }
+        if ($address !== null && self::length($address) > 255) {
+            throw new InvalidArgumentException('Supplier address must not exceed 255 characters.');
+        }
+        if ($paymentTerms !== null && self::length($paymentTerms) > 255) {
+            throw new InvalidArgumentException('Payment terms must not exceed 255 characters.');
+        }
+        if (!preg_match('/^[A-Z]{3}$/', $currency)) {
+            throw new InvalidArgumentException('Currency must be a three-letter ISO code.');
+        }
+
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $find = $db->prepare(
+                'SELECT code, name, contact_name, email, phone, address, payment_terms, currency, is_active
+                 FROM suppliers WHERE id = :id AND organization_id = :organization_id FOR UPDATE'
+            );
+            $find->execute(['id' => $supplierId, 'organization_id' => $organizationId]);
+            $before = $find->fetch();
+            if (!$before || (int) $before['is_active'] !== 1) {
+                throw new InvalidArgumentException('Active supplier not found in this organization.');
+            }
+
+            $after = [
+                'code' => $code,
+                'name' => $name,
+                'contact_name' => $contactName,
+                'email' => $email,
+                'phone' => $phone,
+                'address' => $address,
+                'payment_terms' => $paymentTerms,
+                'currency' => $currency,
+            ];
+            $update = $db->prepare(
+                'UPDATE suppliers SET code = :code, name = :name, contact_name = :contact_name,
+                 email = :email, phone = :phone, address = :address, payment_terms = :payment_terms,
+                 currency = :currency, updated_at = UTC_TIMESTAMP()
+                 WHERE id = :id AND organization_id = :organization_id'
+            );
+            $update->execute($after + ['id' => $supplierId, 'organization_id' => $organizationId]);
+
+            AuditLogger::record(
+                $organizationId, $membershipId, 'supplier.updated',
+                'supplier', $supplierId, $before, $after
+            );
+            $db->commit();
+        } catch (\\Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
     public function deactivateSupplier(string $membershipId, string $organizationId, string $supplierId): void
     {
         $this->authorize($membershipId, $organizationId, 'supplier.manage');
