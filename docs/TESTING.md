@@ -33,3 +33,20 @@ php tests/smoke.php
 - Mobile browser acceptance test at each pilot location.
 
 A successful PHP syntax check is not proof that the application works. A successful database connection is not proof that schema installation or business workflows are correct.
+
+## Audit log checks
+
+Before pilot use, verify the audit writer against MariaDB:
+
+- A valid event is inserted with the correct organization and actor membership.
+- Unicode snapshots round-trip as valid JSON.
+- Missing optional snapshots and request metadata are stored as NULL.
+- An invalid UTF-8 snapshot fails clearly and does not insert a partial event.
+- A failed audit insert rolls back the business change when both use one transaction.
+- Application database credentials cannot update or delete audit rows.
+- Snapshots never contain passwords, hashes, session IDs, CSRF tokens or API keys.
+
+The audit writer is available as an application service, but it is not yet wired
+into every business workflow. Each workflow must add its event in the same
+transaction as the corresponding write before that workflow is considered
+audited.
