@@ -56,7 +56,10 @@ Session::start();
 
 if ($path === '/login' && $method === 'GET') {
     if (isset($_SESSION['user_id'])) {
-        redirectTo('/app');
+        $destination = isset($_SESSION['membership_id'], $_SESSION['organization_id'])
+            ? '/app'
+            : '/select-organization';
+        redirectTo($destination);
     }
     $error = isset($_GET['error']) ? '<p class="error">Prijava nije uspela. Proverite podatke ili pokušajte kasnije.</p>' : '';
     renderPage('Prijava', $error . '
