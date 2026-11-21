@@ -259,6 +259,17 @@ try {
     $catalog = new CatalogService();
     $suppliers = new SupplierService();
 
+    $categoryId = $catalog->createCategory($membershipA, $organizationA, 'Test kategorija');
+    $catalog->updateCategory($membershipA, $organizationA, $categoryId, 'Test kategorija izmenjena');
+    $updatedCategory = array_values(array_filter(
+        $catalog->listCategories($membershipA, $organizationA),
+        static fn (array $row): bool => $row['id'] === $categoryId
+    ))[0] ?? null;
+    $assert(
+        'catalog_category_update_persists',
+        $updatedCategory !== null && $updatedCategory['name'] === 'Test kategorija izmenjena'
+    );
+
     // Exercise the controlled XLSX import lifecycle against the disposable MariaDB database.
     $importService = new CatalogImportService();
     $workbook = new Spreadsheet();
@@ -357,16 +368,6 @@ try {
     $preservedWorkbook = PROCURA_ROOT . '/storage/imports/' . $organizationA . '/' . $importBatchId . '.xlsx';
     if (is_file($preservedWorkbook)) { unlink($preservedWorkbook); }
 
-    $categoryId = $catalog->createCategory($membershipA, $organizationA, 'Test kategorija');
-    $catalog->updateCategory($membershipA, $organizationA, $categoryId, 'Test kategorija izmenjena');
-    $updatedCategory = array_values(array_filter(
-        $catalog->listCategories($membershipA, $organizationA),
-        static fn (array $row): bool => $row['id'] === $categoryId
-    ))[0] ?? null;
-    $assert(
-        'catalog_category_update_persists',
-        $updatedCategory !== null && $updatedCategory['name'] === 'Test kategorija izmenjena'
-    );
     $emptyCategoryId = $catalog->createCategory($membershipA, $organizationA, 'Kategorija za deaktivaciju');
     $catalog->deactivateCategory($membershipA, $organizationA, $emptyCategoryId);
     $inactiveCategory = array_values(array_filter(
