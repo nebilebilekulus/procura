@@ -231,6 +231,14 @@ try {
     $db->prepare('UPDATE users SET is_active = 0, updated_at = NOW() WHERE id = :id')
         ->execute(['id' => $userId]);
     $assert('deactivated_user_has_no_active_memberships', $auth->activeMembershipsForUser($userId) === []);
+    $assert(
+        'deactivated_user_loses_permission_access',
+        !Authorization::allows($membershipA, $organizationA, $permissionCode)
+    );
+    $assert(
+        'deactivated_user_loses_location_access',
+        !Authorization::canAccessLocation($membershipA, $organizationA, $locationA)
+    );
 
     // Audit snapshots must preserve Serbian Unicode and valid JSON encoding.
     AuditLogger::record(
