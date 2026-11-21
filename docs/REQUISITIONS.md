@@ -112,6 +112,17 @@ The procurement worklist is a first-class operational screen, separate from the 
 
 The initial screen does not yet create purchase orders, choose/replace suppliers in bulk, compare supplier prices, or schedule delivery. Those actions belong to the next procurement workflow increment.
 
+
+## Purchase-order draft workflow
+
+- Procurement selects one active supplier and one or more open demand lines.
+- Only requested or ordered-pending lines with a positive unallocated balance can be selected.
+- The UI defaults each line to its remaining unallocated quantity; a smaller positive quantity supports partial ordering.
+- Demand lines for the same product and base unit are consolidated into one purchase-order line for that supplier.
+- Each consolidated line retains separate allocations to the original requisition items and their locations.
+- Draft creation does not change requisition statuses. The separate `markOrdered()` action changes eligible demand only after the order has actually been sent.
+- Supplier choice is explicit for the whole draft. Automatic supplier recommendation, supplier price comparison, product pack conversion, editing/cancelling drafts and the sent-order confirmation screen remain future work.
+
 ## History and audit
 
 Every status transition writes `requisition_status_history` and an audit event in the same transaction as the state change. Quantity increases, hold/release, supplier preference changes and purchase-order allocation are also material events. History is append-only; corrections are new events, not destructive edits.
