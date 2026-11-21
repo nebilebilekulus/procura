@@ -14,7 +14,8 @@ require dirname(__DIR__) . '/app/bootstrap.php';
 /**
  * Integration checks for authentication, tenant boundaries and audit writes.
  *
- * Fixtures are created inside one transaction and rolled back at the end.
+ * Fixtures are written to a disposable test database. Service methods own
+ * their transactions, so the test must not wrap them in a second transaction.
  * The database-name guard prevents accidental execution against pilot data.
  */
 $databaseName = Config::get('DB_DATABASE', '');
@@ -25,9 +26,8 @@ if (!is_string($databaseName) || !str_ends_with($databaseName, '_test')) {
 
 try {
     $db = Database::connection();
-    $db->beginTransaction();
 } catch (Throwable $exception) {
-    fwrite(STDERR, 'Cannot start integration test transaction: ' . $exception->getMessage() . PHP_EOL);
+    fwrite(STDERR, 'Cannot connect to integration test database: ' . $exception->getMessage() . PHP_EOL);
     exit(2);
 }
 $checks = [];
@@ -492,16 +492,12 @@ try {
 } catch (Throwable $exception) {
     $checks['integration_setup_or_execution'] = false;
     fwrite(STDERR, 'Integration test error: ' . $exception->getMessage() . PHP_EOL);
-} finally {
-    if ($db->inTransaction()) {
-        $db->rollBack();
-    }
 }
 
 $failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
 foreach ($checks as $name => $passed) {
     echo ($passed ? 'PASS ' : 'FAIL ') . $name . PHP_EOL;
 }
-echo sprintf("Result: %d passed, %d failed. All fixtures rolled back.\n", count($checks) - count($failed), count($failed));
+echo sprintf("Result: %d passed, %d failed. Fixtures retained in disposable test database.\n", count($checks) - count($failed), count($failed));
 
 exit($failed === [] ? 0 : 1);
