@@ -255,6 +255,26 @@ try {
     $catalog = new CatalogService();
     $suppliers = new SupplierService();
     $categoryId = $catalog->createCategory($membershipA, $organizationA, 'Test kategorija');
+    $catalog->updateCategory($membershipA, $organizationA, $categoryId, 'Test kategorija izmenjena');
+    $updatedCategory = array_values(array_filter(
+        $catalog->listCategories($membershipA, $organizationA),
+        static fn (array $row): bool => $row['id'] === $categoryId
+    ))[0] ?? null;
+    $assert(
+        'catalog_category_update_persists',
+        $updatedCategory !== null && $updatedCategory['name'] === 'Test kategorija izmenjena'
+    );
+    $emptyCategoryId = $catalog->createCategory($membershipA, $organizationA, 'Kategorija za deaktivaciju');
+    $catalog->deactivateCategory($membershipA, $organizationA, $emptyCategoryId);
+    $inactiveCategory = array_values(array_filter(
+        $catalog->listCategories($membershipA, $organizationA),
+        static fn (array $row): bool => $row['id'] === $emptyCategoryId
+    ))[0] ?? null;
+    $assert(
+        'catalog_empty_category_can_be_deactivated',
+        $inactiveCategory !== null && (int) $inactiveCategory['is_active'] === 0
+    );
+
     $productId = $catalog->createProduct(
         $membershipA, $organizationA, 'Test proizvod', $unitId, $categoryId, 'SKU-' . bin2hex(random_bytes(3))
     );
