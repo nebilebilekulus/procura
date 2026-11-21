@@ -46,6 +46,7 @@ substitute for using an isolated database.
 - Execute `tests/integration.php` against a disposable MariaDB test database and retain the output.
 - Extend HTTP-level coverage to authenticated sessions, organization selection and failed-attempt throttling once a disposable MariaDB test service is available.
 - Add role and location authorization tests for all seeded roles.
+- Add catalog and supplier integration tests: tenant boundaries, permission denial, invalid category/unit references, duplicate product-supplier mapping, preferred-supplier replacement and atomic audit writes.
 - Expand cross-tenant isolation tests to catalog, requisition, order and receiving queries.
 - Password setup/reset and administrator provisioning tests.
 - Duplicate requisition concurrency tests.
