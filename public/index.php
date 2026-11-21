@@ -802,6 +802,107 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
     }
 }
 
+// Purchase order register and explicit confirmation that a draft was sent to its supplier.
+if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered'], true)) {
+    if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+        redirectTo('/login');
+    }
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    $activeMembership = null;
+    foreach ($memberships as $membership) {
+        if (hash_equals((string) $membership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $membership['organization_id'], (string) $_SESSION['organization_id'])) {
+            $activeMembership = $membership;
+            break;
+        }
+    }
+    if ($activeMembership === null) {
+        Session::destroy();
+        redirectTo('/login');
+    }
+    $membershipId = (string) $activeMembership['membership_id'];
+    $organizationId = (string) $activeMembership['organization_id'];
+    if (!Authorization::allows($membershipId, $organizationId, 'purchase_order.manage')) {
+        http_response_code(403);
+        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled porudžbenica.</p>');
+    }
+
+    if ($path === '/purchase-orders/mark-ordered' && $method === 'POST') {
+        if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        }
+        try {
+            $purchaseOrderId = trim((string) ($_POST['purchase_order_id'] ?? ''));
+            if ($purchaseOrderId === '') {
+                throw new RuntimeException('Nedostaje identifikator porudžbenice.');
+            }
+            (new PurchaseOrderService())->markOrdered($membershipId, $organizationId, $purchaseOrderId);
+            redirectTo('/purchase-orders?ordered=1');
+        } catch (Throwable $exception) {
+            redirectTo('/purchase-orders?error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
+    if ($path === '/purchase-orders' && $method === 'GET') {
+        try {
+            $orders = (new PurchaseOrderService())->listVisible($membershipId, $organizationId);
+        } catch (Throwable $exception) {
+            http_response_code(403);
+            renderPage('Nedozvoljen pristup', '<p class="error">Nije moguće učitati porudžbenice.</p>');
+        }
+        $statusLabels = [
+            'draft' => 'Nacrt',
+            'ordered' => 'Poručeno · čeka isporuku',
+            'partially_received' => 'Delimično primljeno',
+            'received' => 'Primljeno',
+            'cancelled' => 'Otkazano',
+        ];
+        $cards = '';
+        foreach ($orders as $order) {
+            $lines = '';
+            foreach ($order['items'] as $item) {
+                $allocations = '';
+                foreach ($item['allocations'] as $allocation) {
+                    $allocations .= '<div class="muted">' . Html::escape((string) $allocation['location_name']) .
+                        ' · ' . Html::escape((string) $allocation['quantity']) . ' ' .
+                        Html::escape((string) $item['unit_symbol']) . ' · ' .
+                        Html::escape((string) $allocation['request_number']) . '</div>';
+                }
+                $lineTotal = $item['unit_price'] === null ? '—' :
+                    Html::escape(number_format((float) $item['quantity'] * (float) $item['unit_price'], 2, ',', '.')) .
+                    ' ' . Html::escape((string) $order['currency']);
+                $lines .= '<tr><td><strong>' . Html::escape((string) $item['product_name']) .
+                    '</strong><div class="muted">' . Html::escape((string) ($item['sku'] ?? '')) . '</div></td><td>' .
+                    Html::escape((string) $item['quantity']) . ' ' . Html::escape((string) $item['unit_symbol']) .
+                    '</td><td>' . $lineTotal . '</td><td>' . $allocations . '</td></tr>';
+            }
+            $status = (string) $order['status'];
+            $action = '';
+            if ($status === 'draft') {
+                $action = '<form method="post" action="/purchase-orders/mark-ordered" onsubmit="return confirm(\'Potvrdite da je porudžbenica poslata dobavljaču. Ova akcija menja status povezanih trebovanja.\')">' .
+                    '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
+                    '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
+                    '<button class="inline" type="submit">Potvrdi slanje dobavljaču</button></form>';
+            }
+            $cards .= '<section class="panel"><div class="toolbar"><div><h2>' .
+                Html::escape((string) $order['order_number']) . ' · ' . Html::escape((string) $order['supplier_name']) .
+                '</h2><div class="muted">Kreirano: ' . Html::escape((string) $order['created_at']) .
+                ' · Poslato: ' . Html::escape((string) ($order['ordered_at'] ?? '—')) .
+                '</div></div><div><span class="status">' .
+                Html::escape($statusLabels[$status] ?? $status) . '</span></div></div>' .
+                ($order['note'] ? '<p>' . Html::escape((string) $order['note']) . '</p>' : '') .
+                '<table><thead><tr><th>Proizvod</th><th>Količina</th><th>Vrednost</th><th>Raspodela po objektima / trebovanjima</th></tr></thead><tbody>' .
+                $lines . '</tbody></table><div class="actions">' . $action . '</div></section>';
+        }
+        $notice = isset($_GET['ordered']) ? '<p class="notice">Slanje porudžbenice je evidentirano. Povezana trebovanja su ažurirana.</p>' : '';
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        $content = '<div class="toolbar"><div><h2>Porudžbenice</h2><p>Pregled nacrta, poslatih i primljenih porudžbenica.</p></div><div><a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
+            $notice . ($cards !== '' ? $cards : '<section class="panel">Nema porudžbenica za lokacije kojima imate pristup.</section>');
+        renderPage('Porudžbenice', $content, true);
+    }
+}
+
 // Procurement worklist: consolidated active demand with source-line traceability.
 // Build a supplier-specific purchase-order draft from selected worklist demand.
 if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) {
