@@ -8,6 +8,7 @@ use Procura\Core\Csrf;
 use Procura\Core\Html;
 use Procura\Core\Session;
 use Procura\Catalog\CatalogService;
+use Procura\Suppliers\SupplierService;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
