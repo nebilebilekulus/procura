@@ -41,7 +41,9 @@ final class CatalogImportService
             throw new InvalidArgumentException('Workbook exceeds the 10 MB upload limit.');
         }
 
-        $spreadsheet = IOFactory::load($temporaryPath);
+        $reader = IOFactory::createReaderForFile($temporaryPath);
+        $reader->setReadDataOnly(true);
+        $spreadsheet = $reader->load($temporaryPath);
         $sheet = $spreadsheet->getSheetByName(self::SHEET);
         if ($sheet === null) {
             throw new InvalidArgumentException('Workbook must contain an ARTIKLI worksheet.');
@@ -92,7 +94,7 @@ final class CatalogImportService
                 'id' => $batchId,
                 'organization_id' => $organizationId,
                 'membership_id' => $membershipId,
-                'filename' => mb_substr(basename($originalFilename), 0, 255, 'UTF-8'),
+                'filename' => self::safeFilename($originalFilename),
                 'sha256' => $sourceHash,
                 'sheet' => self::SHEET,
             ]);
@@ -110,6 +112,9 @@ final class CatalogImportService
             );
 
             $lastRow = $sheet->getHighestDataRow();
+            if ($lastRow > 10002) {
+                throw new InvalidArgumentException('ARTIKLI worksheet exceeds the 10,000-row import limit.');
+            }
             for ($rowNumber = 2; $rowNumber <= $lastRow; $rowNumber++) {
                 $original = [];
                 foreach (self::HEADERS as $header) {
@@ -302,6 +307,15 @@ final class CatalogImportService
         if (!Authorization::allows($membershipId, $organizationId, 'catalog.manage')) {
             throw new RuntimeException('You are not authorized to import the catalog.');
         }
+    }
+
+    private static function safeFilename(string $filename): string
+    {
+        $name = basename($filename);
+        if (function_exists('mb_substr')) {
+            return mb_substr($name, 0, 255, 'UTF-8');
+        }
+        return substr($name, 0, 255);
     }
 
     private static function uuid(): string
