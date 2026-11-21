@@ -31,5 +31,6 @@ The repository contains the initial schema and seed, PHP bootstrap, secure-sessi
 - [Development roadmap](docs/ROADMAP.md)
 - [Deployment](docs/DEPLOYMENT.md)
 - [Testing](docs/TESTING.md)
+- [Catalog import policy](docs/CATALOG_IMPORT.md)
 
 Never commit passwords, API keys, database dumps, customer data, or real supplier credentials. Use environment configuration for secrets.
