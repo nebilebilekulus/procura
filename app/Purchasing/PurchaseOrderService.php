@@ -266,6 +266,91 @@ final class PurchaseOrderService
         }
     }
 
+    /**
+     * Return purchase orders visible through at least one allocated demand location.
+     * Each order includes line totals and location-level allocation traceability.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function listVisible(string $membershipId, string $organizationId): array
+    {
+        $this->authorize($membershipId, $organizationId, 'purchase_order.manage');
+        $db = Database::connection();
+        $query = $db->prepare(
+            'SELECT po.id, po.order_number, po.supplier_order_number, po.status,
+                    po.currency, po.note, po.created_at, po.ordered_at, po.expected_delivery_at,
+                    s.name AS supplier_name,
+                    poi.id AS item_id, poi.quantity, poi.unit_price, poi.note AS item_note,
+                    p.name AS product_name, p.sku, u.symbol AS unit_symbol,
+                    poa.allocated_quantity, l.id AS location_id, l.name AS location_name,
+                    r.request_number, ri.id AS requisition_item_id
+             FROM purchase_orders po
+             INNER JOIN suppliers s
+               ON s.id = po.supplier_id AND s.organization_id = po.organization_id
+             INNER JOIN purchase_order_items poi
+               ON poi.purchase_order_id = po.id AND poi.organization_id = po.organization_id
+             INNER JOIN products p
+               ON p.id = poi.product_id AND p.organization_id = poi.organization_id
+             INNER JOIN units_of_measure u ON u.id = poi.unit_id
+             INNER JOIN purchase_order_allocations poa
+               ON poa.purchase_order_item_id = poi.id AND poa.organization_id = poi.organization_id
+             INNER JOIN requisition_items ri
+               ON ri.id = poa.requisition_item_id AND ri.organization_id = poa.organization_id
+             INNER JOIN requisitions r
+               ON r.id = ri.requisition_id AND r.organization_id = ri.organization_id
+             INNER JOIN locations l
+               ON l.id = r.location_id AND l.organization_id = r.organization_id
+             WHERE po.organization_id = :org
+             ORDER BY po.created_at DESC, po.order_number DESC, p.name, l.name'
+        );
+        $query->execute(['org' => $organizationId]);
+        $orders = [];
+        foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $row['location_id'])) {
+                continue;
+            }
+            $poId = (string) $row['id'];
+            if (!isset($orders[$poId])) {
+                $orders[$poId] = [
+                    'id' => $poId,
+                    'order_number' => $row['order_number'],
+                    'supplier_order_number' => $row['supplier_order_number'],
+                    'status' => $row['status'],
+                    'currency' => $row['currency'],
+                    'note' => $row['note'],
+                    'created_at' => $row['created_at'],
+                    'ordered_at' => $row['ordered_at'],
+                    'expected_delivery_at' => $row['expected_delivery_at'],
+                    'supplier_name' => $row['supplier_name'],
+                    'items' => [],
+                ];
+            }
+            $itemId = (string) $row['item_id'];
+            if (!isset($orders[$poId]['items'][$itemId])) {
+                $orders[$poId]['items'][$itemId] = [
+                    'id' => $itemId,
+                    'product_name' => $row['product_name'],
+                    'sku' => $row['sku'],
+                    'quantity' => $row['quantity'],
+                    'unit_symbol' => $row['unit_symbol'],
+                    'unit_price' => $row['unit_price'],
+                    'note' => $row['item_note'],
+                    'allocations' => [],
+                ];
+            }
+            $orders[$poId]['items'][$itemId]['allocations'][] = [
+                'quantity' => $row['allocated_quantity'],
+                'location_name' => $row['location_name'],
+                'request_number' => $row['request_number'],
+            ];
+        }
+        foreach ($orders as &$order) {
+            $order['items'] = array_values($order['items']);
+        }
+        unset($order);
+        return array_values($orders);
+    }
+
     private function authorize(string $membershipId, string $organizationId, string $permission): void
     {
         if (!Authorization::allows($membershipId, $organizationId, $permission)) {
