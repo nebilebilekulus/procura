@@ -190,6 +190,164 @@ if ($path === '/logout' && $method === 'POST') {
     redirectTo('/login');
 }
 
+// Supplier directory and product-supplier mapping administration.
+if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppliers/mapping-deactivate'], true)) {
+    if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+        redirectTo('/login');
+    }
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    $activeMembership = null;
+    foreach ($memberships as $membership) {
+        if (
+            hash_equals((string) $membership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $membership['organization_id'], (string) $_SESSION['organization_id'])
+        ) {
+            $activeMembership = $membership;
+            break;
+        }
+    }
+    if ($activeMembership === null) {
+        Session::destroy();
+        redirectTo('/login');
+    }
+    $membershipId = (string) $activeMembership['membership_id'];
+    $organizationId = (string) $activeMembership['organization_id'];
+    $suppliers = new SupplierService();
+    $catalog = new CatalogService();
+
+    if ($path !== '/suppliers' && !Csrf::verify($_POST['_csrf'] ?? null)) {
+        http_response_code(419);
+        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+    }
+    if ($path === '/suppliers/save' && $method === 'POST') {
+        try {
+            $suppliers->createSupplier(
+                $membershipId, $organizationId,
+                (string) ($_POST['name'] ?? ''),
+                trim((string) ($_POST['code'] ?? '')) ?: null,
+                trim((string) ($_POST['contact_name'] ?? '')) ?: null,
+                trim((string) ($_POST['email'] ?? '')) ?: null,
+                trim((string) ($_POST['phone'] ?? '')) ?: null,
+                trim((string) ($_POST['address'] ?? '')) ?: null,
+                strtoupper(trim((string) ($_POST['currency'] ?? 'RSD')))
+            );
+            redirectTo('/suppliers?saved=1');
+        } catch (Throwable $exception) {
+            redirectTo('/suppliers?error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+    if ($path === '/suppliers/map' && $method === 'POST') {
+        try {
+            $mappingId = trim((string) ($_POST['mapping_id'] ?? ''));
+            if ($mappingId !== '') {
+                $suppliers->updateProductMapping(
+                    $membershipId, $organizationId, $mappingId,
+                    (string) ($_POST['order_unit_id'] ?? ''),
+                    (string) ($_POST['units_per_order_unit'] ?? '1'),
+                    trim((string) ($_POST['supplier_sku'] ?? '')) ?: null,
+                    trim((string) ($_POST['supplier_product_name'] ?? '')) ?: null,
+                    isset($_POST['preferred'])
+                );
+            } else {
+                $suppliers->mapProductToSupplier(
+                    $membershipId, $organizationId,
+                    (string) ($_POST['product_id'] ?? ''),
+                    (string) ($_POST['supplier_id'] ?? ''),
+                    (string) ($_POST['order_unit_id'] ?? ''),
+                    (string) ($_POST['units_per_order_unit'] ?? '1'),
+                    trim((string) ($_POST['supplier_sku'] ?? '')) ?: null,
+                    trim((string) ($_POST['supplier_product_name'] ?? '')) ?: null,
+                    isset($_POST['preferred'])
+                );
+            }
+            redirectTo('/suppliers?mapped=1');
+        } catch (Throwable $exception) {
+            redirectTo('/suppliers?error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+    if ($path === '/suppliers/mapping-deactivate' && $method === 'POST') {
+        try {
+            $suppliers->deactivateProductMapping(
+                $membershipId, $organizationId, (string) ($_POST['mapping_id'] ?? '')
+            );
+            redirectTo('/suppliers?mapping_deactivated=1');
+        } catch (Throwable $exception) {
+            redirectTo('/suppliers?error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+    if ($path === '/suppliers' && $method === 'GET') {
+        if (!Procura\\Auth\\Authorization::allows($membershipId, $organizationId, 'supplier.view')) {
+            http_response_code(403);
+            renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled dobavljača.</p>');
+        }
+        $canManage = Procura\\Auth\\Authorization::allows($membershipId, $organizationId, 'supplier.manage');
+        $supplierRows = $suppliers->listSuppliers($membershipId, $organizationId);
+        $productRows = $catalog->listProducts($membershipId, $organizationId, true);
+        $units = $catalog->listUnits();
+        $mappings = $suppliers->listProductMappings($membershipId, $organizationId);
+        $editMapping = null;
+        $editId = trim((string) ($_GET['edit_mapping'] ?? ''));
+        foreach ($mappings as $mapping) {
+            if ($mapping['id'] === $editId && (int) $mapping['is_active'] === 1) { $editMapping = $mapping; break; }
+        }
+        $supplierOptions = '<option value="">Izaberite dobavljača</option>';
+        foreach ($supplierRows as $supplier) {
+            $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '">' . Html::escape((string) $supplier['name']) . '</option>';
+        }
+        $productOptions = '<option value="">Izaberite proizvod</option>';
+        foreach ($productRows as $product) {
+            $productOptions .= '<option value="' . Html::escape((string) $product['id']) . '">' . Html::escape((string) $product['name']) . ' · ' . Html::escape((string) ($product['sku'] ?? 'bez šifre')) . '</option>';
+        }
+        $unitOptions = '';
+        foreach ($units as $unit) {
+            $selected = $editMapping && $editMapping['order_unit_id'] === $unit['id'] ? ' selected' : '';
+            $unitOptions .= '<option value="' . Html::escape((string) $unit['id']) . '"' . $selected . '>' . Html::escape((string) $unit['name']) . ' (' . Html::escape((string) $unit['symbol']) . ')</option>';
+        }
+        $supplierForm = '';
+        $mappingForm = '';
+        if ($canManage) {
+            $supplierForm = '<section class="panel"><h2>Novi dobavljač</h2><form method="post" action="/suppliers/save"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><div class="grid">
+                <div class="field"><label>Naziv</label><input name="name" maxlength="190" required></div>
+                <div class="field"><label>Šifra</label><input name="code" maxlength="60"></div>
+                <div class="field"><label>Kontakt osoba</label><input name="contact_name" maxlength="190"></div>
+                <div class="field"><label>Email</label><input name="email" type="email" maxlength="190"></div>
+                <div class="field"><label>Telefon</label><input name="phone" maxlength="80"></div>
+                <div class="field"><label>Adresa</label><input name="address" maxlength="255"></div>
+                <div class="field"><label>Valuta</label><input name="currency" value="RSD" maxlength="3" required></div>
+                </div><button type="submit">Dodaj dobavljača</button></form></section>';
+            $mappingForm = '<section class="panel"><h2>' . ($editMapping ? 'Izmena veze proizvoda i dobavljača' : 'Poveži proizvod sa dobavljačem') . '</h2><form method="post" action="/suppliers/map">
+                <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
+                <input type="hidden" name="mapping_id" value="' . Html::escape((string) ($editMapping['id'] ?? '')) . '">
+                <div class="grid">' .
+                (!$editMapping ? '<div class="field"><label>Proizvod</label><select name="product_id" required>' . $productOptions . '</select></div><div class="field"><label>Dobavljač</label><select name="supplier_id" required>' . $supplierOptions . '</select></div>' : '<div class="field"><label>Proizvod</label><input value="' . Html::escape((string) $editMapping['product_name']) . '" disabled></div><div class="field"><label>Dobavljač</label><input value="' . Html::escape((string) $editMapping['supplier_name']) . '" disabled></div>') . '
+                <div class="field"><label>Dobavljačka šifra</label><input name="supplier_sku" maxlength="100" value="' . Html::escape((string) ($editMapping['supplier_sku'] ?? '')) . '"></div>
+                <div class="field"><label>Naziv kod dobavljača</label><input name="supplier_product_name" maxlength="190" value="' . Html::escape((string) ($editMapping['supplier_product_name'] ?? '')) . '"></div>
+                <div class="field"><label>Jedinica poručivanja</label><select name="order_unit_id" required>' . $unitOptions . '</select></div>
+                <div class="field"><label>Osnovnih jedinica u pakovanju</label><input name="units_per_order_unit" type="number" min="0.000001" step="0.000001" value="' . Html::escape((string) ($editMapping['units_per_order_unit'] ?? '1')) . '" required></div>
+                </div><label><input type="checkbox" name="preferred" value="1"' . ($editMapping && (int) $editMapping['is_preferred'] === 1 ? ' checked' : '') . '> Preferirani dobavljač za ovaj proizvod</label>
+                <div class="actions"><button type="submit">' . ($editMapping ? 'Sačuvaj vezu' : 'Poveži dobavljača') . '</button>' . ($editMapping ? '<a class="link" href="/suppliers">Odustani</a>' : '') . '</div></form></section>';
+        }
+        $supplierTable = '';
+        foreach ($supplierRows as $supplier) {
+            $supplierTable .= '<tr><td>' . Html::escape((string) $supplier['name']) . '</td><td>' . Html::escape((string) ($supplier['code'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['contact_name'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['phone'] ?? '—')) . '</td><td>' . Html::escape((string) $supplier['currency']) . '</td></tr>';
+        }
+        $mappingTable = '';
+        foreach ($mappings as $mapping) {
+            $active = (int) $mapping['is_active'] === 1;
+            $mappingTable .= '<tr><td>' . Html::escape((string) $mapping['product_name']) . '</td><td>' . Html::escape((string) $mapping['supplier_name']) . '</td><td>' . Html::escape((string) ($mapping['supplier_sku'] ?? '—')) . '</td><td>' . Html::escape((string) $mapping['order_unit_symbol']) . ' × ' . Html::escape((string) $mapping['units_per_order_unit']) . '</td><td>' . ((int) $mapping['is_preferred'] === 1 ? 'Da' : 'Ne') . '</td><td>' . ($active ? 'Aktivna' : 'Neaktivna') . '</td><td>' .
+                ($canManage && $active ? '<div class="actions"><a href="/suppliers?edit_mapping=' . rawurlencode((string) $mapping['id']) . '">Izmeni</a><form method="post" action="/suppliers/mapping-deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="mapping_id" value="' . Html::escape((string) $mapping['id']) . '"><button class="inline danger" type="submit">Deaktiviraj</button></form></div>' : '—') . '</td></tr>';
+        }
+        $notice = isset($_GET['saved']) ? '<p class="notice">Dobavljač je dodat.</p>' : '';
+        if (isset($_GET['mapped'])) { $notice = '<p class="notice">Veza proizvoda i dobavljača je sačuvana.</p>'; }
+        if (isset($_GET['mapping_deactivated'])) { $notice = '<p class="notice">Veza je deaktivirana.</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        $content = '<div class="toolbar"><div><h2>Dobavljači i veze proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $supplierForm . $mappingForm .
+            '<section class="panel"><h2>Aktivni dobavljači (' . count($supplierRows) . ')</h2><table><thead><tr><th>Naziv</th><th>Šifra</th><th>Kontakt</th><th>Telefon</th><th>Valuta</th></tr></thead><tbody>' . ($supplierTable ?: '<tr><td colspan="5">Nema dobavljača.</td></tr>') . '</tbody></table></section>' .
+            '<section class="panel"><h2>Veze proizvoda i dobavljača (' . count($mappings) . ')</h2><table><thead><tr><th>Proizvod</th><th>Dobavljač</th><th>Šifra dobavljača</th><th>Pakovanje</th><th>Preferirani</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . ($mappingTable ?: '<tr><td colspan="7">Nema veza.</td></tr>') . '</tbody></table></section>';
+        renderPage('Dobavljači', $content, true);
+    }
+}
+
 // Category administration.
 if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'], true)) {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
@@ -494,7 +652,7 @@ if ($path === '/app' && $method === 'GET') {
         <h2>Dobro došli, ' . $name . '</h2>
         <p>Aktivna organizacija: <strong>' . $organization . '</strong></p>
         <p>Identitet i organizacioni kontekst su aktivni.</p>
-        <p><a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a></p>
+        <p><a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a> · <a href="/suppliers">Dobavljači</a></p>
         <form method="post" action="/logout">
             <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
             <button type="submit">Odjavi se</button>
