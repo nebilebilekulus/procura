@@ -192,11 +192,7 @@ final class CatalogImportService
                 elseif ($status === 'warning') { $warnings++; }
                 else { $valid++; }
 
-                if ($total === 0) {
-                throw new InvalidArgumentException('ARTIKLI worksheet contains no data rows.');
-            }
-
-            $insertRow->execute([
+                $insertRow->execute([
                     'id' => self::uuid(),
                     'organization_id' => $organizationId,
                     'batch_id' => $batchId,
@@ -208,6 +204,10 @@ final class CatalogImportService
                     'messages' => json_encode($messages, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
                     'status' => $status,
                 ]);
+            }
+
+            if ($total === 0) {
+                throw new InvalidArgumentException('ARTIKLI worksheet contains no data rows.');
             }
 
             $db->prepare(
