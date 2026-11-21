@@ -225,14 +225,19 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
         try {
             if ($path === '/catalog-import/resolve') {
                 $supplierResolution = (string) ($_POST['supplier_resolution'] ?? '');
+                $activeValue = (string) ($_POST['resolved_active'] ?? '');
+                if (!in_array($activeValue, ['0', '1'], true)) {
+                    throw new RuntimeException('Izričito izaberite da li je artikal aktivan.');
+                }
+                $categoryValue = (string) ($_POST['category_id'] ?? '');
                 $supplierId = trim((string) ($_POST['supplier_id'] ?? '')) ?: null;
                 $importer->resolveRow(
                     $membershipId, $organizationId, $batchId,
                     (int) ($_POST['source_row_number'] ?? 0),
-                    trim((string) ($_POST['category_id'] ?? '')) ?: null,
+                    ($categoryValue === '__none__' ? null : (trim($categoryValue) ?: throw new RuntimeException('Izričito izaberite kategoriju ili bez kategorije.'))),
                     (string) ($_POST['unit_id'] ?? ''),
                     $supplierResolution, $supplierId,
-                    (int) ($_POST['resolved_active'] ?? -1), true
+                    (int) $activeValue, true
                 );
                 redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&resolved=1');
             }
@@ -323,7 +328,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                     $selected = ($row['mapped_unit_id'] ?? null) === $unit['id'] ? ' selected' : '';
                     $unitOptions .= '<option value="' . Html::escape((string) $unit['id']) . '"' . $selected . '>' . Html::escape((string) $unit['name']) . ' (' . Html::escape((string) $unit['symbol']) . ')</option>';
                 }
-                $categoryOptions = '<option value="">Bez kategorije — potvrdi</option>';
+                $categoryOptions = '<option value="">Izaberi kategoriju ili bez kategorije</option><option value="__none__">Bez kategorije (izričito)</option>';
                 foreach ($categoryRows as $category) {
                     if ((int) $category['is_active'] !== 1) { continue; }
                     $selected = ($row['mapped_category_id'] ?? null) === $category['id'] ? ' selected' : '';
@@ -343,7 +348,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                         <input type="hidden" name="source_row_number" value="' . (int) $row['source_row_number'] . '">
                         <label>Kategorija</label><select name="category_id">' . $categoryOptions . '</select>
                         <label>Jedinica mere</label><select name="unit_id" required>' . $unitOptions . '</select>
-                        <label>Odluka o dobavljaču iz izvora</label><select name="supplier_resolution"><option value="not_applicable">Nije dobavljač / ne povezuj</option><option value="linked">Poveži sa postojećim dobavljačem</option></select>
+                        <label>Odluka o dobavljaču iz izvora</label><select name="supplier_resolution" required><option value="">Izaberi odluku</option><option value="not_applicable">Nije dobavljač / ne povezuj</option><option value="linked">Poveži sa postojećim dobavljačem</option></select>
                         <select name="supplier_id">' . $supplierOptions . '</select>
                         <label>Status artikla</label><select name="resolved_active" required><option value="">Izaberi</option><option value="1">Aktivan</option><option value="0">Neaktivan</option></select>
                         <button type="submit">Potvrdi mapiranje</button></form>';
