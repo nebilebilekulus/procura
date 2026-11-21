@@ -17,7 +17,7 @@ php tests/integration.php
 - `tests/security.php` checks dotenv parsing, CSRF token issuance/verification/rotation and session ID regeneration.
 - `tests/smoke.php` checks bootstrap configuration, PDO MySQL availability and a basic database query.
 - `tests/integration.php` creates temporary users, two organizations, memberships, roles and locations; checks authentication, tenant boundaries, membership revocation and audit snapshots; then rolls back its fixture transaction.
-- `tests/http_smoke.sh` starts PHP's built-in HTTP server and checks health, anonymous redirects, login form, security headers, session cookie flags and CSRF rejection without requiring a database connection.
+- `tests/http_smoke.sh` starts PHP's built-in HTTP server and checks health, anonymous redirects for protected routes, login form, security headers, session cookie flags, CSRF rejection on login/logout, POST-only logout behavior and 404 handling without requiring a database connection.
 
 ## HTTP smoke-test safety
 
