@@ -13,6 +13,7 @@ use Procura\Catalog\CatalogImportService;
 use Procura\Suppliers\SupplierService;
 use Procura\Requisitions\RequisitionService;
 use Procura\Purchasing\PurchaseOrderService;
+use Procura\Receiving\DeliveryService;
 use Procura\Core\Database;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
