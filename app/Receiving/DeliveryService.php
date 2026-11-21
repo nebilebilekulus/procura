@@ -1,0 +1,344 @@
+<?php
+declare(strict_types=1);
+
+namespace Procura\Receiving;
+
+use InvalidArgumentException;
+use PDO;
+use Procura\Audit\AuditLogger;
+use Procura\Auth\Authorization;
+use Procura\Core\Database;
+use RuntimeException;
+use Throwable;
+
+final class DeliveryService
+{
+    /**
+     * Record one supplier delivery note. Every received quantity is distributed
+     * across the original demand allocations; no quantity can be received twice.
+     *
+     * @param array<int,array{purchase_order_item_id:string,received_quantity:string|int|float,unit_id:string,allocations:array<int,array{requisition_item_id:string,quantity:string|int|float}>,discrepancy_note?:?string}> $items
+     */
+    public function receive(
+        string $membershipId,
+        string $organizationId,
+        string $purchaseOrderId,
+        string $receivingLocationId,
+        array $items,
+        ?string $deliveryNumber = null,
+        ?string $receivedAt = null,
+        ?string $note = null
+    ): array {
+        if (!Authorization::allows($membershipId, $organizationId, 'delivery.receive')) {
+            throw new RuntimeException('You are not authorized to receive deliveries.');
+        }
+        if (!Authorization::canAccessLocation($membershipId, $organizationId, $receivingLocationId)) {
+            throw new RuntimeException('You are not authorized for the receiving location.');
+        }
+        if ($items === [] || count($items) > 100) {
+            throw new InvalidArgumentException('A delivery must contain between 1 and 100 purchase-order lines.');
+        }
+        $deliveryNumber = self::nullableText($deliveryNumber, 100, 'Delivery number');
+        $note = self::nullableText($note, 2000, 'Delivery note');
+        $receivedAt = self::dateTime($receivedAt);
+
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $poQuery = $db->prepare(
+                'SELECT id, status, order_number FROM purchase_orders
+                 WHERE id = :id AND organization_id = :org FOR UPDATE'
+            );
+            $poQuery->execute(['id' => $purchaseOrderId, 'org' => $organizationId]);
+            $po = $poQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$po || !in_array($po['status'], ['ordered', 'partially_received'], true)) {
+                throw new InvalidArgumentException('Only an ordered or partially received purchase order can be received.');
+            }
+
+            $deliveryId = self::uuid();
+            $db->prepare(
+                'INSERT INTO deliveries
+                 (id, organization_id, purchase_order_id, delivery_number, received_at,
+                  received_at_location_id, received_by_membership_id, note, created_at)
+                 VALUES (:id, :org, :po, :number, :received_at, :location, :member, :note, UTC_TIMESTAMP())'
+            )->execute([
+                'id' => $deliveryId, 'org' => $organizationId, 'po' => $purchaseOrderId,
+                'number' => $deliveryNumber, 'received_at' => $receivedAt ?? gmdate('Y-m-d H:i:s'),
+                'location' => $receivingLocationId, 'member' => $membershipId, 'note' => $note,
+            ]);
+
+            $seenPoItems = [];
+            foreach ($items as $item) {
+                if (!is_array($item)) {
+                    throw new InvalidArgumentException('Invalid delivery line.');
+                }
+                $poItemId = trim((string) ($item['purchase_order_item_id'] ?? ''));
+                $receivedQuantity = self::quantity($item['received_quantity'] ?? null);
+                $unitId = trim((string) ($item['unit_id'] ?? ''));
+                $allocations = $item['allocations'] ?? null;
+                if ($poItemId === '' || $unitId === '' || !is_array($allocations) || $allocations === []) {
+                    throw new InvalidArgumentException('Each delivery line needs a purchase-order item, unit and demand allocations.');
+                }
+                if (isset($seenPoItems[$poItemId])) {
+                    throw new InvalidArgumentException('A purchase-order item may appear only once on a delivery note.');
+                }
+                $seenPoItems[$poItemId] = true;
+
+                $poItemQuery = $db->prepare(
+                    'SELECT poi.quantity, poi.unit_id, poi.product_id
+                     FROM purchase_order_items poi
+                     WHERE poi.id = :item AND poi.purchase_order_id = :po
+                       AND poi.organization_id = :org FOR UPDATE'
+                );
+                $poItemQuery->execute(['item' => $poItemId, 'po' => $purchaseOrderId, 'org' => $organizationId]);
+                $poItem = $poItemQuery->fetch(PDO::FETCH_ASSOC);
+                if (!$poItem || $poItem['unit_id'] !== $unitId) {
+                    throw new InvalidArgumentException('Delivery line must reference a purchase-order item with the same unit.');
+                }
+
+                $receivedQuery = $db->prepare(
+                    'SELECT CAST(COALESCE(SUM(di.received_quantity), 0) AS DECIMAL(18,4))
+                     FROM delivery_items di
+                     INNER JOIN deliveries d ON d.id = di.delivery_id AND d.organization_id = di.organization_id
+                     WHERE di.purchase_order_item_id = :item AND di.organization_id = :org'
+                );
+                $receivedQuery->execute(['item' => $poItemId, 'org' => $organizationId]);
+                $alreadyReceived = (string) $receivedQuery->fetchColumn();
+                $remainingPo = self::subtract($poItem['quantity'], $alreadyReceived);
+                if (self::compare($receivedQuantity, $remainingPo) > 0) {
+                    throw new InvalidArgumentException('Received quantity exceeds the outstanding purchase-order quantity.');
+                }
+
+                $deliveryItemId = self::uuid();
+                $db->prepare(
+                    'INSERT INTO delivery_items
+                     (id, organization_id, delivery_id, purchase_order_item_id, received_quantity,
+                      unit_id, discrepancy_note, created_at)
+                     VALUES (:id, :org, :delivery, :po_item, :quantity, :unit, :discrepancy, UTC_TIMESTAMP())'
+                )->execute([
+                    'id' => $deliveryItemId, 'org' => $organizationId, 'delivery' => $deliveryId,
+                    'po_item' => $poItemId, 'quantity' => $receivedQuantity, 'unit' => $unitId,
+                    'discrepancy' => self::nullableText(isset($item['discrepancy_note']) ? (string) $item['discrepancy_note'] : null, 500, 'Discrepancy note'),
+                ]);
+
+                $allocationSum = '0';
+                $seenDemand = [];
+                foreach ($allocations as $allocation) {
+                    if (!is_array($allocation)) {
+                        throw new InvalidArgumentException('Invalid received-quantity allocation.');
+                    }
+                    $reqItemId = trim((string) ($allocation['requisition_item_id'] ?? ''));
+                    $allocatedReceived = self::quantity($allocation['quantity'] ?? null);
+                    if ($reqItemId === '' || isset($seenDemand[$reqItemId])) {
+                        throw new InvalidArgumentException('A requisition line may appear only once per delivery item.');
+                    }
+                    $seenDemand[$reqItemId] = true;
+
+                    $demandQuery = $db->prepare(
+                        'SELECT ri.requested_quantity, ri.status, ri.product_id, ri.unit_id,
+                                r.location_id
+                         FROM requisition_items ri
+                         INNER JOIN requisitions r
+                           ON r.id = ri.requisition_id AND r.organization_id = ri.organization_id
+                         WHERE ri.id = :item AND ri.organization_id = :org FOR UPDATE'
+                    );
+                    $demandQuery->execute(['item' => $reqItemId, 'org' => $organizationId]);
+                    $demand = $demandQuery->fetch(PDO::FETCH_ASSOC);
+                    if (!$demand || $demand['product_id'] !== $poItem['product_id']
+                        || $demand['unit_id'] !== $unitId
+                        || $demand['status'] !== 'ordered_pending_delivery') {
+                        throw new InvalidArgumentException('Received quantity must map to an ordered requisition line with the same product and unit.');
+                    }
+
+                    $poAllocationQuery = $db->prepare(
+                        'SELECT CAST(COALESCE(SUM(allocated_quantity), 0) AS DECIMAL(18,4))
+                         FROM purchase_order_allocations
+                         WHERE purchase_order_item_id = :po_item AND requisition_item_id = :req_item
+                           AND organization_id = :org'
+                    );
+                    $poAllocationQuery->execute([
+                        'po_item' => $poItemId, 'req_item' => $reqItemId, 'org' => $organizationId,
+                    ]);
+                    $poAllocated = (string) $poAllocationQuery->fetchColumn();
+                    if (self::compare($poAllocated, '0') <= 0) {
+                        throw new InvalidArgumentException('Received quantity is not allocated to this requisition line on the selected purchase order.');
+                    }
+
+                    $receivedAllocationQuery = $db->prepare(
+                        'SELECT CAST(COALESCE(SUM(da.allocated_received_quantity), 0) AS DECIMAL(18,4))
+                         FROM delivery_allocations da
+                         INNER JOIN delivery_items di ON di.id = da.delivery_item_id AND di.organization_id = da.organization_id
+                         WHERE di.purchase_order_item_id = :po_item
+                           AND da.requisition_item_id = :req_item AND da.organization_id = :org'
+                    );
+                    $receivedAllocationQuery->execute([
+                        'po_item' => $poItemId, 'req_item' => $reqItemId, 'org' => $organizationId,
+                    ]);
+                    $alreadyReceivedForDemand = (string) $receivedAllocationQuery->fetchColumn();
+                    $remainingDemand = self::subtract($poAllocated, $alreadyReceivedForDemand);
+                    if (self::compare($allocatedReceived, $remainingDemand) > 0) {
+                        throw new InvalidArgumentException('Received allocation exceeds the quantity ordered for this requisition line.');
+                    }
+
+                    $allocationSum = self::add($allocationSum, $allocatedReceived);
+                    $db->prepare(
+                        'INSERT INTO delivery_allocations
+                         (id, organization_id, delivery_item_id, requisition_item_id,
+                          allocated_received_quantity, destination_location_id, created_at)
+                         VALUES (:id, :org, :delivery_item, :req_item, :quantity, :location, UTC_TIMESTAMP())'
+                    )->execute([
+                        'id' => self::uuid(), 'org' => $organizationId, 'delivery_item' => $deliveryItemId,
+                        'req_item' => $reqItemId, 'quantity' => $allocatedReceived,
+                        'location' => $demand['location_id'],
+                    ]);
+                }
+
+                if (self::compare($allocationSum, $receivedQuantity) !== 0) {
+                    throw new InvalidArgumentException('The sum of received allocations must equal the received quantity.');
+                }
+            }
+
+            // A requisition line is delivered only when all ordered allocations
+            // across every purchase order have been fully received.
+            $affected = $db->prepare(
+                'SELECT DISTINCT ri.id, ri.requested_quantity, ri.status
+                 FROM delivery_items di
+                 INNER JOIN delivery_allocations da
+                   ON da.delivery_item_id = di.id AND da.organization_id = di.organization_id
+                 INNER JOIN requisition_items ri
+                   ON ri.id = da.requisition_item_id AND ri.organization_id = da.organization_id
+                 WHERE di.delivery_id = :delivery AND di.organization_id = :org
+                 FOR UPDATE'
+            );
+            $affected->execute(['delivery' => $deliveryId, 'org' => $organizationId]);
+            foreach ($affected->fetchAll(PDO::FETCH_ASSOC) as $line) {
+                $totalReceivedQuery = $db->prepare(
+                    'SELECT CAST(COALESCE(SUM(da.allocated_received_quantity), 0) AS DECIMAL(18,4))
+                     FROM delivery_allocations da
+                     WHERE da.requisition_item_id = :item AND da.organization_id = :org'
+                );
+                $totalReceivedQuery->execute(['item' => $line['id'], 'org' => $organizationId]);
+                $totalReceived = (string) $totalReceivedQuery->fetchColumn();
+                if (self::compare($totalReceived, (string) $line['requested_quantity']) > 0) {
+                    throw new InvalidArgumentException('Total received quantity exceeds the requisition quantity.');
+                }
+                if (self::compare($totalReceived, (string) $line['requested_quantity']) === 0
+                    && $line['status'] === 'ordered_pending_delivery') {
+                    $db->prepare(
+                        'UPDATE requisition_items SET status = \'delivered\', updated_at = UTC_TIMESTAMP()
+                         WHERE id = :item AND organization_id = :org AND status = \'ordered_pending_delivery\''
+                    )->execute(['item' => $line['id'], 'org' => $organizationId]);
+                    $db->prepare(
+                        'INSERT INTO requisition_status_history
+                         (id, organization_id, requisition_item_id, from_status, to_status,
+                          reason_code, note, changed_by_membership_id, changed_at)
+                         VALUES (:id, :org, :item, \'ordered_pending_delivery\', \'delivered\',
+                                 NULL, :note, :member, UTC_TIMESTAMP())'
+                    )->execute([
+                        'id' => self::uuid(), 'org' => $organizationId, 'item' => $line['id'],
+                        'note' => 'Prijem robe ' . ($deliveryNumber ?? $deliveryId), 'member' => $membershipId,
+                    ]);
+                    AuditLogger::record($organizationId, $membershipId, 'requisition.fully_delivered',
+                        'requisition_item', (string) $line['id'],
+                        ['status' => 'ordered_pending_delivery'],
+                        ['status' => 'delivered', 'received_quantity' => $totalReceived]);
+                }
+            }
+
+            $poTotals = $db->prepare(
+                'SELECT
+                   (SELECT CAST(COALESCE(SUM(quantity), 0) AS DECIMAL(18,4))
+                    FROM purchase_order_items WHERE purchase_order_id = :po1 AND organization_id = :org1) AS ordered_total,
+                   (SELECT CAST(COALESCE(SUM(di.received_quantity), 0) AS DECIMAL(18,4))
+                    FROM delivery_items di
+                    INNER JOIN deliveries d ON d.id = di.delivery_id AND d.organization_id = di.organization_id
+                    INNER JOIN purchase_order_items poi ON poi.id = di.purchase_order_item_id AND poi.organization_id = di.organization_id
+                    WHERE d.purchase_order_id = :po2 AND di.organization_id = :org2) AS received_total'
+            );
+            $poTotals->execute([
+                'po1' => $purchaseOrderId, 'org1' => $organizationId,
+                'po2' => $purchaseOrderId, 'org2' => $organizationId,
+            ]);
+            $totals = $poTotals->fetch(PDO::FETCH_ASSOC);
+            $poStatus = self::compare((string) $totals['received_total'], (string) $totals['ordered_total']) >= 0
+                ? 'received' : 'partially_received';
+            $db->prepare(
+                'UPDATE purchase_orders SET status = :status, updated_at = UTC_TIMESTAMP()
+                 WHERE id = :id AND organization_id = :org'
+            )->execute(['status' => $poStatus, 'id' => $purchaseOrderId, 'org' => $organizationId]);
+
+            AuditLogger::record($organizationId, $membershipId, 'delivery.received',
+                'delivery', $deliveryId, null,
+                [
+                    'purchase_order_id' => $purchaseOrderId, 'delivery_number' => $deliveryNumber,
+                    'line_count' => count($items), 'purchase_order_status' => $poStatus,
+                ]);
+            $db->commit();
+            return ['delivery_id' => $deliveryId, 'delivery_number' => $deliveryNumber, 'purchase_order_status' => $poStatus];
+        } catch (Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
+    private static function quantity(mixed $value): string
+    {
+        if ((!is_string($value) && !is_int($value) && !is_float($value))
+            || !preg_match('/^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/', trim((string) $value))
+            || (float) $value <= 0) {
+            throw new InvalidArgumentException('Quantity must be greater than zero with at most four decimal places.');
+        }
+        return trim((string) $value);
+    }
+
+    private static function add(string $left, string $right): string
+    {
+        $factor = 10000;
+        $sum = ((int) round((float) $left * $factor)) + ((int) round((float) $right * $factor));
+        return intdiv($sum, $factor) . '.' . str_pad((string) ($sum % $factor), 4, '0', STR_PAD_LEFT);
+    }
+
+    private static function subtract(string $left, string $right): string
+    {
+        $factor = 10000;
+        $difference = ((int) round((float) $left * $factor)) - ((int) round((float) $right * $factor));
+        if ($difference < 0) {
+            throw new InvalidArgumentException('Quantity arithmetic would become negative.');
+        }
+        return intdiv($difference, $factor) . '.' . str_pad((string) ($difference % $factor), 4, '0', STR_PAD_LEFT);
+    }
+
+    private static function compare(string $left, string $right): int
+    {
+        $factor = 10000;
+        return ((int) round((float) $left * $factor)) <=> ((int) round((float) $right * $factor));
+    }
+
+    private static function nullableText(?string $value, int $max, string $label): ?string
+    {
+        if ($value === null) { return null; }
+        $value = trim($value);
+        if ($value === '') { return null; }
+        if (strlen($value) > $max) { throw new InvalidArgumentException($label . ' is too long.'); }
+        return $value;
+    }
+
+    private static function dateTime(?string $value): ?string
+    {
+        if ($value === null || trim($value) === '') { return null; }
+        $date = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value);
+        if (!$date || $date->format('Y-m-d H:i:s') !== $value) {
+            throw new InvalidArgumentException('Received-at must use YYYY-MM-DD HH:MM:SS.');
+        }
+        return $value;
+    }
+
+    private static function uuid(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        $hex = bin2hex($bytes);
+        return sprintf('%s-%s-%s-%s-%s', substr($hex, 0, 8), substr($hex, 8, 4), substr($hex, 12, 4), substr($hex, 16, 4), substr($hex, 20, 12));
+    }
+}
