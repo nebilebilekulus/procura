@@ -417,7 +417,12 @@ try {
     );
 
     $catalog->deactivateProduct($membershipA, $organizationA, $productId);
-    $assert('product_deactivation_removes_from_active_catalog', $catalog->listProducts($membershipA, $organizationA) === []);
+    $activeCatalogAfterDeactivation = $catalog->listProducts($membershipA, $organizationA);
+    $assert(
+        'product_deactivation_removes_only_target_from_active_catalog',
+        !in_array($productId, array_column($activeCatalogAfterDeactivation, 'id'), true)
+        && in_array($replacementId, array_column($activeCatalogAfterDeactivation, 'id'), true)
+    );
 
     $auditCount = $db->prepare(
         'SELECT COUNT(*) FROM audit_logs
