@@ -287,6 +287,56 @@ final class SupplierService
         }
     }
 
+    public function deactivateSupplier(string $membershipId, string $organizationId, string $supplierId): void
+    {
+        $this->authorize($membershipId, $organizationId, 'supplier.manage');
+        $db = Database::connection();
+        $db->beginTransaction();
+
+        try {
+            $find = $db->prepare(
+                'SELECT id, name, is_active FROM suppliers
+                 WHERE id = :id AND organization_id = :organization_id FOR UPDATE'
+            );
+            $find->execute(['id' => $supplierId, 'organization_id' => $organizationId]);
+            $supplier = $find->fetch();
+            if (!$supplier) {
+                throw new InvalidArgumentException('Supplier not found in this organization.');
+            }
+            if ((int) $supplier['is_active'] === 0) {
+                $db->commit();
+                return;
+            }
+
+            $db->prepare(
+                'UPDATE suppliers SET is_active = 0, updated_at = UTC_TIMESTAMP()
+                 WHERE id = :id AND organization_id = :organization_id'
+            )->execute(['id' => $supplierId, 'organization_id' => $organizationId]);
+
+            $db->prepare(
+                'UPDATE product_suppliers
+                 SET is_active = 0, is_preferred = 0, updated_at = UTC_TIMESTAMP()
+                 WHERE supplier_id = :supplier_id AND organization_id = :organization_id'
+            )->execute(['supplier_id' => $supplierId, 'organization_id' => $organizationId]);
+
+            AuditLogger::record(
+                $organizationId,
+                $membershipId,
+                'supplier.deactivated',
+                'supplier',
+                $supplierId,
+                ['name' => $supplier['name'], 'is_active' => 1],
+                ['name' => $supplier['name'], 'is_active' => 0]
+            );
+            $db->commit();
+        } catch (\\Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
     private function authorize(string $membershipId, string $organizationId, string $permission): void
     {
         if (!Authorization::allows($membershipId, $organizationId, $permission)) {
