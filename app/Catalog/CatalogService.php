@@ -1,0 +1,256 @@
+<?php
+declare(strict_types=1);
+
+namespace Procura\Catalog;
+
+use InvalidArgumentException;
+use PDO;
+use Procura\Audit\AuditLogger;
+use Procura\Auth\Authorization;
+use Procura\Core\Database;
+use RuntimeException;
+
+/**
+ * Organization-scoped catalog read/write operations.
+ *
+ * All tenant-owned queries are constrained by the authenticated organization
+ * context supplied by the caller. Permission checks are repeated here rather
+ * than delegated to the presentation layer.
+ */
+final class CatalogService
+{
+    public function listUnits(): array
+    {
+        return Database::connection()->query(
+            'SELECT id, code, name, symbol FROM units_of_measure ORDER BY name ASC'
+        )->fetchAll();
+    }
+
+    public function listCategories(string $membershipId, string $organizationId): array
+    {
+        $this->authorize($membershipId, $organizationId, 'catalog.view');
+
+        $query = Database::connection()->prepare(
+            'SELECT id, name, parent_id, is_active, created_at
+             FROM product_categories
+             WHERE organization_id = :organization_id
+             ORDER BY name ASC'
+        );
+        $query->execute(['organization_id' => $organizationId]);
+
+        return $query->fetchAll();
+    }
+
+    public function createCategory(
+        string $membershipId,
+        string $organizationId,
+        string $name,
+        ?string $parentId = null
+    ): string {
+        $this->authorize($membershipId, $organizationId, 'catalog.manage');
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > 120) {
+            throw new InvalidArgumentException('Category name must contain 1 to 120 characters.');
+        }
+
+        $id = self::uuid();
+        $db = Database::connection();
+        $db->beginTransaction();
+
+        try {
+            if ($parentId !== null) {
+                $parent = $db->prepare(
+                    'SELECT id FROM product_categories
+                     WHERE id = :parent_id AND organization_id = :organization_id AND is_active = 1'
+                );
+                $parent->execute(['parent_id' => $parentId, 'organization_id' => $organizationId]);
+                if ($parent->fetchColumn() === false) {
+                    throw new InvalidArgumentException('Parent category is not active in this organization.');
+                }
+            }
+
+            $insert = $db->prepare(
+                'INSERT INTO product_categories (id, organization_id, name, parent_id, is_active, created_at)
+                 VALUES (:id, :organization_id, :name, :parent_id, 1, UTC_TIMESTAMP())'
+            );
+            $insert->execute([
+                'id' => $id,
+                'organization_id' => $organizationId,
+                'name' => $name,
+                'parent_id' => $parentId,
+            ]);
+
+            AuditLogger::record(
+                $organizationId,
+                $membershipId,
+                'catalog.category.created',
+                'product_category',
+                $id,
+                null,
+                ['name' => $name, 'parent_id' => $parentId]
+            );
+            $db->commit();
+
+            return $id;
+        } catch (\Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    public function listProducts(string $membershipId, string $organizationId, bool $activeOnly = true): array
+    {
+        $this->authorize($membershipId, $organizationId, 'catalog.view');
+
+        $sql = 'SELECT p.id, p.sku, p.name, p.description, p.barcode, p.is_active,
+                       p.category_id, c.name AS category_name,
+                       p.base_unit_id, u.code AS unit_code, u.name AS unit_name, u.symbol AS unit_symbol
+                FROM products p
+                LEFT JOIN product_categories c
+                  ON c.id = p.category_id AND c.organization_id = p.organization_id
+                INNER JOIN units_of_measure u ON u.id = p.base_unit_id
+                WHERE p.organization_id = :organization_id';
+        if ($activeOnly) {
+            $sql .= ' AND p.is_active = 1';
+        }
+        $sql .= ' ORDER BY p.name ASC';
+
+        $query = Database::connection()->prepare($sql);
+        $query->execute(['organization_id' => $organizationId]);
+
+        return $query->fetchAll();
+    }
+
+    public function createProduct(
+        string $membershipId,
+        string $organizationId,
+        string $name,
+        string $unitId,
+        ?string $categoryId = null,
+        ?string $sku = null,
+        ?string $description = null,
+        ?string $barcode = null
+    ): string {
+        $this->authorize($membershipId, $organizationId, 'catalog.manage');
+
+        $name = trim($name);
+        $sku = self::nullableTrim($sku);
+        $description = self::nullableTrim($description);
+        $barcode = self::nullableTrim($barcode);
+
+        if ($name === '' || mb_strlen($name) > 190) {
+            throw new InvalidArgumentException('Product name must contain 1 to 190 characters.');
+        }
+        if ($sku !== null && mb_strlen($sku) > 80) {
+            throw new InvalidArgumentException('SKU must not exceed 80 characters.');
+        }
+        if ($barcode !== null && mb_strlen($barcode) > 80) {
+            throw new InvalidArgumentException('Barcode must not exceed 80 characters.');
+        }
+
+        $id = self::uuid();
+        $db = Database::connection();
+        $db->beginTransaction();
+
+        try {
+            $unit = $db->prepare('SELECT id FROM units_of_measure WHERE id = :unit_id');
+            $unit->execute(['unit_id' => $unitId]);
+            if ($unit->fetchColumn() === false) {
+                throw new InvalidArgumentException('Unknown unit of measure.');
+            }
+
+            if ($categoryId !== null) {
+                $category = $db->prepare(
+                    'SELECT id FROM product_categories
+                     WHERE id = :category_id AND organization_id = :organization_id AND is_active = 1'
+                );
+                $category->execute([
+                    'category_id' => $categoryId,
+                    'organization_id' => $organizationId,
+                ]);
+                if ($category->fetchColumn() === false) {
+                    throw new InvalidArgumentException('Category is not active in this organization.');
+                }
+            }
+
+            $insert = $db->prepare(
+                'INSERT INTO products (
+                    id, organization_id, category_id, base_unit_id, sku, name,
+                    description, barcode, is_active, created_at, updated_at
+                 ) VALUES (
+                    :id, :organization_id, :category_id, :base_unit_id, :sku, :name,
+                    :description, :barcode, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP()
+                 )'
+            );
+            $insert->execute([
+                'id' => $id,
+                'organization_id' => $organizationId,
+                'category_id' => $categoryId,
+                'base_unit_id' => $unitId,
+                'sku' => $sku,
+                'name' => $name,
+                'description' => $description,
+                'barcode' => $barcode,
+            ]);
+
+            AuditLogger::record(
+                $organizationId,
+                $membershipId,
+                'catalog.product.created',
+                'product',
+                $id,
+                null,
+                [
+                    'sku' => $sku,
+                    'name' => $name,
+                    'category_id' => $categoryId,
+                    'base_unit_id' => $unitId,
+                    'barcode' => $barcode,
+                ]
+            );
+            $db->commit();
+
+            return $id;
+        } catch (\Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    private function authorize(string $membershipId, string $organizationId, string $permission): void
+    {
+        if (!Authorization::allows($membershipId, $organizationId, $permission)) {
+            throw new RuntimeException('You are not authorized to access this catalog operation.');
+        }
+    }
+
+    private static function nullableTrim(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        $value = trim($value);
+        return $value === '' ? null : $value;
+    }
+
+    private static function uuid(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        $hex = bin2hex($bytes);
+
+        return sprintf(
+            '%s-%s-%s-%s-%s',
+            substr($hex, 0, 8),
+            substr($hex, 8, 4),
+            substr($hex, 12, 4),
+            substr($hex, 16, 4),
+            substr($hex, 20, 12)
+        );
+    }
+}
