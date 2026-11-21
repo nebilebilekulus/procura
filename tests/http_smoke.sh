@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 # HTTP smoke checks for public routes that do not require a database query.
 # Run only from a disposable checkout; this script creates and removes .env.
-ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 if [[ -e .env ]]; then
@@ -13,8 +13,8 @@ fi
 command -v php >/dev/null || { echo "PHP CLI is required." >&2; exit 2; }
 command -v curl >/dev/null || { echo "curl is required." >&2; exit 2; }
 
-PORT="\${PROCURA_HTTP_TEST_PORT:-$((18000 + RANDOM % 1000))}"
-BASE_URL="http://127.0.0.1:\${PORT}"
+PORT="${PROCURA_HTTP_TEST_PORT:-$((18000 + RANDOM % 1000))}"
+BASE_URL="http://127.0.0.1:${PORT}"
 TMP_DIR="$(mktemp -d)"
 SERVER_PID=""
 
@@ -42,7 +42,7 @@ SESSION_HTTP_ONLY=true
 SESSION_SAME_SITE=Lax
 ENV
 
-php -S "127.0.0.1:\${PORT}" -t public >"$TMP_DIR/server.log" 2>&1 &
+php -S "127.0.0.1:${PORT}" -t public >"$TMP_DIR/server.log" 2>&1 &
 SERVER_PID=$!
 
 ready=0
