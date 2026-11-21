@@ -321,7 +321,7 @@ final class CatalogService
                 'product', $productId, $before, $after
             );
             $db->commit();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
