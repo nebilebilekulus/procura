@@ -23,7 +23,8 @@
 - [x] Unit-of-measure reference lookup
 - [x] Supplier directory and product-supplier mappings (database integration tests pending)
 - [x] Preferred supplier mapping replacement is transactional and audited
-- [ ] Product/supplier edit and deactivate workflows
+- [x] Product and supplier deactivation with audit history (integration execution pending)
+- [ ] Product/supplier edit workflows
 - [ ] Import staging, validation report and human approval
 - [ ] MariaDB integration tests for catalog permissions, tenant isolation, uniqueness and unit conversions
 
