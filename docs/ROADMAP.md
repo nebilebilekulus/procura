@@ -19,10 +19,13 @@
 - [x] Audit log schema and append-only application writer (integration tests pending)
 
 ## Stage 2 — Catalog and suppliers
-- [ ] Product categories and units
-- [ ] Products and active/inactive state
-- [ ] Suppliers and product-supplier mappings
-- [ ] Import staging and human validation
+- [x] Initial tenant-scoped category and product service (database integration tests pending)
+- [x] Unit-of-measure reference lookup
+- [x] Supplier directory and product-supplier mappings (database integration tests pending)
+- [x] Preferred supplier mapping replacement is transactional and audited
+- [ ] Product/supplier edit and deactivate workflows
+- [ ] Import staging, validation report and human approval
+- [ ] MariaDB integration tests for catalog permissions, tenant isolation, uniqueness and unit conversions
 
 ## Stage 3 — Requisitions
 - [ ] Mobile-friendly request entry
