@@ -44,7 +44,7 @@
 - [x] Concurrency-safe duplicate-demand protection (CI integration checks passed)
 - [x] Explicit additional-quantity approval and immutable adjustment history (CI integration checks passed)
 - [x] Requisition line state machine and hold/release reasons (CI integration checks passed)
-- [ ] Procurement dashboard
+- [x] Initial procurement worklist (aggregated active demand, location traceability, status/search filters; CI verification pending)
 
 ## Stage 4 — Orders and receiving
 - [x] Supplier purchase-order draft and confirmation service (CI integration checks passed; UI pending)
