@@ -361,7 +361,7 @@ final class CatalogImportService
             $db->prepare(
                 'UPDATE catalog_import_rows
                  SET mapped_category_id = :category, category_resolved = 1,
-                     mapped_unit_id = :unit, mapped_supplier_id = :supplier, status = 'valid',
+                     mapped_unit_id = :unit, mapped_supplier_id = :supplier, status = \'valid\',
                      supplier_resolution = :supplier_resolution, resolved_active = :active,
                      mapping_confirmed = 1
                  WHERE id = :id AND organization_id = :org'
