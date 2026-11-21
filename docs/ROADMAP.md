@@ -38,10 +38,12 @@
 - [ ] MariaDB integration tests for catalog permissions, tenant isolation, uniqueness and unit conversions
 
 ## Stage 3 — Requisitions
+- [x] Domain rules documented in docs/REQUISITIONS.md (line-level statuses, duplicate key, quantity exception, authorization and audit)
+- [ ] Requisition service and tenant/location-scoped reads
 - [ ] Mobile-friendly request entry
-- [ ] Duplicate-demand protection
-- [ ] Requisition line state machine
-- [ ] Hold reasons and history
+- [ ] Concurrency-safe duplicate-demand protection
+- [ ] Explicit additional-quantity approval and immutable adjustment history
+- [ ] Requisition line state machine and hold/release reasons
 - [ ] Procurement dashboard
 
 ## Stage 4 — Orders and receiving
