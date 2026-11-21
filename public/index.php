@@ -903,6 +903,165 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered'], true)
     }
 }
 
+// Receiving workflow: record supplier delivery notes against an ordered purchase order.
+if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
+    if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+        redirectTo('/login');
+    }
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    $activeMembership = null;
+    foreach ($memberships as $membership) {
+        if (hash_equals((string) $membership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $membership['organization_id'], (string) $_SESSION['organization_id'])) {
+            $activeMembership = $membership;
+            break;
+        }
+    }
+    if ($activeMembership === null) {
+        Session::destroy();
+        redirectTo('/login');
+    }
+    $membershipId = (string) $activeMembership['membership_id'];
+    $organizationId = (string) $activeMembership['organization_id'];
+    if (!Authorization::allows($membershipId, $organizationId, 'delivery.receive')) {
+        http_response_code(403);
+        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za prijem robe.</p>');
+    }
+
+    $db = Database::connection();
+    $locationQuery = $db->prepare(
+        'SELECT l.id, l.name FROM membership_location_access mla
+         INNER JOIN locations l ON l.id = mla.location_id AND l.organization_id = mla.organization_id
+         WHERE mla.membership_id = :member AND mla.organization_id = :org AND l.is_active = 1
+         ORDER BY l.name'
+    );
+    $locationQuery->execute(['member' => $membershipId, 'org' => $organizationId]);
+    $receivingLocations = $locationQuery->fetchAll(PDO::FETCH_ASSOC);
+
+    if ($path === '/deliveries/receive' && $method === 'POST') {
+        if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        }
+        try {
+            $poId = trim((string) ($_POST['purchase_order_id'] ?? ''));
+            $locationId = trim((string) ($_POST['receiving_location_id'] ?? ''));
+            $selected = $_POST['item_id'] ?? [];
+            $quantities = $_POST['received_quantity'] ?? [];
+            $allocationInputs = $_POST['allocation'] ?? [];
+            if ($poId === '' || $locationId === '' || !is_array($selected) || !is_array($quantities)
+                || !is_array($allocationInputs) || $selected === [] || count($selected) > 100) {
+                throw new RuntimeException('Izaberite porudžbenicu, mesto prijema i najmanje jednu stavku.');
+            }
+            $receivable = (new DeliveryService())->listReceivable($membershipId, $organizationId);
+            $order = null;
+            foreach ($receivable as $candidate) {
+                if (hash_equals((string) $candidate['id'], $poId)) { $order = $candidate; break; }
+            }
+            if ($order === null) { throw new RuntimeException('Porudžbenica nije dostupna za prijem.'); }
+            $byItem = [];
+            foreach ($order['items'] as $line) { $byItem[(string) $line['id']] = $line; }
+            $items = [];
+            $seen = [];
+            foreach ($selected as $rawItemId) {
+                $itemId = trim((string) $rawItemId);
+                if ($itemId === '' || isset($seen[$itemId]) || !isset($byItem[$itemId])) {
+                    throw new RuntimeException('Izabrana stavka nije validna ili je ponovljena.');
+                }
+                $seen[$itemId] = true;
+                $line = $byItem[$itemId];
+                $received = trim((string) ($quantities[$itemId] ?? ''));
+                $allocations = [];
+                foreach ($line['allocations'] as $allocation) {
+                    $reqId = (string) $allocation['requisition_item_id'];
+                    $qty = trim((string) ($allocationInputs[$itemId][$reqId] ?? ''));
+                    if ($qty !== '' && (float) $qty > 0) {
+                        $allocations[] = ['requisition_item_id' => $reqId, 'quantity' => $qty];
+                    }
+                }
+                $items[] = [
+                    'purchase_order_item_id' => $itemId,
+                    'received_quantity' => $received,
+                    'unit_id' => (string) $line['unit_id'],
+                    'allocations' => $allocations,
+                    'discrepancy_note' => trim((string) ($_POST['discrepancy_note'][$itemId] ?? '')) ?: null,
+                ];
+            }
+            $result = (new DeliveryService())->receive(
+                $membershipId, $organizationId, $poId, $locationId, $items,
+                trim((string) ($_POST['delivery_number'] ?? '')) ?: null,
+                trim((string) ($_POST['received_at'] ?? '')) ?: null,
+                trim((string) ($_POST['note'] ?? '')) ?: null
+            );
+            redirectTo('/deliveries?received=' . rawurlencode((string) ($result['delivery_number'] ?? $result['delivery_id'])) .
+                '&status=' . rawurlencode((string) $result['purchase_order_status']));
+        } catch (Throwable $exception) {
+            redirectTo('/deliveries?error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
+    if ($path === '/deliveries' && $method === 'GET') {
+        try {
+            $orders = (new DeliveryService())->listReceivable($membershipId, $organizationId);
+        } catch (Throwable $exception) {
+            http_response_code(403);
+            renderPage('Nedozvoljen pristup', '<p class="error">Nije moguće učitati porudžbenice za prijem.</p>');
+        }
+        $locationOptions = '<option value="">Izaberite mesto prijema</option>';
+        foreach ($receivingLocations as $location) {
+            $locationOptions .= '<option value="' . Html::escape((string) $location['id']) . '">' .
+                Html::escape((string) $location['name']) . '</option>';
+        }
+        $orderCards = '';
+        foreach ($orders as $order) {
+            $rows = '';
+            foreach ($order['items'] as $line) {
+                if ((float) $line['remaining_quantity'] <= 0) { continue; }
+                $allocationInputs = '';
+                foreach ($line['allocations'] as $allocation) {
+                    if ((float) $allocation['remaining_quantity'] <= 0) { continue; }
+                    $reqId = (string) $allocation['requisition_item_id'];
+                    $allocationInputs .= '<div class="field"><label>' . Html::escape((string) $allocation['location_name']) .
+                        ' · ' . Html::escape((string) $allocation['request_number']) . ' · preostalo ' .
+                        Html::escape((string) $allocation['remaining_quantity']) . ' ' . Html::escape((string) $line['unit_symbol']) .
+                        '</label><input type="number" min="0" max="' . Html::escape((string) $allocation['remaining_quantity']) .
+                        '" step="0.0001" name="allocation[' . Html::escape((string) $line['id']) . '][' . Html::escape($reqId) .
+                        ']" value="' . Html::escape((string) $allocation['remaining_quantity']) . '"></div>';
+                }
+                $rows .= '<tr><td><input type="checkbox" name="item_id[]" value="' . Html::escape((string) $line['id']) .
+                    '" checked></td><td><strong>' . Html::escape((string) $line['product_name']) . '</strong><div class="muted">' .
+                    Html::escape((string) ($line['sku'] ?? '')) . '</div></td><td>' .
+                    Html::escape((string) $line['quantity']) . ' ' . Html::escape((string) $line['unit_symbol']) .
+                    '</td><td>' . Html::escape((string) $line['already_received']) . ' ' . Html::escape((string) $line['unit_symbol']) .
+                    '</td><td><input type="number" name="received_quantity[' . Html::escape((string) $line['id']) .
+                    ']" min="0.0001" max="' . Html::escape((string) $line['remaining_quantity']) .
+                    '" step="0.0001" value="' . Html::escape((string) $line['remaining_quantity']) . '" required></td><td>' .
+                    $allocationInputs . '</td><td><input name="discrepancy_note[' . Html::escape((string) $line['id']) .
+                    ']" maxlength="500" placeholder="Manjak, oštećenje..."></td></tr>';
+            }
+            if ($rows === '') { continue; }
+            $orderCards .= '<section class="panel"><h2>' . Html::escape((string) $order['order_number']) .
+                ' · ' . Html::escape((string) $order['supplier_name']) . '</h2><p class="muted">Status: ' .
+                Html::escape((string) $order['status']) . '</p><form method="post" action="/deliveries/receive">' .
+                '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
+                '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
+                '<div class="grid"><div class="field"><label>Mesto prijema</label><select name="receiving_location_id" required>' .
+                $locationOptions . '</select></div><div class="field"><label>Broj otpremnice</label><input name="delivery_number" maxlength="100"></div>' .
+                '<div class="field"><label>Datum i vreme prijema</label><input type="datetime-local" name="received_at"></div>' .
+                '<div class="field"><label>Napomena prijema</label><input name="note" maxlength="2000"></div></div>' .
+                '<p class="muted">Količina prijema mora biti jednaka zbiru raspodele po originalnim trebovanjima. Smanjite obe vrednosti za delimičan prijem.</p>' .
+                '<table><thead><tr><th>Izbor</th><th>Proizvod</th><th>Poručeno</th><th>Već primljeno</th><th>Sada primljeno</th><th>Raspodela po objektima</th><th>Odstupanje</th></tr></thead><tbody>' .
+                $rows . '</tbody></table><button class="inline" type="submit">Evidentiraj prijem</button></form></section>';
+        }
+        $notice = isset($_GET['received']) ? '<p class="notice">Prijem ' . Html::escape((string) $_GET['received']) .
+            ' je evidentiran. Status porudžbenice: ' . Html::escape((string) ($_GET['status'] ?? '')) . '.</p>' : '';
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        $content = '<div class="toolbar"><div><h2>Prijem robe</h2><p>Evidentiranje otpremnica i raspodele primljene robe po objektima.</p></div><div><a href="/purchase-orders">Porudžbenice</a> · <a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
+            $notice . ($orderCards !== '' ? $orderCards : '<section class="panel">Nema porudžbenica sa količinom koja čeka prijem.</section>');
+        renderPage('Prijem robe', $content, true);
+    }
+}
+
 // Procurement worklist: consolidated active demand with source-line traceability.
 // Build a supplier-specific purchase-order draft from selected worklist demand.
 if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) {
