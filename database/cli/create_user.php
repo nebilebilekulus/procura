@@ -38,7 +38,14 @@ $name = trim($options['name']);
 $organizationSlug = trim($options['organization']);
 $roleCode = trim($options['role']);
 $locationCode = isset($options['location']) ? strtoupper(trim($options['location'])) : null;
-$password = trim((string) stream_get_contents(STDIN));
+// Preserve intentional leading/trailing spaces in passwords; remove only
+// the single line ending commonly added by echo or a terminal pipe.
+$password = (string) stream_get_contents(STDIN);
+if (str_ends_with($password, "\r\n")) {
+    $password = substr($password, 0, -2);
+} elseif (str_ends_with($password, "\n") || str_ends_with($password, "\r")) {
+    $password = substr($password, 0, -1);
+}
 
 if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) {
     fwrite(STDERR, "Invalid email address.\n");
