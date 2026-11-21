@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use Procura\Auth\AuthService;
+use Procura\Auth\Authorization;
 use Procura\Auth\LoginThrottle;
 use Procura\Core\Config;
 use Procura\Core\Csrf;
