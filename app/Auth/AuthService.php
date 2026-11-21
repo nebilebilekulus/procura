@@ -10,7 +10,7 @@ final class AuthService
 {
     public function authenticate(string $email, string $password): ?array
     {
-        $email = mb_strtolower(trim($email));
+        $email = strtolower(trim($email));
         if ($email === '' || $password === '' || strlen($email) > 190 || strlen($password) > 4096) {
             return null;
         }
