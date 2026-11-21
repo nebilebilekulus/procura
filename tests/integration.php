@@ -451,6 +451,71 @@ try {
     $supplierId = $suppliers->createSupplier(
         $membershipA, $organizationA, 'Test dobavljač', 'SUP-' . bin2hex(random_bytes(3))
     );
+
+    foreach (['requisition.create', 'requisition.view_own', 'requisition.view_location', 'requisition.manage_location'] as $code) {
+        $findPermission = $db->prepare('SELECT id FROM permissions WHERE code = :code');
+        $findPermission->execute(['code' => $code]);
+        $permission = $findPermission->fetchColumn();
+        if ($permission === false) {
+            $permission = $uuid();
+            $db->prepare('INSERT INTO permissions (id, code, description) VALUES (:id, :code, :description)')
+                ->execute(['id' => $permission, 'code' => $code, 'description' => 'Requisition integration permission']);
+        }
+        $db->prepare(
+            'INSERT INTO role_permissions (organization_id, role_id, permission_id)
+             VALUES (:org, :role, :permission)'
+        )->execute(['org' => $organizationA, 'role' => $roleA, 'permission' => $permission]);
+    }
+
+    $requisitions = new RequisitionService();
+    $createdRequisition = $requisitions->create(
+        $membershipA, $organizationA, $locationA,
+        [['product_id' => $productId, 'quantity' => '2.5', 'unit_id' => $unitId, 'selected_supplier_id' => $supplierId]],
+        'Test zahtev'
+    );
+    $assert(
+        'requisition_create_persists_header_and_line',
+        $createdRequisition['requisition_id'] !== ''
+        && count($createdRequisition['item_ids']) === 1
+        && count($requisitions->listVisible($membershipA, $organizationA)) === 1
+    );
+
+    $duplicateDetails = null;
+    try {
+        $requisitions->create(
+            $membershipA, $organizationA, $locationA,
+            [['product_id' => $productId, 'quantity' => '1', 'unit_id' => $unitId]]
+        );
+    } catch (DuplicateDemandException $exception) {
+        $duplicateDetails = $exception->existingDemand();
+    }
+    $assert(
+        'requisition_duplicate_ignores_supplier_and_returns_existing_demand',
+        $duplicateDetails !== null
+        && $duplicateDetails['request_number'] === $createdRequisition['request_number']
+        && (string) $duplicateDetails['requested_quantity'] === '2.5000'
+        && $duplicateDetails['selected_supplier_id'] === $supplierId
+    );
+
+    $invalidHoldRejected = false;
+    try {
+        $requisitions->placeOnHold($membershipA, $organizationA, $createdRequisition['item_ids'][0], '', '');
+    } catch (InvalidArgumentException) {
+        $invalidHoldRejected = true;
+    }
+    $requisitions->placeOnHold(
+        $membershipA, $organizationA, $createdRequisition['item_ids'][0], 'awaiting_confirmation', 'Čeka se potvrda lokacije'
+    );
+    $onHold = $requisitions->listVisible($membershipA, $organizationA);
+    $requisitions->releaseHold($membershipA, $organizationA, $createdRequisition['item_ids'][0]);
+    $released = $requisitions->listVisible($membershipA, $organizationA);
+    $assert(
+        'requisition_hold_requires_reason_and_release_preserves_history',
+        $invalidHoldRejected
+        && $onHold[0]['status'] === 'on_hold'
+        && $onHold[0]['hold_reason_code'] === 'awaiting_confirmation'
+        && $released[0]['status'] === 'requested'
+    );
     $mappingId = $suppliers->mapProductToSupplier(
         $membershipA, $organizationA, $productId, $supplierId, $unitId, '12', 'SUP-SKU-1', 'Test pakovanje', true
     );
