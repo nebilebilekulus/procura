@@ -17,7 +17,8 @@ INSERT INTO permissions (id, code, description) VALUES
 ('40000000-0000-4000-8000-000000000014', 'users.manage', 'Manage organization users and memberships'),
 ('40000000-0000-4000-8000-000000000015', 'roles.manage', 'Manage organization roles and permissions'),
 ('40000000-0000-4000-8000-000000000016', 'audit.view', 'View organization audit history'),
-('40000000-0000-4000-8000-000000000017', 'organization.manage', 'Manage organization settings')
+('40000000-0000-4000-8000-000000000017', 'organization.manage', 'Manage organization settings'),
+('40000000-0000-4000-8000-000000000018', 'requisition.quantity_override', 'Approve additional requisition quantities')
 ON DUPLICATE KEY UPDATE description = VALUES(description);
 
 INSERT INTO roles (id, organization_id, code, name, is_system, created_at) VALUES
