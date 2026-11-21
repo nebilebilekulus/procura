@@ -139,6 +139,9 @@ final class CatalogImportService
                 if ($name === '') {
                     $messages[] = ['severity' => 'error', 'code' => 'missing_name', 'message' => 'Nedostaje naziv artikla.'];
                 }
+                if (function_exists('mb_strlen') ? mb_strlen($name, 'UTF-8') > 190 : strlen($name) > 190) {
+                    $messages[] = ['severity' => 'error', 'code' => 'name_too_long', 'message' => 'Naziv artikla prelazi 190 znakova.'];
+                }
                 if ($unit === '') {
                     $messages[] = ['severity' => 'error', 'code' => 'missing_unit', 'message' => 'Nedostaje jedinica mere; uvoz je blokiran dok se ne odredi.'];
                 } elseif (!$this->hasExactUnit($unit, $referenceData['units'])) {
@@ -151,10 +154,13 @@ final class CatalogImportService
                     $messages[] = ['severity' => 'warning', 'code' => 'unresolved_supplier', 'message' => 'Dobavljač iz izvora nije eksplicitno povezan sa dobavljačem u PROCURA-i.'];
                 }
                 if ($sourceId !== null) {
-                    if (isset($seenIds[$sourceId])) {
+                    if (strlen($sourceId) > 80) {
+                        $messages[] = ['severity' => 'error', 'code' => 'source_id_too_long', 'message' => 'ID artikla je duži od dozvoljene šifre proizvoda (80 znakova).'];
+                    }
+                    if (isset($seenIds[self::fold($sourceId)])) {
                         $messages[] = ['severity' => 'error', 'code' => 'duplicate_source_id', 'message' => 'ID artikla se ponavlja u ovom fajlu.'];
                     }
-                    $seenIds[$sourceId] = true;
+                    $seenIds[self::fold($sourceId)] = true;
                     if (isset($referenceData['skus'][$sourceId])) {
                         $messages[] = ['severity' => 'error', 'code' => 'existing_sku', 'message' => 'ID artikla već postoji kao šifra u aktivnom katalogu.'];
                     }
@@ -265,7 +271,7 @@ final class CatalogImportService
         $categories->execute(['org' => $organizationId]);
         $suppliers = $db->prepare('SELECT name FROM suppliers WHERE organization_id = :org AND is_active = 1');
         $suppliers->execute(['org' => $organizationId]);
-        $products = $db->prepare('SELECT sku, name FROM products WHERE organization_id = :org AND is_active = 1');
+        $products = $db->prepare('SELECT sku, name FROM products WHERE organization_id = :org');
         $products->execute(['org' => $organizationId]);
         $skus = $names = [];
         foreach ($products->fetchAll() as $product) {
