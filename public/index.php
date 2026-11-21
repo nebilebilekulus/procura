@@ -461,11 +461,11 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         }
     }
     if ($path === '/suppliers' && $method === 'GET') {
-        if (!Procura\\Auth\\Authorization::allows($membershipId, $organizationId, 'supplier.view')) {
+        if (!Procura\Auth\Authorization::allows($membershipId, $organizationId, 'supplier.view')) {
             http_response_code(403);
             renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled dobavljača.</p>');
         }
-        $canManage = Procura\\Auth\\Authorization::allows($membershipId, $organizationId, 'supplier.manage');
+        $canManage = Procura\Auth\Authorization::allows($membershipId, $organizationId, 'supplier.manage');
         $supplierRows = $suppliers->listSuppliers($membershipId, $organizationId);
         $productRows = $catalog->listProducts($membershipId, $organizationId, true);
         $units = $catalog->listUnits();
@@ -585,11 +585,11 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
         }
     }
     if ($path === '/categories' && $method === 'GET') {
-        if (!Procura\\Auth\\Authorization::allows($membershipId, $organizationId, 'catalog.view')) {
+        if (!Procura\Auth\Authorization::allows($membershipId, $organizationId, 'catalog.view')) {
             http_response_code(403);
             renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled kategorija.</p>');
         }
-        $canManage = Procura\\Auth\\Authorization::allows($membershipId, $organizationId, 'catalog.manage');
+        $canManage = Procura\Auth\Authorization::allows($membershipId, $organizationId, 'catalog.manage');
         $categories = $catalog->listCategories($membershipId, $organizationId);
         $editId = trim((string) ($_GET['edit'] ?? ''));
         $editing = null;
@@ -711,11 +711,11 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
     }
 
     if ($path === '/catalog' && $method === 'GET') {
-        if (!Procura\\Auth\\Authorization::allows($membershipId, $organizationId, 'catalog.view')) {
+        if (!Procura\Auth\Authorization::allows($membershipId, $organizationId, 'catalog.view')) {
             http_response_code(403);
             renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled šifarnika.</p>');
         }
-        $canManage = Procura\\Auth\\Authorization::allows($membershipId, $organizationId, 'catalog.manage');
+        $canManage = Procura\Auth\Authorization::allows($membershipId, $organizationId, 'catalog.manage');
         $allProducts = $catalog->listProducts($membershipId, $organizationId, true);
         $search = trim((string) ($_GET['q'] ?? ''));
         if ($search !== '') {
