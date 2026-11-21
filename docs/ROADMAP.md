@@ -13,7 +13,7 @@
 - [x] Organization membership lookup and organization selection
 - [x] Server-side permission and location-scope query services
 - [x] CSRF protection and failed-login throttling foundation
-- [ ] Administrator provisioning and role/permission seed
+- [x] CLI administrator provisioning and initial role/permission seed
 - [ ] End-to-end authentication and tenant-isolation tests
 - [ ] Audit foundation
 
