@@ -9,6 +9,21 @@ on:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: procura_test
+          MARIADB_USER: procura
+          MARIADB_PASSWORD: procura_test_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
     strategy:
       fail-fast: false
       matrix:
@@ -24,6 +39,14 @@ jobs:
           extensions: dom, fileinfo, gd, mbstring, pdo_mysql, simplexml, xml, xmlreader, zip
           coverage: none
 
+      - name: Configure isolated MariaDB test database
+        run: |
+          echo "DB_HOST=127.0.0.1" >> "$GITHUB_ENV"
+          echo "DB_PORT=3306" >> "$GITHUB_ENV"
+          echo "DB_DATABASE=procura_test" >> "$GITHUB_ENV"
+          echo "DB_USERNAME=procura" >> "$GITHUB_ENV"
+          echo "DB_PASSWORD=procura_test_password" >> "$GITHUB_ENV"
+
       - name: Validate Composer configuration
         run: composer validate --strict
 
@@ -33,8 +56,19 @@ jobs:
       - name: PHP syntax checks
         run: find app public database tests -name '*.php' -print0 | xargs -0 -n1 php -l
 
+      - name: Apply schema migrations
+        run: php database/migrate.php
+
+      - name: Seed Be Well pilot reference data
+        run: |
+          mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password procura_test < database/seeds/0001_be_well_pilot.sql
+          mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password procura_test < database/seeds/0002_be_well_roles.sql
+
       - name: Security unit checks
         run: php tests/security.php
+
+      - name: Database integration checks
+        run: php tests/integration.php
 
       - name: HTTP smoke checks
         run: bash tests/http_smoke.sh
