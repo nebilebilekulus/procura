@@ -278,14 +278,14 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload'], true)) {
                 foreach ($messages as $message) {
                     $messageHtml .= '<div class="' . ($message['severity'] === 'error' ? 'error' : 'muted') . '">' . Html::escape((string) $message['message']) . '</div>';
                 }
-                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td>' . Html::escape((string) ($normalized['ID artikla'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Naziv artikla (latinica)'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Kategorija'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Jedinica mere'] ?? '')) . '</td><td>' . Html::escape((string) $row['status']) . '</td><td>' . ($messageHtml ?: '—') . '</td></tr>';
+                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td>' . Html::escape((string) ($normalized['ID artikla'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Naziv artikla (latinica)'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Kategorija'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Dobavljač iz izvora'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Jedinica mere'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Aktivan'] ?? '')) . '</td><td>' . Html::escape((string) $row['status']) . '</td><td>' . ($messageHtml ?: '—') . '</td></tr>';
             }
             $previewHtml = '<section class="panel"><h2>Pregled uvozne serije</h2>
                 <p><strong>' . Html::escape((string) $preview['source_filename']) . '</strong> · SHA-256: <code>' . Html::escape((string) $preview['source_sha256']) . '</code></p>
                 <p>Radni list: ' . Html::escape((string) $preview['source_sheet']) . ' · Verzija: ' . (int) $preview['version'] . ' · Status: ' . Html::escape((string) $preview['status']) . '</p>
                 <p>Ukupno: ' . (int) $preview['total_rows'] . ' · Ispravni: ' . (int) $preview['valid_rows'] . ' · Upozorenja: ' . (int) $preview['warning_rows'] . ' · Blokirani: ' . (int) $preview['blocked_rows'] . '</p>
                 <p class="notice">Ovo je samo privremena provera. Nijedan proizvod, dobavljač ili kategorija nije upisan u aktivni šifarnik.</p>
-                <table><thead><tr><th>Excel red</th><th>Izvorni ID</th><th>Naziv</th><th>Kategorija</th><th>JM</th><th>Status</th><th>Provera</th></tr></thead><tbody>' . ($rowsHtml ?: '<tr><td colspan="7">Nema redova za prikaz.</td></tr>') . '</tbody></table></section>';
+                <table><thead><tr><th>Excel red</th><th>Izvorni ID</th><th>Naziv</th><th>Kategorija</th><th>Dobavljač iz izvora</th><th>JM</th><th>Aktivan</th><th>Status</th><th>Provera</th></tr></thead><tbody>' . ($rowsHtml ?: '<tr><td colspan="9">Nema redova za prikaz.</td></tr>') . '</tbody></table></section>';
         }
 
         $content = '<div class="toolbar"><div><h2>Uvoz kataloga</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/suppliers">Dobavljači</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $uploadForm . $previewHtml . $batchTable;
