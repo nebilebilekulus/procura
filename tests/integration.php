@@ -10,6 +10,7 @@ use Procura\Catalog\CatalogService;
 use Procura\Catalog\CatalogImportService;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use Procura\Suppliers\SupplierService;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
@@ -268,15 +269,17 @@ try {
         'Dobavljač iz izvora', 'Jedinica mere', 'Aktivan', 'Napomena za proveru',
     ];
     foreach ($headers as $column => $header) {
-        $sheet->setCellValueByColumnAndRow($column + 1, 1, $header);
+        $sheet->setCellValue(Coordinate::stringFromColumnIndex($column + 1) . '1', $header);
     }
     $importSku = 'IMP-' . bin2hex(random_bytes(4));
     $importName = 'Uvozni test proizvod ' . bin2hex(random_bytes(3));
     $importValues = [$importSku, $importName, 'Test kategorija izmenjena', '', 'Test unit', 'Da', 'Kontrolni XLSX uvoz'];
     foreach ($importValues as $column => $value) {
-        $sheet->setCellValueByColumnAndRow($column + 1, 2, $value);
+        $sheet->setCellValue(Coordinate::stringFromColumnIndex($column + 1) . '2', $value);
     }
-    $workbookPath = tempnam(sys_get_temp_dir(), 'procura-import-') . '.xlsx';
+    $temporaryBase = tempnam(sys_get_temp_dir(), 'procura-import-');
+    $workbookPath = $temporaryBase . '.xlsx';
+    unlink($temporaryBase);
     (new Xlsx($workbook))->save($workbookPath);
     $workbook->disconnectWorksheets();
 
@@ -351,6 +354,8 @@ try {
         $reapplyRejected = true;
     }
     $assert('catalog_import_cannot_be_applied_twice', $reapplyRejected);
+    $preservedWorkbook = PROCURA_ROOT . '/storage/imports/' . $organizationA . '/' . $importBatchId . '.xlsx';
+    if (is_file($preservedWorkbook)) { unlink($preservedWorkbook); }
 
     $categoryId = $catalog->createCategory($membershipA, $organizationA, 'Test kategorija');
     $catalog->updateCategory($membershipA, $organizationA, $categoryId, 'Test kategorija izmenjena');
