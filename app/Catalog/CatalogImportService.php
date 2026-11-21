@@ -353,7 +353,7 @@ final class CatalogImportService
             $messages = json_decode((string) $row['validation_messages'], true, 512, JSON_THROW_ON_ERROR);
             foreach ($messages as $message) {
                 if (($message['severity'] ?? '') === 'error'
-                    && !in_array(($message['code'] ?? ''), ['unknown_unit', 'unknown_category'], true)) {
+                    && !in_array(($message['code'] ?? ''), ['unknown_unit', 'missing_unit', 'unknown_category'], true)) {
                     throw new InvalidArgumentException('This row has a source-data error that must be corrected in the workbook before mapping.');
                 }
             }
