@@ -139,7 +139,7 @@ final class CatalogService
         $description = self::nullableTrim($description);
         $barcode = self::nullableTrim($barcode);
 
-        if ($name === '' || mb_strlen($name) > 190) {
+        if ($name === '' || self::characterLength($name) > 190) {
             throw new InvalidArgumentException('Product name must contain 1 to 190 characters.');
         }
         if ($sku !== null && self::characterLength($sku) > 80) {
