@@ -24,8 +24,10 @@ final class AuthService
         );
         $statement->execute(['email' => $email]);
         $user = $statement->fetch();
+        $hash = $user['password_hash'] ?? '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
+        $passwordValid = password_verify($password, $hash);
 
-        if (!$user || (int) $user['is_active'] !== 1 || !password_verify($password, $user['password_hash'])) {
+        if (!$user || (int) $user['is_active'] !== 1 || !$passwordValid) {
             return null;
         }
 
