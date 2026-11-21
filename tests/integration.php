@@ -272,6 +272,20 @@ try {
     $assert('preferred_supplier_replacement_keeps_exactly_one_preferred', $preferredCount === 1);
     $assert('preferred_supplier_replacement_creates_new_mapping', $secondMappingId !== $mappingId);
 
+    $suppliers->deactivateSupplier($membershipA, $organizationA, $secondSupplierId);
+    $activeSuppliers = $suppliers->listSuppliers($membershipA, $organizationA);
+    $assert('supplier_deactivation_removes_from_active_list', count($activeSuppliers) === 1);
+    $assert(
+        'supplier_deactivation_disables_its_product_mapping',
+        count(array_filter(
+            $suppliers->listProductMappings($membershipA, $organizationA, $productId),
+            static fn (array $row): bool => (int) $row['supplier_id'] === 0
+        )) === 0
+    );
+
+    $catalog->deactivateProduct($membershipA, $organizationA, $productId);
+    $assert('product_deactivation_removes_from_active_catalog', $catalog->listProducts($membershipA, $organizationA) === []);
+
     $auditCount = $db->prepare(
         'SELECT COUNT(*) FROM audit_logs
          WHERE organization_id = :organization_id
