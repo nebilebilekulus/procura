@@ -220,6 +220,91 @@ final class CatalogService
         }
     }
 
+    public function updateProduct(
+        string $membershipId,
+        string $organizationId,
+        string $productId,
+        string $name,
+        string $unitId,
+        ?string $categoryId = null,
+        ?string $sku = null,
+        ?string $description = null,
+        ?string $barcode = null
+    ): void {
+        $this->authorize($membershipId, $organizationId, 'catalog.manage');
+
+        $name = trim($name);
+        $sku = self::nullableTrim($sku);
+        $description = self::nullableTrim($description);
+        $barcode = self::nullableTrim($barcode);
+        if ($name === '' || self::characterLength($name) > 190) {
+            throw new InvalidArgumentException('Product name must contain 1 to 190 characters.');
+        }
+        if ($sku !== null && self::characterLength($sku) > 80) {
+            throw new InvalidArgumentException('SKU must not exceed 80 characters.');
+        }
+        if ($barcode !== null && self::characterLength($barcode) > 80) {
+            throw new InvalidArgumentException('Barcode must not exceed 80 characters.');
+        }
+
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $find = $db->prepare(
+                'SELECT id, name, category_id, base_unit_id, sku, description, barcode, is_active
+                 FROM products WHERE id = :id AND organization_id = :organization_id FOR UPDATE'
+            );
+            $find->execute(['id' => $productId, 'organization_id' => $organizationId]);
+            $before = $find->fetch();
+            if (!$before || (int) $before['is_active'] !== 1) {
+                throw new InvalidArgumentException('Active product not found in this organization.');
+            }
+
+            $unit = $db->prepare('SELECT id FROM units_of_measure WHERE id = :id');
+            $unit->execute(['id' => $unitId]);
+            if ($unit->fetchColumn() === false) {
+                throw new InvalidArgumentException('Unknown unit of measure.');
+            }
+            if ($categoryId !== null) {
+                $category = $db->prepare(
+                    'SELECT id FROM product_categories
+                     WHERE id = :id AND organization_id = :organization_id AND is_active = 1'
+                );
+                $category->execute(['id' => $categoryId, 'organization_id' => $organizationId]);
+                if ($category->fetchColumn() === false) {
+                    throw new InvalidArgumentException('Category is not active in this organization.');
+                }
+            }
+
+            $after = [
+                'name' => $name,
+                'category_id' => $categoryId,
+                'base_unit_id' => $unitId,
+                'sku' => $sku,
+                'description' => $description,
+                'barcode' => $barcode,
+            ];
+            $update = $db->prepare(
+                'UPDATE products SET name = :name, category_id = :category_id,
+                 base_unit_id = :base_unit_id, sku = :sku, description = :description,
+                 barcode = :barcode, updated_at = UTC_TIMESTAMP()
+                 WHERE id = :id AND organization_id = :organization_id'
+            );
+            $update->execute($after + ['id' => $productId, 'organization_id' => $organizationId]);
+
+            AuditLogger::record(
+                $organizationId, $membershipId, 'catalog.product.updated',
+                'product', $productId, $before, $after
+            );
+            $db->commit();
+        } catch (\\Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
     public function deactivateProduct(string $membershipId, string $organizationId, string $productId): void
     {
         $this->authorize($membershipId, $organizationId, 'catalog.manage');
