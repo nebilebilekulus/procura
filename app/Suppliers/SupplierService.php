@@ -366,7 +366,11 @@ final class SupplierService
                  is_active = 1, updated_at = UTC_TIMESTAMP()
                  WHERE id = :id AND organization_id = :organization_id'
             );
-            $update->execute($after + ['id' => $mappingId, 'organization_id' => $organizationId]);
+            // is_active is part of the audit snapshot, but the SQL sets it
+            // explicitly and therefore has no matching bound placeholder.
+            $updateParams = $after;
+            unset($updateParams['is_active']);
+            $update->execute($updateParams + ['id' => $mappingId, 'organization_id' => $organizationId]);
             AuditLogger::record(
                 $organizationId, $membershipId, 'supplier.product_mapping.updated',
                 'product_supplier', $mappingId, $before, $after
