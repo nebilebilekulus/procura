@@ -12,7 +12,7 @@ The application must remain modular and API-first so business rules and the data
 
 ## Repository status
 
-Repository initialization. No production application has been deployed yet.
+The repository contains the initial schema and seed, PHP bootstrap, secure-session and CSRF primitives, login/logout and organization-selection routes, authentication and authorization services, and initial tests. It has not been deployed or integrated against the pilot database.
 
 ## Core principles
 
@@ -29,5 +29,7 @@ Repository initialization. No production application has been deployed yet.
 - [Architecture](docs/ARCHITECTURE.md)
 - [Product Architecture Document](docs/PAD.md)
 - [Development roadmap](docs/ROADMAP.md)
+- [Deployment](docs/DEPLOYMENT.md)
+- [Testing](docs/TESTING.md)
 
 Never commit passwords, API keys, database dumps, customer data, or real supplier credentials. Use environment configuration for secrets.
