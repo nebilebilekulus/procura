@@ -193,7 +193,7 @@ if ($path === '/logout' && $method === 'POST') {
 }
 
 // Safe catalog XLSX staging and validation preview.
-if (in_array($path, ['/catalog-import', '/catalog-import/upload'], true)) {
+if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-import/resolve', '/catalog-import/approve', '/catalog-import/apply'], true)) {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
     }
@@ -215,6 +215,39 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload'], true)) {
     $membershipId = (string) $activeMembership['membership_id'];
     $organizationId = (string) $activeMembership['organization_id'];
     $importer = new CatalogImportService();
+
+    if ($path !== '/catalog-import' && $method === 'POST') {
+        if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        }
+        $batchId = trim((string) ($_POST['batch_id'] ?? ''));
+        try {
+            if ($path === '/catalog-import/resolve') {
+                $supplierResolution = (string) ($_POST['supplier_resolution'] ?? '');
+                $supplierId = trim((string) ($_POST['supplier_id'] ?? '')) ?: null;
+                $importer->resolveRow(
+                    $membershipId, $organizationId, $batchId,
+                    (int) ($_POST['source_row_number'] ?? 0),
+                    trim((string) ($_POST['category_id'] ?? '')) ?: null,
+                    (string) ($_POST['unit_id'] ?? ''),
+                    $supplierResolution, $supplierId,
+                    (int) ($_POST['resolved_active'] ?? -1), true
+                );
+                redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&resolved=1');
+            }
+            if ($path === '/catalog-import/approve') {
+                $importer->approveBatch($membershipId, $organizationId, $batchId, (int) ($_POST['version'] ?? 0));
+                redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&approved=1');
+            }
+            if ($path === '/catalog-import/apply') {
+                $count = $importer->applyBatch($membershipId, $organizationId, $batchId);
+                redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&applied=' . $count);
+            }
+        } catch (Throwable $exception) {
+            redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&error=' . rawurlencode($exception->getMessage()));
+        }
+    }
 
     if ($path === '/catalog-import/upload' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
@@ -253,6 +286,9 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload'], true)) {
         }
         $notice = isset($_GET['staged']) ? '<p class="notice">Fajl je sačuvan u privremenu evidenciju. Aktivni šifarnik nije menjan.</p>' : '';
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['resolved'])) { $notice = '<p class="notice">Mapiranje reda je sačuvano; prethodno odobrenje je poništeno.</p>'; }
+        if (isset($_GET['approved'])) { $notice = '<p class="notice">Tačna verzija uvozne serije je odobrena.</p>'; }
+        if (isset($_GET['applied'])) { $notice = '<p class="notice">U katalog je upisano ' . (int) $_GET['applied'] . ' proizvoda.</p>'; }
 
         $uploadForm = '<section class="panel"><h2>Učitaj Excel katalog</h2>
             <p>Prihvata se XLSX do 10 MB sa radnim listom ARTIKLI i očekivanim kolonama iz Be Well prototipa.</p>
