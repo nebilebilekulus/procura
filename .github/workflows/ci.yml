@@ -77,6 +77,27 @@ jobs:
       - name: Database integration checks
         run: php tests/integration.php
 
+
+      - name: Build production deployment package
+        if: matrix.php == '8.5'
+        run: |
+          test -f composer.lock
+          mkdir -p dist/procura
+          cp -a app database public storage vendor composer.json composer.lock dist/procura/
+          cp .env.example dist/procura/.env.example
+          cd dist
+          zip -qr procura-deploy-php85.zip procura
+          unzip -t procura-deploy-php85.zip
+
+      - name: Upload production deployment package
+        if: matrix.php == '8.5'
+        uses: actions/upload-artifact@v4
+        with:
+          name: procura-deploy-php85
+          path: dist/procura-deploy-php85.zip
+          if-no-files-found: error
+          retention-days: 7
+
       - name: HTTP smoke checks
         run: |
           # The HTTP smoke script manages its own isolated configuration.
