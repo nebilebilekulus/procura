@@ -1106,16 +1106,8 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
             $byId = [];
             foreach ($worklist as $row) { $byId[(string) $row['item_id']] = $row; }
 
-            $toUnits = static function (string $value): int {
-                $value = trim($value);
-                if (!preg_match('/^(?:0|[1-9]\\d{0,13})(?:\\.\\d{1,4})?$/', $value)) {
-                    throw new RuntimeException('Količina mora biti pozitivan decimalni broj sa najviše četiri decimale.');
-                }
-                [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '');
-                return ((int) $whole * 10000) + (int) str_pad($fraction, 4, '0');
-            };
-            $fromUnits = static function (int $units): string {
-                return intdiv($units, 10000) . '.' . str_pad((string) ($units % 10000), 4, '0');
+            $normalizeQuantity = static function (string $value): string {
+                return Decimal::format(Decimal::normalize($value));
             };
             $groups = [];
             $seen = [];
@@ -1130,9 +1122,8 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
                     throw new RuntimeException('Stavka na čekanju ne može biti poručena.');
                 }
                 $qty = trim((string) ($quantities[$itemId] ?? ''));
-                $qtyUnits = $toUnits($qty);
-                $remainingUnits = $toUnits((string) $row['remaining_quantity']);
-                if ($qtyUnits <= 0 || $qtyUnits > $remainingUnits) {
+                $qty = $normalizeQuantity($qty);
+                if (!Decimal::isPositive($qty) || Decimal::compare($qty, (string) $row['remaining_quantity']) > 0) {
                     throw new RuntimeException('Količina prelazi preostalu količinu za stavku: ' . (string) $row['product_name']);
                 }
                 $key = (string) $row['product_id'] . ':' . (string) $row['unit_id'];
@@ -1140,11 +1131,11 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
                     $groups[$key] = [
                         'product_id' => (string) $row['product_id'],
                         'unit_id' => (string) $row['unit_id'],
-                        'total_units' => 0,
+                        'total_quantity' => '0.0000',
                         'allocations' => [],
                     ];
                 }
-                $groups[$key]['total_units'] += $qtyUnits;
+                $groups[$key]['total_quantity'] = Decimal::add($groups[$key]['total_quantity'], $qty);
                 $groups[$key]['allocations'][] = [
                     'requisition_item_id' => $itemId,
                     'quantity' => $qty,
@@ -1155,7 +1146,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
                 $poItems[] = [
                     'product_id' => $group['product_id'],
                     'unit_id' => $group['unit_id'],
-                    'quantity' => $fromUnits($group['total_units']),
+                    'quantity' => $group['total_quantity'],
                     'allocations' => $group['allocations'],
                 ];
             }
