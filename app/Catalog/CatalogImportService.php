@@ -136,6 +136,13 @@ final class CatalogImportService
                 $messages = [];
                 $status = 'valid';
 
+                if ($sourceId === null) {
+                    $messages[] = ['severity' => 'error', 'code' => 'missing_source_id', 'message' => 'Nedostaje izvorni ID artikla.'];
+                }
+                $activeValue = self::fold($normalized['Aktivan']);
+                if (!in_array($activeValue, ['1', '0', 'da', 'ne', 'true', 'false', 'yes', 'no', 'aktivno', 'neaktivno'], true)) {
+                    $messages[] = ['severity' => 'warning', 'code' => 'unrecognized_active_flag', 'message' => 'Vrednost polja Aktivan nije prepoznata; potrebna je ručna provera.'];
+                }
                 if ($name === '') {
                     $messages[] = ['severity' => 'error', 'code' => 'missing_name', 'message' => 'Nedostaje naziv artikla.'];
                 }
@@ -185,7 +192,11 @@ final class CatalogImportService
                 elseif ($status === 'warning') { $warnings++; }
                 else { $valid++; }
 
-                $insertRow->execute([
+                if ($total === 0) {
+                throw new InvalidArgumentException('ARTIKLI worksheet contains no data rows.');
+            }
+
+            $insertRow->execute([
                     'id' => self::uuid(),
                     'organization_id' => $organizationId,
                     'batch_id' => $batchId,
