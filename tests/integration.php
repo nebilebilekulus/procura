@@ -1,0 +1,279 @@
+<?php
+declare(strict_types=1);
+
+use Procura\Audit\AuditLogger;
+use Procura\Auth\AuthService;
+use Procura\Auth\Authorization;
+use Procura\Core\Config;
+use Procura\Core\Database;
+
+require dirname(__DIR__) . '/app/bootstrap.php';
+
+/**
+ * Integration checks for authentication, tenant boundaries and audit writes.
+ *
+ * Fixtures are created inside one transaction and rolled back at the end.
+ * The database-name guard prevents accidental execution against pilot data.
+ */
+$databaseName = Config::get('DB_DATABASE', '');
+if (!is_string($databaseName) || !str_ends_with($databaseName, '_test')) {
+    fwrite(STDERR, "Refusing integration tests: DB_DATABASE must end with _test.\n");
+    exit(2);
+}
+
+$db = Database::connection();
+$db->beginTransaction();
+$checks = [];
+
+$assert = static function (string $name, bool $passed) use (&$checks): void {
+    $checks[$name] = $passed;
+};
+
+$uuid = static function (): string {
+    $bytes = random_bytes(16);
+    $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+    $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+    $hex = bin2hex($bytes);
+
+    return sprintf(
+        '%s-%s-%s-%s-%s',
+        substr($hex, 0, 8),
+        substr($hex, 8, 4),
+        substr($hex, 12, 4),
+        substr($hex, 16, 4),
+        substr($hex, 20, 12)
+    );
+};
+
+$now = date('Y-m-d H:i:s');
+$organizationA = $uuid();
+$organizationB = $uuid();
+$userId = $uuid();
+$membershipA = $uuid();
+$membershipB = $uuid();
+$locationA = $uuid();
+$locationB = $uuid();
+$roleA = $uuid();
+$roleB = $uuid();
+$permissionId = $uuid();
+$email = 'integration-' . bin2hex(random_bytes(6)) . '@procura.test';
+$password = 'Test-only-' . bin2hex(random_bytes(12));
+$passwordHash = password_hash($password, PASSWORD_DEFAULT);
+$permissionCode = 'integration.test.' . bin2hex(random_bytes(5));
+
+try {
+    // One user belongs to two organizations to exercise tenant boundaries.
+    $insertOrganization = $db->prepare(
+        'INSERT INTO organizations (id, name, slug, status, timezone, created_at, updated_at)
+         VALUES (:id, :name, :slug, \'active\', \'Europe/Belgrade\', :created_at, :updated_at)'
+    );
+    foreach ([
+        [$organizationA, 'PROCURA Test A', 'procura-test-a-' . bin2hex(random_bytes(3))],
+        [$organizationB, 'PROCURA Test B', 'procura-test-b-' . bin2hex(random_bytes(3))],
+    ] as [$id, $name, $slug]) {
+        $insertOrganization->execute([
+            'id' => $id,
+            'name' => $name,
+            'slug' => $slug,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+    }
+
+    $db->prepare(
+        'INSERT INTO users (id, email, password_hash, full_name, is_active, created_at, updated_at)
+         VALUES (:id, :email, :password_hash, :full_name, 1, :created_at, :updated_at)'
+    )->execute([
+        'id' => $userId,
+        'email' => $email,
+        'password_hash' => $passwordHash,
+        'full_name' => 'PROCURA Integration Test',
+        'created_at' => $now,
+        'updated_at' => $now,
+    ]);
+
+    $insertMembership = $db->prepare(
+        'INSERT INTO memberships (id, organization_id, user_id, status, created_at, updated_at)
+         VALUES (:id, :organization_id, :user_id, \'active\', :created_at, :updated_at)'
+    );
+    foreach ([[$membershipA, $organizationA], [$membershipB, $organizationB]] as [$membershipId, $organizationId]) {
+        $insertMembership->execute([
+            'id' => $membershipId,
+            'organization_id' => $organizationId,
+            'user_id' => $userId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+    }
+
+    $insertLocation = $db->prepare(
+        'INSERT INTO locations (id, organization_id, code, name, is_active, created_at, updated_at)
+         VALUES (:id, :organization_id, :code, :name, 1, :created_at, :updated_at)'
+    );
+    foreach ([
+        [$locationA, $organizationA, 'TEST-A', 'Test Location A'],
+        [$locationB, $organizationB, 'TEST-B', 'Test Location B'],
+    ] as [$locationId, $organizationId, $code, $name]) {
+        $insertLocation->execute([
+            'id' => $locationId,
+            'organization_id' => $organizationId,
+            'code' => $code,
+            'name' => $name,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+    }
+
+    $insertRole = $db->prepare(
+        'INSERT INTO roles (id, organization_id, code, name, is_system, created_at)
+         VALUES (:id, :organization_id, :code, :name, 0, :created_at)'
+    );
+    $insertRole->execute([
+        'id' => $roleA, 'organization_id' => $organizationA,
+        'code' => 'integration_a', 'name' => 'Integration A', 'created_at' => $now,
+    ]);
+    $insertRole->execute([
+        'id' => $roleB, 'organization_id' => $organizationB,
+        'code' => 'integration_b', 'name' => 'Integration B', 'created_at' => $now,
+    ]);
+
+    $db->prepare(
+        'INSERT INTO permissions (id, code, description)
+         VALUES (:id, :code, :description)'
+    )->execute([
+        'id' => $permissionId,
+        'code' => $permissionCode,
+        'description' => 'Temporary integration-test permission',
+    ]);
+
+    $insertRolePermission = $db->prepare(
+        'INSERT INTO role_permissions (organization_id, role_id, permission_id)
+         VALUES (:organization_id, :role_id, :permission_id)'
+    );
+    $insertRolePermission->execute([
+        'organization_id' => $organizationA,
+        'role_id' => $roleA,
+        'permission_id' => $permissionId,
+    ]);
+    $insertRolePermission->execute([
+        'organization_id' => $organizationB,
+        'role_id' => $roleB,
+        'permission_id' => $permissionId,
+    ]);
+
+    $insertMembershipRole = $db->prepare(
+        'INSERT INTO membership_roles (organization_id, membership_id, role_id)
+         VALUES (:organization_id, :membership_id, :role_id)'
+    );
+    $insertMembershipRole->execute([
+        'organization_id' => $organizationA,
+        'membership_id' => $membershipA,
+        'role_id' => $roleA,
+    ]);
+    $insertMembershipRole->execute([
+        'organization_id' => $organizationB,
+        'membership_id' => $membershipB,
+        'role_id' => $roleB,
+    ]);
+
+    $insertLocationAccess = $db->prepare(
+        'INSERT INTO membership_location_access (organization_id, membership_id, location_id)
+         VALUES (:organization_id, :membership_id, :location_id)'
+    );
+    $insertLocationAccess->execute([
+        'organization_id' => $organizationA,
+        'membership_id' => $membershipA,
+        'location_id' => $locationA,
+    ]);
+    $insertLocationAccess->execute([
+        'organization_id' => $organizationB,
+        'membership_id' => $membershipB,
+        'location_id' => $locationB,
+    ]);
+
+    $auth = new AuthService();
+    $authenticated = $auth->authenticate($email, $password);
+    $assert('login_accepts_valid_credentials', $authenticated !== null);
+    $assert('login_rejects_invalid_password', $auth->authenticate($email, 'wrong-password') === null);
+    $assert(
+        'login_returns_only_active_memberships',
+        $authenticated !== null && count($authenticated['memberships']) === 2
+    );
+
+    $assert(
+        'permission_allowed_in_own_organization',
+        Authorization::allows($membershipA, $organizationA, $permissionCode)
+    );
+    $assert(
+        'permission_denied_for_wrong_organization_context',
+        !Authorization::allows($membershipA, $organizationB, $permissionCode)
+    );
+    $assert(
+        'location_allowed_for_assigned_location',
+        Authorization::canAccessLocation($membershipA, $organizationA, $locationA)
+    );
+    $assert(
+        'location_denied_for_other_organization_location',
+        !Authorization::canAccessLocation($membershipA, $organizationA, $locationB)
+    );
+
+    // A revoked membership must disappear from subsequent access checks.
+    $db->prepare('UPDATE memberships SET status = \'revoked\', updated_at = NOW() WHERE id = :id')
+        ->execute(['id' => $membershipB]);
+    $activeMemberships = $auth->activeMembershipsForUser($userId);
+    $assert('revoked_membership_is_not_returned', count($activeMemberships) === 1);
+    $assert(
+        'revoked_membership_is_not_authorized',
+        !Authorization::allows($membershipB, $organizationB, $permissionCode)
+    );
+
+    // Deactivating the account removes all active organization context.
+    $db->prepare('UPDATE users SET is_active = 0, updated_at = NOW() WHERE id = :id')
+        ->execute(['id' => $userId]);
+    $assert('deactivated_user_has_no_active_memberships', $auth->activeMembershipsForUser($userId) === []);
+
+    // Audit snapshots must preserve Serbian Unicode and valid JSON encoding.
+    AuditLogger::record(
+        $organizationA,
+        $membershipA,
+        'integration.test',
+        'integration_fixture',
+        $userId,
+        ['name' => 'Kafić – pre izmene'],
+        ['name' => 'Kafić – posle izmene']
+    );
+    $auditQuery = $db->prepare(
+        'SELECT before_data, after_data
+         FROM audit_logs
+         WHERE organization_id = :organization_id
+           AND entity_id = :entity_id
+           AND action = \'integration.test\'
+         ORDER BY created_at DESC
+         LIMIT 1'
+    );
+    $auditQuery->execute(['organization_id' => $organizationA, 'entity_id' => $userId]);
+    $audit = $auditQuery->fetch();
+    $before = $audit ? json_decode($audit['before_data'], true) : null;
+    $after = $audit ? json_decode($audit['after_data'], true) : null;
+    $assert('audit_event_is_written', is_array($audit));
+    $assert(
+        'audit_snapshots_preserve_unicode',
+        ($before['name'] ?? null) === 'Kafić – pre izmene'
+        && ($after['name'] ?? null) === 'Kafić – posle izmene'
+    );
+} catch (Throwable $exception) {
+    $checks['integration_setup_or_execution'] = false;
+    fwrite(STDERR, 'Integration test error: ' . $exception->getMessage() . PHP_EOL);
+} finally {
+    if ($db->inTransaction()) {
+        $db->rollBack();
+    }
+}
+
+$failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
+foreach ($checks as $name => $passed) {
+    echo ($passed ? 'PASS ' : 'FAIL ') . $name . PHP_EOL;
+}
+echo sprintf("Result: %d passed, %d failed. All fixtures rolled back.\n", count($checks) - count($failed), count($failed));
+
+exit($failed === [] ? 0 : 1);
