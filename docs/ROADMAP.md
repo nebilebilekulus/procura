@@ -39,16 +39,16 @@
 
 ## Stage 3 — Requisitions
 - [x] Domain rules documented in docs/REQUISITIONS.md (line-level statuses, duplicate key, quantity exception, authorization and audit)
-- [ ] Requisition service and tenant/location-scoped reads
+- [x] Requisition service and tenant/location-scoped reads (CI integration and HTTP checks passed)
 - [ ] Mobile-friendly request entry
-- [ ] Concurrency-safe duplicate-demand protection
-- [ ] Explicit additional-quantity approval and immutable adjustment history
-- [ ] Requisition line state machine and hold/release reasons
+- [x] Concurrency-safe duplicate-demand protection (CI integration checks passed)
+- [x] Explicit additional-quantity approval and immutable adjustment history (CI integration checks passed)
+- [x] Requisition line state machine and hold/release reasons (CI integration checks passed)
 - [ ] Procurement dashboard
 
 ## Stage 4 — Orders and receiving
-- [ ] Supplier purchase orders
-- [ ] Demand allocations
+- [x] Supplier purchase-order draft and confirmation service (CI integration checks passed; UI pending)
+- [x] Demand allocations across requisition lines and locations (CI integration checks passed)
 - [ ] Delivery documents
 - [ ] Partial receipt and discrepancy handling
 - [ ] Audit trail and basic reports
