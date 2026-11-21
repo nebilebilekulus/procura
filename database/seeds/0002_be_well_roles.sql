@@ -32,7 +32,7 @@ ON DUPLICATE KEY UPDATE name = VALUES(name), is_system = VALUES(is_system);
 INSERT INTO role_permissions (organization_id, role_id, permission_id)
 SELECT '10000000-0000-4000-8000-000000000001', '41000000-0000-4000-8000-000000000001', p.id
 FROM permissions p
-WHERE p.code IN ('dashboard.view', 'requisition.create', 'requisition.view_own')
+WHERE p.code IN ('dashboard.view', 'requisition.create', 'requisition.view_own', 'catalog.view')
 ON DUPLICATE KEY UPDATE permission_id = VALUES(permission_id);
 
 -- Location manager
