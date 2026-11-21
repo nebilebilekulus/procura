@@ -369,10 +369,10 @@ final class PurchaseOrderService
     {
         if ((!is_string($value) && !is_int($value) && !is_float($value))
             || !preg_match('/^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/', trim((string) $value))
-            || (float) $value <= 0) {
+            || !Decimal::isPositive((string) $value)) {
             throw new InvalidArgumentException('Quantity must be greater than zero with at most four decimal places.');
         }
-        return trim((string) $value);
+        return Decimal::format(Decimal::normalize($value));
     }
 
     private static function nullableText(?string $value, int $max, string $label): ?string
