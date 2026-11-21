@@ -6,6 +6,8 @@ use Procura\Auth\AuthService;
 use Procura\Auth\Authorization;
 use Procura\Core\Config;
 use Procura\Core\Database;
+use Procura\Catalog\CatalogService;
+use Procura\Suppliers\SupplierService;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
@@ -216,6 +218,77 @@ try {
         'location_denied_for_other_organization_location',
         !Authorization::canAccessLocation($membershipA, $organizationA, $locationB)
     );
+
+    // Catalog and supplier services enforce tenant scope and audit writes.
+    foreach (['catalog.view', 'catalog.manage', 'supplier.view', 'supplier.manage'] as $code) {
+        $id = $uuid();
+        $db->prepare(
+            'INSERT INTO permissions (id, code, description) VALUES (:id, :code, :description)'
+        )->execute(['id' => $id, 'code' => $code, 'description' => 'Integration permission']);
+        $db->prepare(
+            'INSERT INTO role_permissions (organization_id, role_id, permission_id)
+             VALUES (:organization_id, :role_id, :permission_id)'
+        )->execute([
+            'organization_id' => $organizationA,
+            'role_id' => $roleA,
+            'permission_id' => $id,
+        ]);
+    }
+
+    $unitId = $uuid();
+    $db->prepare(
+        'INSERT INTO units_of_measure (id, code, name, symbol) VALUES (:id, :code, :name, :symbol)'
+    )->execute(['id' => $unitId, 'code' => 'IT-' . bin2hex(random_bytes(3)), 'name' => 'Test unit', 'symbol' => 'tu']);
+
+    $catalog = new CatalogService();
+    $suppliers = new SupplierService();
+    $categoryId = $catalog->createCategory($membershipA, $organizationA, 'Test kategorija');
+    $productId = $catalog->createProduct(
+        $membershipA, $organizationA, 'Test proizvod', $unitId, $categoryId, 'SKU-' . bin2hex(random_bytes(3))
+    );
+    $supplierId = $suppliers->createSupplier(
+        $membershipA, $organizationA, 'Test dobavljač', 'SUP-' . bin2hex(random_bytes(3))
+    );
+    $mappingId = $suppliers->mapProductToSupplier(
+        $membershipA, $organizationA, $productId, $supplierId, $unitId, '12', 'SUP-SKU-1', 'Test pakovanje', true
+    );
+
+    $assert('catalog_category_created', $categoryId !== '');
+    $assert('catalog_product_created', $productId !== '');
+    $assert('catalog_product_list_is_tenant_scoped', count($catalog->listProducts($membershipA, $organizationA)) === 1);
+    $assert('supplier_created', $supplierId !== '');
+    $assert('product_supplier_mapping_created', $mappingId !== '');
+    $assert('supplier_mapping_has_preferred_flag', (int) $suppliers->listProductMappings($membershipA, $organizationA, $productId)[0]['is_preferred'] === 1);
+    $assert('catalog_denies_other_tenant_context', !Authorization::allows($membershipA, $organizationB, 'catalog.view'));
+
+    $secondSupplierId = $suppliers->createSupplier(
+        $membershipA, $organizationA, 'Drugi dobavljač', 'SUP-' . bin2hex(random_bytes(3))
+    );
+    $secondMappingId = $suppliers->mapProductToSupplier(
+        $membershipA, $organizationA, $productId, $secondSupplierId, $unitId, '1', null, null, true
+    );
+    $mappings = $suppliers->listProductMappings($membershipA, $organizationA, $productId);
+    $preferredCount = count(array_filter($mappings, static fn (array $row): bool => (int) $row['is_preferred'] === 1));
+    $assert('preferred_supplier_replacement_keeps_exactly_one_preferred', $preferredCount === 1);
+    $assert('preferred_supplier_replacement_creates_new_mapping', $secondMappingId !== $mappingId);
+
+    $auditCount = $db->prepare(
+        'SELECT COUNT(*) FROM audit_logs
+         WHERE organization_id = :organization_id
+           AND actor_membership_id = :membership_id
+           AND action IN (\'catalog.category.created\', \'catalog.product.created\',
+                          \'supplier.created\', \'supplier.product_mapping.created\',
+                          \'supplier.product_mapping.preference_changed\')'
+    );
+    $auditCount->execute(['organization_id' => $organizationA, 'membership_id' => $membershipA]);
+    $assert('catalog_and_supplier_changes_are_audited', (int) $auditCount->fetchColumn() >= 6);
+
+    try {
+        $catalog->createProduct($membershipA, $organizationB, 'Cross tenant', $unitId);
+        $assert('catalog_write_rejects_cross_tenant_membership', false);
+    } catch (RuntimeException) {
+        $assert('catalog_write_rejects_cross_tenant_membership', true);
+    }
 
     // A revoked membership must disappear from subsequent access checks.
     $db->prepare('UPDATE memberships SET status = \'revoked\', updated_at = NOW() WHERE id = :id')
