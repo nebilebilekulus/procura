@@ -329,6 +329,138 @@ final class CatalogService
         }
     }
 
+    /**
+     * Replaces a product without rewriting historical requisitions or orders.
+     * The replacement receives a new immutable ID and a new SKU; supplier
+     * mappings are deliberately not copied because pack sizes/terms need review.
+     */
+    public function replaceProduct(
+        string $membershipId,
+        string $organizationId,
+        string $oldProductId,
+        string $newName,
+        string $newUnitId,
+        string $reason,
+        ?string $newCategoryId = null,
+        ?string $newSku = null,
+        ?string $newDescription = null,
+        ?string $newBarcode = null
+    ): string {
+        $this->authorize($membershipId, $organizationId, 'catalog.manage');
+
+        $newName = trim($newName);
+        $reason = trim($reason);
+        $newSku = self::nullableTrim($newSku);
+        $newDescription = self::nullableTrim($newDescription);
+        $newBarcode = self::nullableTrim($newBarcode);
+        if ($newName === '' || self::characterLength($newName) > 190) {
+            throw new InvalidArgumentException('Replacement product name must contain 1 to 190 characters.');
+        }
+        if ($reason === '' || self::characterLength($reason) > 500) {
+            throw new InvalidArgumentException('A replacement reason of 1 to 500 characters is required.');
+        }
+        if ($newSku !== null && self::characterLength($newSku) > 80) {
+            throw new InvalidArgumentException('SKU must not exceed 80 characters.');
+        }
+        if ($newBarcode !== null && self::characterLength($newBarcode) > 80) {
+            throw new InvalidArgumentException('Barcode must not exceed 80 characters.');
+        }
+
+        $db = Database::connection();
+        $newProductId = self::uuid();
+        $db->beginTransaction();
+        try {
+            $find = $db->prepare(
+                'SELECT id, sku, name, description, barcode, category_id, base_unit_id, is_active
+                 FROM products WHERE id = :id AND organization_id = :organization_id FOR UPDATE'
+            );
+            $find->execute(['id' => $oldProductId, 'organization_id' => $organizationId]);
+            $old = $find->fetch();
+            if (!$old || (int) $old['is_active'] !== 1) {
+                throw new InvalidArgumentException('Active source product not found in this organization.');
+            }
+
+            $unit = $db->prepare('SELECT id FROM units_of_measure WHERE id = :id');
+            $unit->execute(['id' => $newUnitId]);
+            if ($unit->fetchColumn() === false) {
+                throw new InvalidArgumentException('Unknown replacement unit of measure.');
+            }
+            if ($newCategoryId !== null) {
+                $category = $db->prepare(
+                    'SELECT id FROM product_categories
+                     WHERE id = :id AND organization_id = :organization_id AND is_active = 1'
+                );
+                $category->execute(['id' => $newCategoryId, 'organization_id' => $organizationId]);
+                if ($category->fetchColumn() === false) {
+                    throw new InvalidArgumentException('Replacement category is not active in this organization.');
+                }
+            }
+
+            $insert = $db->prepare(
+                'INSERT INTO products (
+                    id, organization_id, category_id, base_unit_id, sku, name,
+                    description, barcode, is_active, created_at, updated_at
+                 ) VALUES (
+                    :id, :organization_id, :category_id, :base_unit_id, :sku, :name,
+                    :description, :barcode, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP()
+                 )'
+            );
+            $insert->execute([
+                'id' => $newProductId,
+                'organization_id' => $organizationId,
+                'category_id' => $newCategoryId,
+                'base_unit_id' => $newUnitId,
+                'sku' => $newSku,
+                'name' => $newName,
+                'description' => $newDescription,
+                'barcode' => $newBarcode,
+            ]);
+
+            $db->prepare(
+                'UPDATE products SET is_active = 0, replaced_by_product_id = :replacement_id,
+                 updated_at = UTC_TIMESTAMP()
+                 WHERE id = :old_id AND organization_id = :organization_id'
+            )->execute([
+                'replacement_id' => $newProductId,
+                'old_id' => $oldProductId,
+                'organization_id' => $organizationId,
+            ]);
+            $db->prepare(
+                'UPDATE product_suppliers
+                 SET is_active = 0, is_preferred = 0, updated_at = UTC_TIMESTAMP()
+                 WHERE product_id = :product_id AND organization_id = :organization_id'
+            )->execute(['product_id' => $oldProductId, 'organization_id' => $organizationId]);
+
+            AuditLogger::record(
+                $organizationId, $membershipId, 'catalog.product.replaced',
+                'product', $oldProductId,
+                ['product' => $old, 'is_active' => 1],
+                ['replacement_product_id' => $newProductId, 'reason' => $reason]
+            );
+            AuditLogger::record(
+                $organizationId, $membershipId, 'catalog.product.created_as_replacement',
+                'product', $newProductId,
+                null,
+                [
+                    'replaces_product_id' => $oldProductId,
+                    'sku' => $newSku,
+                    'name' => $newName,
+                    'category_id' => $newCategoryId,
+                    'base_unit_id' => $newUnitId,
+                    'barcode' => $newBarcode,
+                    'reason' => $reason,
+                ]
+            );
+            $db->commit();
+            return $newProductId;
+        } catch (\\Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
     public function deactivateProduct(string $membershipId, string $organizationId, string $productId): void
     {
         $this->authorize($membershipId, $organizationId, 'catalog.manage');
