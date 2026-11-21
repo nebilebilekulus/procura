@@ -19,7 +19,7 @@ final class PurchaseOrderService
      * Each PO line is allocated in full to location demand. A draft does not
      * change requisition status; only markOrdered() commits the demand state.
      *
-     * @param array<int,array{product_id:string,quantity:string|int|float,unit_id:string,allocations:array<int,array{requisition_item_id:string,quantity:string|int|float}>,unit_price?:string|int|float|null,note?:?string}> $items
+     * @param array<int,array{product_id:string,quantity:string|int,unit_id:string,allocations:array<int,array{requisition_item_id:string,quantity:string|int}>,unit_price?:string|int|float|null,note?:?string}> $items
      */
     public function createDraft(
         string $membershipId,
