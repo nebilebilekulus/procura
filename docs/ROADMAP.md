@@ -26,7 +26,7 @@
 - [x] Product and supplier deactivation with audit history (integration execution pending)
 - [x] Product/supplier edit workflows (audited service operations; integration execution pending)
 - [x] Product replacement lineage schema and expanded canonical units (migration authored; DB execution pending)
-- [ ] Product replacement operation (atomic create-new + retire-old, with audit)
+- [x] Product replacement service (atomic create-new + retire-old, linked lineage and audit; integration execution pending)
 - [ ] Import staging, validation report and human approval
 - [ ] MariaDB integration tests for catalog permissions, tenant isolation, uniqueness and unit conversions
 
