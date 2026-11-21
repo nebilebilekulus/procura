@@ -264,7 +264,9 @@ final class CatalogImportService
 
         $rows = $db->prepare(
             'SELECT source_row_number, source_id, original_data, normalized_data,
-                    validation_messages, status
+                    validation_messages, status, mapped_category_id, category_resolved,
+                    mapped_unit_id, mapped_supplier_id, supplier_resolution,
+                    resolved_active, mapping_confirmed, applied_product_id
              FROM catalog_import_rows
              WHERE batch_id = :batch_id AND organization_id = :organization_id
              ORDER BY source_row_number ASC LIMIT 500'
@@ -345,14 +347,21 @@ final class CatalogImportService
             );
             $find->execute(['batch' => $batchId, 'org' => $organizationId, 'row' => $sourceRowNumber]);
             $row = $find->fetch();
-            if (!$row || $row['status'] === 'blocked') {
-                throw new InvalidArgumentException('Blocked source row cannot be resolved without correcting the source workbook.');
+            if (!$row) {
+                throw new InvalidArgumentException('Source row not found.');
+            }
+            $messages = json_decode((string) $row['validation_messages'], true, 512, JSON_THROW_ON_ERROR);
+            foreach ($messages as $message) {
+                if (($message['severity'] ?? '') === 'error'
+                    && !in_array(($message['code'] ?? ''), ['unknown_unit', 'unknown_category'], true)) {
+                    throw new InvalidArgumentException('This row has a source-data error that must be corrected in the workbook before mapping.');
+                }
             }
 
             $db->prepare(
                 'UPDATE catalog_import_rows
                  SET mapped_category_id = :category, category_resolved = 1,
-                     mapped_unit_id = :unit, mapped_supplier_id = :supplier,
+                     mapped_unit_id = :unit, mapped_supplier_id = :supplier, status = 'valid',
                      supplier_resolution = :supplier_resolution, resolved_active = :active,
                      mapping_confirmed = 1
                  WHERE id = :id AND organization_id = :org'
