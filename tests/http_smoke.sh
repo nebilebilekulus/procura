@@ -84,7 +84,7 @@ grep -q 'Forma je istekla' "$TMP_DIR/csrf.html"
 echo "PASS login_rejects_invalid_csrf"
 
 # Protected routes must redirect anonymous visitors to the login page.
-for route in "/app" "/select-organization"; do
+for route in "/app" "/select-organization" "/requisitions"; do
     STATUS="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL$route")"
     [[ "$STATUS" == "303" ]]
     echo "PASS anonymous_route_guard:$route"
