@@ -15,6 +15,7 @@ use Procura\Requisitions\RequisitionService;
 use Procura\Purchasing\PurchaseOrderService;
 use Procura\Receiving\DeliveryService;
 use Procura\Core\Database;
+use Procura\Core\Decimal;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
