@@ -211,7 +211,7 @@ final class SupplierService
                     'organization_id' => $organizationId,
                     'product_id' => $productId,
                 ]);
-                $previousPreferredIds = $existingPreferred->fetchAll(\\PDO::FETCH_COLUMN);
+                $previousPreferredIds = $existingPreferred->fetchAll(\PDO::FETCH_COLUMN);
 
                 $clearPreferred = $db->prepare(
                     'UPDATE product_suppliers
