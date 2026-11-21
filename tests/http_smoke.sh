@@ -93,7 +93,7 @@ done
 # Logout is POST-only and still requires a valid CSRF token.
 LOGOUT_GET_STATUS="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/logout")"
 [[ "$LOGOUT_GET_STATUS" == "404" ]]
-LOGOUT_CSRF_STATUS="$(curl -sS -b "$TMP_DIR/cookies.txt" -o "$TMP_DIR/logout.html" -w '%{http_code}' \\
+LOGOUT_CSRF_STATUS="$(curl -sS -b "$TMP_DIR/cookies.txt" -o "$TMP_DIR/logout.html" -w '%{http_code}' \
     -X POST -d '_csrf=invalid' "$BASE_URL/logout")"
 [[ "$LOGOUT_CSRF_STATUS" == "419" ]]
 echo "PASS logout_requires_post_and_valid_csrf"
