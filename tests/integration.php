@@ -15,6 +15,7 @@ use Procura\Suppliers\SupplierService;
 use Procura\Requisitions\RequisitionService;
 use Procura\Requisitions\DuplicateDemandException;
 use Procura\Purchasing\PurchaseOrderService;
+use Procura\Receiving\DeliveryService;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
@@ -455,7 +456,7 @@ try {
         $membershipA, $organizationA, 'Test dobavljač', 'SUP-' . bin2hex(random_bytes(3))
     );
 
-    foreach (['requisition.create', 'requisition.view_own', 'requisition.view_location', 'requisition.manage_location', 'purchase_order.manage'] as $code) {
+    foreach (['requisition.create', 'requisition.view_own', 'requisition.view_location', 'requisition.manage_location', 'purchase_order.manage', 'delivery.receive'] as $code) {
         $findPermission = $db->prepare('SELECT id FROM permissions WHERE code = :code');
         $findPermission->execute(['code' => $code]);
         $permission = $findPermission->fetchColumn();
@@ -619,12 +620,12 @@ try {
         $membershipA, $organizationA, $supplierId,
         [[
             'product_id' => $productId,
-            'quantity' => '2.5',
+            'quantity' => '3.75',
             'unit_id' => $unitId,
             'unit_price' => '125.50',
             'allocations' => [[
                 'requisition_item_id' => $createdRequisition['item_ids'][0],
-                'quantity' => '2.5',
+                'quantity' => '3.75',
             ]],
         ]],
         'Test porudžbenica'
@@ -647,6 +648,56 @@ try {
         && $statusAfterOrder === 'ordered_pending_delivery'
         && $poStatusQuery->fetchColumn() === 'ordered'
         && count($draftOrder['item_ids']) === 1
+    );
+
+    $deliveries = new DeliveryService();
+    $poItemId = $draftOrder['item_ids'][0];
+    $firstDelivery = $deliveries->receive(
+        $membershipA, $organizationA, $draftOrder['purchase_order_id'], $locationA,
+        [[
+            'purchase_order_item_id' => $poItemId,
+            'received_quantity' => '1.25',
+            'unit_id' => $unitId,
+            'discrepancy_note' => 'Delimična isporuka',
+            'allocations' => [[
+                'requisition_item_id' => $createdRequisition['item_ids'][0],
+                'quantity' => '1.25',
+            ]],
+        ]],
+        'OT-001'
+    );
+    $demandBeforeFinalDelivery = $db->prepare(
+        'SELECT status FROM requisition_items WHERE id = :id AND organization_id = :org'
+    );
+    $demandBeforeFinalDelivery->execute(['id' => $createdRequisition['item_ids'][0], 'org' => $organizationA]);
+    $statusAfterPartial = $demandBeforeFinalDelivery->fetchColumn();
+    $assert(
+        'partial_delivery_keeps_requisition_open_and_po_partially_received',
+        $statusAfterPartial === 'ordered_pending_delivery'
+        && $firstDelivery['purchase_order_status'] === 'partially_received'
+    );
+
+    $secondDelivery = $deliveries->receive(
+        $membershipA, $organizationA, $draftOrder['purchase_order_id'], $locationA,
+        [[
+            'purchase_order_item_id' => $poItemId,
+            'received_quantity' => '2.5',
+            'unit_id' => $unitId,
+            'allocations' => [[
+                'requisition_item_id' => $createdRequisition['item_ids'][0],
+                'quantity' => '2.5',
+            ]],
+        ]],
+        'OT-002'
+    );
+    $demandBeforeFinalDelivery->execute(['id' => $createdRequisition['item_ids'][0], 'org' => $organizationA]);
+    $statusAfterFull = $demandBeforeFinalDelivery->fetchColumn();
+    $poStatusQuery->execute(['id' => $draftOrder['purchase_order_id'], 'org' => $organizationA]);
+    $assert(
+        'full_delivery_closes_requisition_and_purchase_order',
+        $statusAfterFull === 'delivered'
+        && $secondDelivery['purchase_order_status'] === 'received'
+        && $poStatusQuery->fetchColumn() === 'received'
     );
 
     $mappingId = $suppliers->mapProductToSupplier(
