@@ -837,7 +837,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
             $itemIds = $_POST['item_id'] ?? [];
             $quantities = $_POST['quantity'] ?? [];
             if ($supplierId === '' || !is_array($itemIds) || !is_array($quantities)
-                || count($itemIds) !== count($quantities) || count($itemIds) > 100 || $itemIds === []) {
+                || count($itemIds) > 100 || $itemIds === []) {
                 throw new RuntimeException('Izaberite dobavljača i najmanje jednu stavku.');
             }
             $worklist = (new RequisitionService())->listProcurementWorklist($membershipId, $organizationId);
@@ -867,7 +867,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
                 if (!in_array($row['status'], ['requested', 'ordered_pending_delivery'], true)) {
                     throw new RuntimeException('Stavka na čekanju ne može biti poručena.');
                 }
-                $qty = trim((string) ($quantities[$index] ?? ''));
+                $qty = trim((string) ($quantities[$itemId] ?? ''));
                 $qtyUnits = $toUnits($qty);
                 $remainingUnits = $toUnits((string) $row['remaining_quantity']);
                 if ($qtyUnits <= 0 || $qtyUnits > $remainingUnits) {
@@ -929,7 +929,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
                 Html::escape((string) $row['product_name']) . '</strong><div class="muted">' . Html::escape((string) ($row['sku'] ?? '')) . '</div></td><td>' .
                 Html::escape((string) $row['location_name']) . '</td><td>' . Html::escape((string) $row['request_number']) . '</td><td>' .
                 Html::escape((string) $row['requested_quantity']) . ' ' . Html::escape((string) $row['unit_symbol']) . '</td><td>' .
-                Html::escape($remaining) . ' ' . Html::escape((string) $row['unit_symbol']) . '</td><td><input name="quantity[]" type="number" min="0.0001" max="' . Html::escape($remaining) . '" step="0.0001" value="' . Html::escape($remaining) . '" required></td><td>' .
+                Html::escape($remaining) . ' ' . Html::escape((string) $row['unit_symbol']) . '</td><td><input name="quantity[' . Html::escape((string) $row['item_id']) . ']" type="number" min="0.0001" max="' . Html::escape($remaining) . '" step="0.0001" value="' . Html::escape($remaining) . '" required></td><td>' .
                 Html::escape($status) . '</td><td>' . Html::escape((string) ($row['selected_supplier_name'] ?? '—')) . '</td></tr>';
         }
         $notice = '';
@@ -1041,7 +1041,7 @@ if ($path === '/procurement' && $method === 'GET') {
     foreach ($statusOptions as $value => $label) {
         $options .= '<option value="' . Html::escape($value) . '"' . ($statusFilter === $value ? ' selected' : '') . '>' . Html::escape($label) . '</option>';
     }
-    $content = '<div class="toolbar"><div><h2>Nabavni pregled</h2><p>Objedinjene potrebe svih lokacija kojima imate pristup.</p></div><div><a href="/app">Kontrolna tabla</a> · <a href="/requisitions">Trebovanja</a></div></div>' .
+    $content = '<div class="toolbar"><div><h2>Nabavni pregled</h2><p>Objedinjene potrebe svih lokacija kojima imate pristup.</p></div><div><a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/app">Kontrolna tabla</a> · <a href="/requisitions">Trebovanja</a></div></div>' .
         '<div class="grid"><section class="panel"><strong>' . count($worklist) . '</strong><div class="muted">Aktivne stavke u prikazu</div></section>' .
         '<section class="panel"><strong>' . $requestedCount . '</strong><div class="muted">Za poručivanje</div></section>' .
         '<section class="panel"><strong>' . $orderedCount . '</strong><div class="muted">Čeka isporuku</div></section>' .
