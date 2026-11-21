@@ -12,7 +12,7 @@ The application must remain modular and API-first so business rules and the data
 
 ## Repository status
 
-The repository contains the initial schema and seed, PHP bootstrap, secure-session and CSRF primitives, login/logout and organization-selection routes, authentication and authorization services, and initial tests. It has not been deployed or integrated against the pilot database.
+The repository contains the procurement pilot workflow from catalog and supplier setup through requisitions, purchase orders and delivery receiving, with tenant/location authorization, audit history and exact DECIMAL(18,4) quantity arithmetic. CI integration tests pass against MariaDB 10.11 on PHP 8.4 and 8.5. It has not yet been deployed to the hosting account or integrated with a live pilot database.
 
 ## Core principles
 
