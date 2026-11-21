@@ -169,7 +169,7 @@ final class CatalogService
                 'product_category', $categoryId, $before, $after
             );
             $db->commit();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($db->inTransaction()) { $db->rollBack(); }
             throw $exception;
         }
@@ -227,7 +227,7 @@ final class CatalogService
                 ['name' => $category['name'], 'is_active' => 0]
             );
             $db->commit();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($db->inTransaction()) { $db->rollBack(); }
             throw $exception;
         }
@@ -587,7 +587,7 @@ final class CatalogService
             );
             $db->commit();
             return $newProductId;
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
