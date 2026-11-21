@@ -99,6 +99,140 @@ final class CatalogService
         }
     }
 
+    public function updateCategory(
+        string $membershipId,
+        string $organizationId,
+        string $categoryId,
+        string $name,
+        ?string $parentId = null
+    ): void {
+        $this->authorize($membershipId, $organizationId, 'catalog.manage');
+        $name = trim($name);
+        if ($name === '' || self::characterLength($name) > 120) {
+            throw new InvalidArgumentException('Category name must contain 1 to 120 characters.');
+        }
+        if ($parentId === $categoryId) {
+            throw new InvalidArgumentException('A category cannot be its own parent.');
+        }
+
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $find = $db->prepare(
+                'SELECT id, name, parent_id, is_active FROM product_categories
+                 WHERE id = :id AND organization_id = :organization_id FOR UPDATE'
+            );
+            $find->execute(['id' => $categoryId, 'organization_id' => $organizationId]);
+            $before = $find->fetch();
+            if (!$before || (int) $before['is_active'] !== 1) {
+                throw new InvalidArgumentException('Active category not found in this organization.');
+            }
+
+            if ($parentId !== null) {
+                $parent = $db->prepare(
+                    'SELECT id FROM product_categories
+                     WHERE id = :id AND organization_id = :organization_id AND is_active = 1'
+                );
+                $parent->execute(['id' => $parentId, 'organization_id' => $organizationId]);
+                if ($parent->fetchColumn() === false) {
+                    throw new InvalidArgumentException('Parent category is not active in this organization.');
+                }
+                $descendants = $db->prepare(
+                    'WITH RECURSIVE descendants AS (
+                       SELECT id FROM product_categories
+                       WHERE parent_id = :root_id AND organization_id = :root_org
+                       UNION ALL
+                       SELECT child.id FROM product_categories child
+                       INNER JOIN descendants d ON child.parent_id = d.id
+                       WHERE child.organization_id = :child_org
+                     ) SELECT 1 FROM descendants WHERE id = :candidate_id LIMIT 1'
+                );
+                $descendants->execute([
+                    'root_id' => $categoryId,
+                    'root_org' => $organizationId,
+                    'child_org' => $organizationId,
+                    'candidate_id' => $parentId,
+                ]);
+                if ($descendants->fetchColumn() !== false) {
+                    throw new InvalidArgumentException('A category cannot be moved beneath one of its descendants.');
+                }
+            }
+
+            $after = ['name' => $name, 'parent_id' => $parentId];
+            $update = $db->prepare(
+                'UPDATE product_categories SET name = :name, parent_id = :parent_id
+                 WHERE id = :id AND organization_id = :organization_id'
+            );
+            $update->execute($after + ['id' => $categoryId, 'organization_id' => $organizationId]);
+            AuditLogger::record(
+                $organizationId, $membershipId, 'catalog.category.updated',
+                'product_category', $categoryId, $before, $after
+            );
+            $db->commit();
+        } catch (\\Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
+    public function deactivateCategory(
+        string $membershipId,
+        string $organizationId,
+        string $categoryId
+    ): void {
+        $this->authorize($membershipId, $organizationId, 'catalog.manage');
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $find = $db->prepare(
+                'SELECT id, name, is_active FROM product_categories
+                 WHERE id = :id AND organization_id = :organization_id FOR UPDATE'
+            );
+            $find->execute(['id' => $categoryId, 'organization_id' => $organizationId]);
+            $category = $find->fetch();
+            if (!$category) {
+                throw new InvalidArgumentException('Category not found in this organization.');
+            }
+            if ((int) $category['is_active'] === 0) {
+                $db->commit();
+                return;
+            }
+
+            $children = $db->prepare(
+                'SELECT COUNT(*) FROM product_categories
+                 WHERE parent_id = :id AND organization_id = :organization_id AND is_active = 1'
+            );
+            $children->execute(['id' => $categoryId, 'organization_id' => $organizationId]);
+            if ((int) $children->fetchColumn() > 0) {
+                throw new InvalidArgumentException('Move or deactivate active subcategories first.');
+            }
+
+            $products = $db->prepare(
+                'SELECT COUNT(*) FROM products
+                 WHERE category_id = :id AND organization_id = :organization_id AND is_active = 1'
+            );
+            $products->execute(['id' => $categoryId, 'organization_id' => $organizationId]);
+            if ((int) $products->fetchColumn() > 0) {
+                throw new InvalidArgumentException('Move active products to another category before deactivation.');
+            }
+
+            $db->prepare(
+                'UPDATE product_categories SET is_active = 0
+                 WHERE id = :id AND organization_id = :organization_id'
+            )->execute(['id' => $categoryId, 'organization_id' => $organizationId]);
+            AuditLogger::record(
+                $organizationId, $membershipId, 'catalog.category.deactivated',
+                'product_category', $categoryId,
+                ['name' => $category['name'], 'is_active' => 1],
+                ['name' => $category['name'], 'is_active' => 0]
+            );
+            $db->commit();
+        } catch (\\Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
     public function listProducts(string $membershipId, string $organizationId, bool $activeOnly = true): array
     {
         $this->authorize($membershipId, $organizationId, 'catalog.view');
