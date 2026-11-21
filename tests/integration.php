@@ -279,8 +279,11 @@ try {
         'supplier_deactivation_disables_its_product_mapping',
         count(array_filter(
             $suppliers->listProductMappings($membershipA, $organizationA, $productId),
-            static fn (array $row): bool => (int) $row['supplier_id'] === 0
-        )) === 0
+            static fn (array $row): bool =>
+                $row['supplier_id'] === $secondSupplierId
+                && (int) $row['is_active'] === 0
+                && (int) $row['is_preferred'] === 0
+        )) === 1
     );
 
     $catalog->deactivateProduct($membershipA, $organizationA, $productId);
