@@ -47,10 +47,20 @@ final class Authorization
         $db = Database::connection();
         $query = $db->prepare(
             'SELECT 1
-             FROM membership_location_access
-             WHERE membership_id = :membership_id
-               AND organization_id = :organization_id
-               AND location_id = :location_id
+             FROM membership_location_access mla
+             INNER JOIN memberships m
+               ON m.id = mla.membership_id
+              AND m.organization_id = mla.organization_id
+             INNER JOIN organizations o ON o.id = mla.organization_id
+             INNER JOIN locations l
+               ON l.id = mla.location_id
+              AND l.organization_id = mla.organization_id
+             WHERE mla.membership_id = :membership_id
+               AND mla.organization_id = :organization_id
+               AND mla.location_id = :location_id
+               AND m.status = \'active\'
+               AND o.status = \'active\'
+               AND l.is_active = 1
              LIMIT 1'
         );
         $query->execute([
