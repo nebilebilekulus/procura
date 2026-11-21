@@ -287,6 +287,134 @@ final class SupplierService
         }
     }
 
+    public function updateProductMapping(
+        string $membershipId,
+        string $organizationId,
+        string $mappingId,
+        string $orderUnitId,
+        string $unitsPerOrderUnit,
+        ?string $supplierSku = null,
+        ?string $supplierProductName = null,
+        bool $preferred = false
+    ): void {
+        $this->authorize($membershipId, $organizationId, 'supplier.manage');
+        $factor = trim($unitsPerOrderUnit);
+        if (!preg_match('/^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,6})?$/', $factor) || (float) $factor <= 0) {
+            throw new InvalidArgumentException('Units per order unit must be a positive decimal with up to six places.');
+        }
+        $supplierSku = self::nullableTrim($supplierSku);
+        $supplierProductName = self::nullableTrim($supplierProductName);
+        if ($supplierSku !== null && self::length($supplierSku) > 100) {
+            throw new InvalidArgumentException('Supplier SKU must not exceed 100 characters.');
+        }
+        if ($supplierProductName !== null && self::length($supplierProductName) > 190) {
+            throw new InvalidArgumentException('Supplier product name must not exceed 190 characters.');
+        }
+
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $find = $db->prepare(
+                'SELECT id, product_id, supplier_id, supplier_sku, supplier_product_name,
+                        order_unit_id, units_per_order_unit, is_preferred, is_active
+                 FROM product_suppliers
+                 WHERE id = :id AND organization_id = :organization_id FOR UPDATE'
+            );
+            $find->execute(['id' => $mappingId, 'organization_id' => $organizationId]);
+            $before = $find->fetch();
+            if (!$before) {
+                throw new InvalidArgumentException('Product-supplier mapping not found.');
+            }
+            $product = $db->prepare(
+                'SELECT id FROM products WHERE id = :id AND organization_id = :organization_id AND is_active = 1'
+            );
+            $product->execute(['id' => $before['product_id'], 'organization_id' => $organizationId]);
+            $supplier = $db->prepare(
+                'SELECT id FROM suppliers WHERE id = :id AND organization_id = :organization_id AND is_active = 1'
+            );
+            $supplier->execute(['id' => $before['supplier_id'], 'organization_id' => $organizationId]);
+            $unit = $db->prepare('SELECT id FROM units_of_measure WHERE id = :id');
+            $unit->execute(['id' => $orderUnitId]);
+            if ($product->fetchColumn() === false || $supplier->fetchColumn() === false || $unit->fetchColumn() === false) {
+                throw new InvalidArgumentException('Product, supplier or order unit is not available.');
+            }
+
+            if ($preferred) {
+                $clear = $db->prepare(
+                    'UPDATE product_suppliers SET is_preferred = 0, updated_at = UTC_TIMESTAMP()
+                     WHERE organization_id = :organization_id AND product_id = :product_id
+                       AND is_active = 1 AND is_preferred = 1 AND id <> :mapping_id'
+                );
+                $clear->execute([
+                    'organization_id' => $organizationId,
+                    'product_id' => $before['product_id'],
+                    'mapping_id' => $mappingId,
+                ]);
+            }
+            $after = [
+                'supplier_sku' => $supplierSku,
+                'supplier_product_name' => $supplierProductName,
+                'order_unit_id' => $orderUnitId,
+                'units_per_order_unit' => $factor,
+                'is_preferred' => $preferred ? 1 : 0,
+                'is_active' => 1,
+            ];
+            $update = $db->prepare(
+                'UPDATE product_suppliers SET supplier_sku = :supplier_sku,
+                 supplier_product_name = :supplier_product_name, order_unit_id = :order_unit_id,
+                 units_per_order_unit = :units_per_order_unit, is_preferred = :is_preferred,
+                 is_active = 1, updated_at = UTC_TIMESTAMP()
+                 WHERE id = :id AND organization_id = :organization_id'
+            );
+            $update->execute($after + ['id' => $mappingId, 'organization_id' => $organizationId]);
+            AuditLogger::record(
+                $organizationId, $membershipId, 'supplier.product_mapping.updated',
+                'product_supplier', $mappingId, $before, $after
+            );
+            $db->commit();
+        } catch (\\Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
+    public function deactivateProductMapping(
+        string $membershipId,
+        string $organizationId,
+        string $mappingId
+    ): void {
+        $this->authorize($membershipId, $organizationId, 'supplier.manage');
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $find = $db->prepare(
+                'SELECT id, product_id, supplier_id, is_active, is_preferred
+                 FROM product_suppliers
+                 WHERE id = :id AND organization_id = :organization_id FOR UPDATE'
+            );
+            $find->execute(['id' => $mappingId, 'organization_id' => $organizationId]);
+            $before = $find->fetch();
+            if (!$before) {
+                throw new InvalidArgumentException('Product-supplier mapping not found.');
+            }
+            if ((int) $before['is_active'] === 1) {
+                $db->prepare(
+                    'UPDATE product_suppliers SET is_active = 0, is_preferred = 0, updated_at = UTC_TIMESTAMP()
+                     WHERE id = :id AND organization_id = :organization_id'
+                )->execute(['id' => $mappingId, 'organization_id' => $organizationId]);
+                AuditLogger::record(
+                    $organizationId, $membershipId, 'supplier.product_mapping.deactivated',
+                    'product_supplier', $mappingId, $before,
+                    ['is_active' => 0, 'is_preferred' => 0]
+                );
+            }
+            $db->commit();
+        } catch (\\Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
     public function updateSupplier(
         string $membershipId,
         string $organizationId,
