@@ -15,7 +15,7 @@
 - [x] CSRF protection and failed-login throttling foundation
 - [x] CLI administrator provisioning and initial role/permission seed
 - [ ] End-to-end authentication and tenant-isolation tests (DB integration and authenticated HTTP execution pending)
-- [x] Anonymous HTTP smoke test script (execution pending)
+- [x] Anonymous HTTP smoke test script with route, cookie and CSRF checks (execution pending)
 - [x] Audit log schema and append-only application writer (integration tests pending)
 
 ## Stage 2 — Catalog and suppliers
