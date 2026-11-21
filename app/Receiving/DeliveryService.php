@@ -18,7 +18,7 @@ final class DeliveryService
      * Record one supplier delivery note. Every received quantity is distributed
      * across the original demand allocations; no quantity can be received twice.
      *
-     * @param array<int,array{purchase_order_item_id:string,received_quantity:string|int|float,unit_id:string,allocations:array<int,array{requisition_item_id:string,quantity:string|int|float}>,discrepancy_note?:?string}> $items
+     * @param array<int,array{purchase_order_item_id:string,received_quantity:string|int,unit_id:string,allocations:array<int,array{requisition_item_id:string,quantity:string|int}>,discrepancy_note?:?string}> $items
      */
     public function receive(
         string $membershipId,
