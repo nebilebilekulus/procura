@@ -976,7 +976,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
                 foreach ($line['allocations'] as $allocation) {
                     $reqId = (string) $allocation['requisition_item_id'];
                     $qty = trim((string) ($allocationInputs[$itemId][$reqId] ?? ''));
-                    if ($qty !== '' && (float) $qty > 0) {
+                    if ($qty !== '' && Decimal::isPositive($qty)) {
                         $allocations[] = ['requisition_item_id' => $reqId, 'quantity' => $qty];
                     }
                 }
@@ -1017,10 +1017,10 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
         foreach ($orders as $order) {
             $rows = '';
             foreach ($order['items'] as $line) {
-                if ((float) $line['remaining_quantity'] <= 0) { continue; }
+                if (!Decimal::isPositive((string) $line['remaining_quantity'])) { continue; }
                 $allocationInputs = '';
                 foreach ($line['allocations'] as $allocation) {
-                    if ((float) $allocation['remaining_quantity'] <= 0) { continue; }
+                    if (!Decimal::isPositive((string) $allocation['remaining_quantity'])) { continue; }
                     $reqId = (string) $allocation['requisition_item_id'];
                     $allocationInputs .= '<div class="field"><label>' . Html::escape((string) $allocation['location_name']) .
                         ' · ' . Html::escape((string) $allocation['request_number']) . ' · preostalo ' .
@@ -1176,7 +1176,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
         $rows = '';
         foreach ($worklist as $row) {
             $remaining = (string) $row['remaining_quantity'];
-            if (!in_array($row['status'], ['requested', 'ordered_pending_delivery'], true) || (float) $remaining <= 0) { continue; }
+            if (!in_array($row['status'], ['requested', 'ordered_pending_delivery'], true) || !Decimal::isPositive($remaining)) { continue; }
             $status = $row['status'] === 'requested' ? 'Za poručivanje' : 'Delimično raspoređeno / čeka isporuku';
             $rows .= '<tr><td><input type="checkbox" name="item_id[]" value="' . Html::escape((string) $row['item_id']) . '" aria-label="Izaberi ' . Html::escape((string) $row['product_name']) . '"></td><td><strong>' .
                 Html::escape((string) $row['product_name']) . '</strong><div class="muted">' . Html::escape((string) ($row['sku'] ?? '')) . '</div></td><td>' .
@@ -1246,10 +1246,10 @@ if ($path === '/procurement' && $method === 'GET') {
     foreach ($worklist as $row) {
         $key = (string) $row['product_id'] . ':' . (string) $row['unit_id'];
         if (!isset($groups[$key])) {
-            $groups[$key] = ['product' => $row, 'rows' => [], 'total' => 0.0, 'locations' => []];
+            $groups[$key] = ['product' => $row, 'rows' => [], 'total' => '0.0000', 'locations' => []];
         }
         $groups[$key]['rows'][] = $row;
-        $groups[$key]['total'] += (float) $row['requested_quantity'];
+        $groups[$key]['total'] = Decimal::add($groups[$key]['total'], (string) $row['requested_quantity']);
         $groups[$key]['locations'][(string) $row['location_id']] = (string) $row['location_name'];
     }
 
