@@ -16,7 +16,7 @@ final class Decimal
 
     public static function normalize(mixed $value): string
     {
-        if (!is_string($value) && !is_int($value) && !is_float($value)) {
+        if (!is_string($value) && !is_int($value)) {
             throw new InvalidArgumentException('Quantity must be a decimal string or number.');
         }
         $raw = trim((string) $value);
