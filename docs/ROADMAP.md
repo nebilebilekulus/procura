@@ -32,7 +32,9 @@
 - [x] Category edit and safe deactivation service (integration execution pending)
 - [x] Category administration screen (create, edit, safe deactivation; verification pending)
 - [ ] Unit-of-measure administration screen (requires platform-wide reference-data governance)
-- [ ] Import staging, validation report and human approval
+- [x] XLSX upload, private source preservation, checksum and tenant-scoped staging (migration authored; runtime verification pending)
+- [x] Initial row validation and batch preview (unit/category/duplicate checks; runtime verification pending)
+- [ ] Explicit unit/category/supplier mapping, approval and transactional live apply
 - [ ] MariaDB integration tests for catalog permissions, tenant isolation, uniqueness and unit conversions
 
 ## Stage 3 — Requisitions
