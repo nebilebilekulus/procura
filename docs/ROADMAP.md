@@ -49,8 +49,8 @@
 ## Stage 4 — Orders and receiving
 - [x] Supplier purchase-order draft and confirmation service (CI integration checks passed; UI pending)
 - [x] Demand allocations across requisition lines and locations (CI integration checks passed)
-- [ ] Delivery documents
-- [ ] Partial receipt and discrepancy handling
+- [x] Delivery-note receiving service and audit trail (MariaDB integration checks passed on PHP 8.4 and 8.5)
+- [x] Partial receipt and discrepancy handling (MariaDB integration checks passed on PHP 8.4 and 8.5)
 - [ ] Audit trail and basic reports
 
 ## Stage 5 — Pilot hardening
