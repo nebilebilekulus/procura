@@ -55,7 +55,7 @@
 - [ ] Audit trail and basic reports
 
 ## Stage 5 — Pilot hardening
-- [ ] Security review
+- [ ] Security review (initial receiving review documented; exact DECIMAL(18,4) arithmetic remediation implemented and awaiting CI verification)
 - [ ] Backup/restore rehearsal
 - [ ] Performance checks
 - [ ] User acceptance testing at all three pilot locations
