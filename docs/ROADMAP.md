@@ -28,6 +28,7 @@
 - [x] Product replacement lineage schema and expanded canonical units (migration authored; DB execution pending)
 - [x] Product replacement service (atomic create-new + retire-old, linked lineage and audit; integration execution pending)
 - [x] Initial product catalog web screen (list, search, create, edit, deactivate, inactive history; HTTP/DB verification pending)
+- [x] Category edit and safe deactivation service (integration execution pending)
 - [ ] Category and unit-of-measure administration screens
 - [ ] Import staging, validation report and human approval
 - [ ] MariaDB integration tests for catalog permissions, tenant isolation, uniqueness and unit conversions
