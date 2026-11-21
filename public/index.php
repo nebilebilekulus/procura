@@ -11,6 +11,7 @@ use Procura\Catalog\CatalogService;
 use Procura\Catalog\CatalogImportService;
 use Procura\Suppliers\SupplierService;
 use Procura\Requisitions\RequisitionService;
+use Procura\Purchasing\PurchaseOrderService;
 use Procura\Core\Database;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
@@ -801,6 +802,151 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
 }
 
 // Procurement worklist: consolidated active demand with source-line traceability.
+// Build a supplier-specific purchase-order draft from selected worklist demand.
+if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) {
+    if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+        redirectTo('/login');
+    }
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    $activeMembership = null;
+    foreach ($memberships as $membership) {
+        if (hash_equals((string) $membership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $membership['organization_id'], (string) $_SESSION['organization_id'])) {
+            $activeMembership = $membership;
+            break;
+        }
+    }
+    if ($activeMembership === null) {
+        Session::destroy();
+        redirectTo('/login');
+    }
+    $membershipId = (string) $activeMembership['membership_id'];
+    $organizationId = (string) $activeMembership['organization_id'];
+    if (!Authorization::allows($membershipId, $organizationId, 'purchase_order.manage')) {
+        http_response_code(403);
+        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za kreiranje porudžbenica.</p>');
+    }
+
+    if ($path === '/purchase-orders/create' && $method === 'POST') {
+        if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        }
+        try {
+            $supplierId = trim((string) ($_POST['supplier_id'] ?? ''));
+            $itemIds = $_POST['item_id'] ?? [];
+            $quantities = $_POST['quantity'] ?? [];
+            if ($supplierId === '' || !is_array($itemIds) || !is_array($quantities)
+                || count($itemIds) !== count($quantities) || count($itemIds) > 100 || $itemIds === []) {
+                throw new RuntimeException('Izaberite dobavljača i najmanje jednu stavku.');
+            }
+            $worklist = (new RequisitionService())->listProcurementWorklist($membershipId, $organizationId);
+            $byId = [];
+            foreach ($worklist as $row) { $byId[(string) $row['item_id']] = $row; }
+
+            $toUnits = static function (string $value): int {
+                $value = trim($value);
+                if (!preg_match('/^(?:0|[1-9]\\d{0,13})(?:\\.\\d{1,4})?$/', $value)) {
+                    throw new RuntimeException('Količina mora biti pozitivan decimalni broj sa najviše četiri decimale.');
+                }
+                [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '');
+                return ((int) $whole * 10000) + (int) str_pad($fraction, 4, '0');
+            };
+            $fromUnits = static function (int $units): string {
+                return intdiv($units, 10000) . '.' . str_pad((string) ($units % 10000), 4, '0');
+            };
+            $groups = [];
+            $seen = [];
+            foreach ($itemIds as $index => $rawId) {
+                $itemId = trim((string) $rawId);
+                if ($itemId === '' || isset($seen[$itemId]) || !isset($byId[$itemId])) {
+                    throw new RuntimeException('Izabrana stavka nije dostupna ili je ponovljena. Osvežite pregled.');
+                }
+                $seen[$itemId] = true;
+                $row = $byId[$itemId];
+                if (!in_array($row['status'], ['requested', 'ordered_pending_delivery'], true)) {
+                    throw new RuntimeException('Stavka na čekanju ne može biti poručena.');
+                }
+                $qty = trim((string) ($quantities[$index] ?? ''));
+                $qtyUnits = $toUnits($qty);
+                $remainingUnits = $toUnits((string) $row['remaining_quantity']);
+                if ($qtyUnits <= 0 || $qtyUnits > $remainingUnits) {
+                    throw new RuntimeException('Količina prelazi preostalu količinu za stavku: ' . (string) $row['product_name']);
+                }
+                $key = (string) $row['product_id'] . ':' . (string) $row['unit_id'];
+                if (!isset($groups[$key])) {
+                    $groups[$key] = [
+                        'product_id' => (string) $row['product_id'],
+                        'unit_id' => (string) $row['unit_id'],
+                        'total_units' => 0,
+                        'allocations' => [],
+                    ];
+                }
+                $groups[$key]['total_units'] += $qtyUnits;
+                $groups[$key]['allocations'][] = [
+                    'requisition_item_id' => $itemId,
+                    'quantity' => $qty,
+                ];
+            }
+            $poItems = [];
+            foreach ($groups as $group) {
+                $poItems[] = [
+                    'product_id' => $group['product_id'],
+                    'unit_id' => $group['unit_id'],
+                    'quantity' => $fromUnits($group['total_units']),
+                    'allocations' => $group['allocations'],
+                ];
+            }
+            $created = (new PurchaseOrderService())->createDraft(
+                $membershipId, $organizationId, $supplierId, $poItems,
+                trim((string) ($_POST['note'] ?? '')) ?: null
+            );
+            redirectTo('/purchase-orders/new?created=' . rawurlencode($created['order_number']));
+        } catch (Throwable $exception) {
+            redirectTo('/purchase-orders/new?error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
+    if ($path === '/purchase-orders/new' && $method === 'GET') {
+        try {
+            $suppliers = (new SupplierService())->listSuppliers($membershipId, $organizationId, true);
+            $worklist = (new RequisitionService())->listProcurementWorklist($membershipId, $organizationId);
+        } catch (Throwable $exception) {
+            http_response_code(403);
+            renderPage('Nedozvoljen pristup', '<p class="error">Nije moguće učitati dobavljače ili potrebe za nabavku.</p>');
+        }
+        $supplierOptions = '<option value="">Izaberite dobavljača</option>';
+        foreach ($suppliers as $supplier) {
+            $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '">' .
+                Html::escape((string) $supplier['name']) . ' (' . Html::escape((string) $supplier['currency']) . ')</option>';
+        }
+        $rows = '';
+        foreach ($worklist as $row) {
+            $remaining = (string) $row['remaining_quantity'];
+            if (!in_array($row['status'], ['requested', 'ordered_pending_delivery'], true) || (float) $remaining <= 0) { continue; }
+            $status = $row['status'] === 'requested' ? 'Za poručivanje' : 'Delimično raspoređeno / čeka isporuku';
+            $rows .= '<tr><td><input type="checkbox" name="item_id[]" value="' . Html::escape((string) $row['item_id']) . '" aria-label="Izaberi ' . Html::escape((string) $row['product_name']) . '"></td><td><strong>' .
+                Html::escape((string) $row['product_name']) . '</strong><div class="muted">' . Html::escape((string) ($row['sku'] ?? '')) . '</div></td><td>' .
+                Html::escape((string) $row['location_name']) . '</td><td>' . Html::escape((string) $row['request_number']) . '</td><td>' .
+                Html::escape((string) $row['requested_quantity']) . ' ' . Html::escape((string) $row['unit_symbol']) . '</td><td>' .
+                Html::escape($remaining) . ' ' . Html::escape((string) $row['unit_symbol']) . '</td><td><input name="quantity[]" type="number" min="0.0001" max="' . Html::escape($remaining) . '" step="0.0001" value="' . Html::escape($remaining) . '" required></td><td>' .
+                Html::escape($status) . '</td><td>' . Html::escape((string) ($row['selected_supplier_name'] ?? '—')) . '</td></tr>';
+        }
+        $notice = '';
+        if (isset($_GET['created'])) { $notice = '<p class="notice">Nacrt porudžbenice ' . Html::escape((string) $_GET['created']) . ' je kreiran. Potrebe još nisu označene kao poručene.</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        $content = '<div class="toolbar"><div><h2>Nova porudžbenica</h2><p>Izaberite dobavljača i stavke koje želite da objedinite u jednu porudžbenicu.</p></div><div><a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
+            $notice . '<section class="panel"><form method="post" action="/purchase-orders/create"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
+            '<div class="grid"><div class="field"><label for="supplier_id">Dobavljač</label><select id="supplier_id" name="supplier_id" required>' . $supplierOptions . '</select></div>' .
+            '<div class="field"><label for="note">Napomena za porudžbenicu</label><input id="note" name="note" maxlength="2000"></div></div>' .
+            '<p class="muted">Količina je preostala neporučena količina. Možete je smanjiti za delimičnu porudžbinu. Ista roba iz više objekata biće objedinjena, uz očuvanu raspodelu.</p>' .
+            '<table><thead><tr><th>Izbor</th><th>Proizvod</th><th>Objekat</th><th>Trebovanje</th><th>Traženo</th><th>Preostalo</th><th>Za poručivanje</th><th>Status</th><th>Predloženi dobavljač</th></tr></thead><tbody>' .
+            ($rows !== '' ? $rows : '<tr><td colspan="9">Nema otvorenih stavki sa preostalom količinom.</td></tr>') . '</tbody></table>' .
+            '<div class="actions"><button class="inline" type="submit"' . ($rows === '' || $suppliers === [] ? ' disabled' : '') . '>Kreiraj nacrt porudžbenice</button><a href="/procurement">Odustani</a></div></form></section>';
+        renderPage('Nova porudžbenica', $content, true);
+    }
+}
+
 if ($path === '/procurement' && $method === 'GET') {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
