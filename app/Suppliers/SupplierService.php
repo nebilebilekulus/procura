@@ -372,7 +372,7 @@ final class SupplierService
                 'product_supplier', $mappingId, $before, $after
             );
             $db->commit();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($db->inTransaction()) { $db->rollBack(); }
             throw $exception;
         }
@@ -409,7 +409,7 @@ final class SupplierService
                 );
             }
             $db->commit();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($db->inTransaction()) { $db->rollBack(); }
             throw $exception;
         }
