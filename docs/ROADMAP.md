@@ -24,7 +24,7 @@
 - [x] Supplier directory and product-supplier mappings (database integration tests pending)
 - [x] Preferred supplier mapping replacement is transactional and audited
 - [x] Product and supplier deactivation with audit history (integration execution pending)
-- [ ] Product/supplier edit workflows
+- [x] Product/supplier edit workflows (audited service operations; integration execution pending)
 - [ ] Import staging, validation report and human approval
 - [ ] MariaDB integration tests for catalog permissions, tenant isolation, uniqueness and unit conversions
 
