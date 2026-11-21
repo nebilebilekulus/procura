@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 use Procura\Core\Config;
 use Procura\Core\Csrf;
+use Procura\Core\Decimal;
 use Procura\Core\Session;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
