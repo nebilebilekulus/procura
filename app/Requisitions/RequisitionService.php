@@ -213,6 +213,17 @@ final class RequisitionService
                           AND poa.organization_id = ri.organization_id
                           AND po.status <> \'cancelled\'
                     ), 0) AS ordered_quantity,
+                    CAST(ri.requested_quantity - COALESCE((
+                        SELECT SUM(poa.allocated_quantity)
+                        FROM purchase_order_allocations poa
+                        INNER JOIN purchase_order_items poi
+                          ON poi.id = poa.purchase_order_item_id AND poi.organization_id = poa.organization_id
+                        INNER JOIN purchase_orders po
+                          ON po.id = poi.purchase_order_id AND po.organization_id = poi.organization_id
+                        WHERE poa.requisition_item_id = ri.id
+                          AND poa.organization_id = ri.organization_id
+                          AND po.status <> \'cancelled\'
+                    ), 0) AS DECIMAL(18,4)) AS remaining_quantity,
                     COALESCE((
                         SELECT SUM(da.allocated_received_quantity)
                         FROM delivery_allocations da
