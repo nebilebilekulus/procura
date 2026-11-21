@@ -615,6 +615,18 @@ try {
         && $onHold[0]['hold_reason_code'] === 'awaiting_confirmation'
         && $released[0]['status'] === 'requested'
     );
+    $procurementWorklist = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $worklistLine = array_values(array_filter(
+        $procurementWorklist,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert(
+        'procurement_worklist_exposes_remaining_unallocated_demand',
+        $worklistLine !== null
+        && (string) $worklistLine['requested_quantity'] === '3.7500'
+        && (string) $worklistLine['ordered_quantity'] === '0.0000'
+        && (string) $worklistLine['remaining_quantity'] === '3.7500'
+    );
     $purchaseOrders = new PurchaseOrderService();
     $draftOrder = $purchaseOrders->createDraft(
         $membershipA, $organizationA, $supplierId,
