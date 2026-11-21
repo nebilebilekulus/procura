@@ -28,7 +28,8 @@ final class LoginThrottle
                 SUM(email_fingerprint = :email_hash) AS email_count,
                 SUM(ip_fingerprint = :ip_hash) AS ip_count
              FROM login_attempts
-             WHERE was_successful = 0\n               AND attempted_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ' . self::WINDOW_MINUTES . ' MINUTE)'
+             WHERE was_successful = 0
+               AND attempted_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ' . self::WINDOW_MINUTES . ' MINUTE)'
         );
         $query->execute(['email_hash' => $emailHash, 'ip_hash' => $ipHash]);
         $counts = $query->fetch() ?: [];
