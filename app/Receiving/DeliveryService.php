@@ -281,6 +281,106 @@ final class DeliveryService
         }
     }
 
+    /**
+     * List outstanding supplier orders and their still-unreceived demand allocations.
+     * Receiving users only see orders whose every destination location is accessible.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function listReceivable(string $membershipId, string $organizationId): array
+    {
+        if (!Authorization::allows($membershipId, $organizationId, 'delivery.receive')) {
+            throw new RuntimeException('You are not authorized to view receivable orders.');
+        }
+        $db = Database::connection();
+        $query = $db->prepare(
+            'SELECT po.id, po.order_number, po.status, po.expected_delivery_at,
+                    s.name AS supplier_name,
+                    poi.id AS item_id, poi.quantity, poi.unit_id, u.symbol AS unit_symbol,
+                    p.name AS product_name, p.sku,
+                    poa.requisition_item_id, poa.allocated_quantity,
+                    ri.status AS demand_status, r.request_number, r.location_id, l.name AS location_name
+             FROM purchase_orders po
+             INNER JOIN suppliers s ON s.id = po.supplier_id AND s.organization_id = po.organization_id
+             INNER JOIN purchase_order_items poi ON poi.purchase_order_id = po.id AND poi.organization_id = po.organization_id
+             INNER JOIN products p ON p.id = poi.product_id AND p.organization_id = poi.organization_id
+             INNER JOIN units_of_measure u ON u.id = poi.unit_id
+             INNER JOIN purchase_order_allocations poa ON poa.purchase_order_item_id = poi.id AND poa.organization_id = poi.organization_id
+             INNER JOIN requisition_items ri ON ri.id = poa.requisition_item_id AND ri.organization_id = poa.organization_id
+             INNER JOIN requisitions r ON r.id = ri.requisition_id AND r.organization_id = ri.organization_id
+             INNER JOIN locations l ON l.id = r.location_id AND l.organization_id = r.organization_id
+             WHERE po.organization_id = :org
+               AND po.status IN (\'ordered\', \'partially_received\')
+             ORDER BY po.created_at DESC, po.order_number, p.name, l.name'
+        );
+        $query->execute(['org' => $organizationId]);
+        $orders = [];
+        $allAccessible = [];
+        foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $poId = (string) $row['id'];
+            $allAccessible[$poId] = ($allAccessible[$poId] ?? true)
+                && Authorization::canAccessLocation($membershipId, $organizationId, (string) $row['location_id']);
+            if (!isset($orders[$poId])) {
+                $orders[$poId] = [
+                    'id' => $poId, 'order_number' => $row['order_number'],
+                    'status' => $row['status'], 'supplier_name' => $row['supplier_name'],
+                    'expected_delivery_at' => $row['expected_delivery_at'], 'items' => [],
+                ];
+            }
+            $itemId = (string) $row['item_id'];
+            if (!isset($orders[$poId]['items'][$itemId])) {
+                $orders[$poId]['items'][$itemId] = [
+                    'id' => $itemId, 'product_name' => $row['product_name'], 'sku' => $row['sku'],
+                    'quantity' => $row['quantity'], 'unit_id' => $row['unit_id'],
+                    'unit_symbol' => $row['unit_symbol'], 'allocations' => [],
+                ];
+            }
+            $orders[$poId]['items'][$itemId]['allocations'][] = [
+                'requisition_item_id' => $row['requisition_item_id'],
+                'allocated_quantity' => $row['allocated_quantity'],
+                'request_number' => $row['request_number'],
+                'location_id' => $row['location_id'],
+                'location_name' => $row['location_name'],
+            ];
+        }
+        foreach ($orders as $id => &$order) {
+            if (!$allAccessible[$id]) {
+                unset($orders[$id]);
+                continue;
+            }
+            foreach ($order['items'] as $itemId => &$item) {
+                $received = $db->prepare(
+                    'SELECT CAST(COALESCE(SUM(received_quantity),0) AS DECIMAL(18,4))
+                     FROM delivery_items WHERE purchase_order_item_id = :item AND organization_id = :org'
+                );
+                $received->execute(['item' => $itemId, 'org' => $organizationId]);
+                $item['already_received'] = (string) $received->fetchColumn();
+                $item['remaining_quantity'] = self::subtract((string) $item['quantity'], $item['already_received']);
+                foreach ($item['allocations'] as &$allocation) {
+                    $receivedAllocation = $db->prepare(
+                        'SELECT CAST(COALESCE(SUM(da.allocated_received_quantity),0) AS DECIMAL(18,4))
+                         FROM delivery_allocations da
+                         INNER JOIN delivery_items di ON di.id = da.delivery_item_id AND di.organization_id = da.organization_id
+                         WHERE di.purchase_order_item_id = :po_item
+                           AND da.requisition_item_id = :req_item AND da.organization_id = :org'
+                    );
+                    $receivedAllocation->execute([
+                        'po_item' => $itemId, 'req_item' => $allocation['requisition_item_id'], 'org' => $organizationId,
+                    ]);
+                    $allocation['already_received'] = (string) $receivedAllocation->fetchColumn();
+                    $allocation['remaining_quantity'] = self::subtract(
+                        (string) $allocation['allocated_quantity'], $allocation['already_received']
+                    );
+                }
+                unset($allocation);
+            }
+            unset($item);
+            $order['items'] = array_values($order['items']);
+        }
+        unset($order);
+        return array_values($orders);
+    }
+
     private static function quantity(mixed $value): string
     {
         if ((!is_string($value) && !is_int($value) && !is_float($value))
