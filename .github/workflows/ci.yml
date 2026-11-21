@@ -41,11 +41,18 @@ jobs:
 
       - name: Configure isolated MariaDB test database
         run: |
-          echo "DB_HOST=127.0.0.1" >> "$GITHUB_ENV"
-          echo "DB_PORT=3306" >> "$GITHUB_ENV"
-          echo "DB_DATABASE=procura_test" >> "$GITHUB_ENV"
-          echo "DB_USERNAME=procura" >> "$GITHUB_ENV"
-          echo "DB_PASSWORD=procura_test_password" >> "$GITHUB_ENV"
+          cat > .env <<'EOF'
+          APP_ENV=testing
+          APP_DEBUG=false
+          APP_TIMEZONE=Europe/Belgrade
+          APP_URL=http://127.0.0.1:8080
+          DB_HOST=127.0.0.1
+          DB_PORT=3306
+          DB_DATABASE=procura_test
+          DB_USERNAME=procura
+          DB_PASSWORD=procura_test_password
+          SESSION_SECURE=false
+          EOF
 
       - name: Validate Composer configuration
         run: composer validate --strict
