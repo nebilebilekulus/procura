@@ -78,4 +78,7 @@ jobs:
         run: php tests/integration.php
 
       - name: HTTP smoke checks
-        run: bash tests/http_smoke.sh
+        run: |
+          # The HTTP smoke script manages its own isolated configuration.
+          rm -f .env
+          bash tests/http_smoke.sh
