@@ -306,9 +306,6 @@ final class PurchaseOrderService
         $query->execute(['org' => $organizationId]);
         $orders = [];
         foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $row['location_id'])) {
-                continue;
-            }
             $poId = (string) $row['id'];
             if (!isset($orders[$poId])) {
                 $orders[$poId] = [
@@ -322,8 +319,13 @@ final class PurchaseOrderService
                     'ordered_at' => $row['ordered_at'],
                     'expected_delivery_at' => $row['expected_delivery_at'],
                     'supplier_name' => $row['supplier_name'],
+                    'all_locations_accessible' => true,
                     'items' => [],
                 ];
+            }
+            if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $row['location_id'])) {
+                $orders[$poId]['all_locations_accessible'] = false;
+                continue;
             }
             $itemId = (string) $row['item_id'];
             if (!isset($orders[$poId]['items'][$itemId])) {
@@ -344,7 +346,12 @@ final class PurchaseOrderService
                 'request_number' => $row['request_number'],
             ];
         }
-        foreach ($orders as &$order) {
+        foreach ($orders as $id => &$order) {
+            if (!$order['all_locations_accessible']) {
+                unset($orders[$id]);
+                continue;
+            }
+            unset($order['all_locations_accessible']);
             $order['items'] = array_values($order['items']);
         }
         unset($order);
