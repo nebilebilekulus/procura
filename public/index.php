@@ -274,14 +274,12 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
         $allProducts = $catalog->listProducts($membershipId, $organizationId, true);
         $search = trim((string) ($_GET['q'] ?? ''));
         if ($search !== '') {
-            $needle = mb_strtolower($search, 'UTF-8');
+            $needle = function_exists('mb_strtolower') ? mb_strtolower($search, 'UTF-8') : strtolower($search);
             $allProducts = array_values(array_filter($allProducts, static function (array $product) use ($needle): bool {
-                $haystack = mb_strtolower(
-                    (string) ($product['sku'] ?? '') . ' ' . $product['name'] . ' '
+                $rawHaystack = (string) ($product['sku'] ?? '') . ' ' . $product['name'] . ' '
                     . (string) ($product['category_name'] ?? '') . ' '
-                    . (string) ($product['barcode'] ?? ''),
-                    'UTF-8'
-                );
+                    . (string) ($product['barcode'] ?? '');
+                $haystack = function_exists('mb_strtolower') ? mb_strtolower($rawHaystack, 'UTF-8') : strtolower($rawHaystack);
                 return str_contains($haystack, $needle);
             }));
         }
