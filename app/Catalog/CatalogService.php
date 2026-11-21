@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace Procura\Catalog;
 
 use InvalidArgumentException;
-use PDO;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\Database;
@@ -49,7 +48,7 @@ final class CatalogService
     ): string {
         $this->authorize($membershipId, $organizationId, 'catalog.manage');
         $name = trim($name);
-        if ($name === '' || mb_strlen($name) > 120) {
+        if ($name === '' || self::characterLength($name) > 120) {
             throw new InvalidArgumentException('Category name must contain 1 to 120 characters.');
         }
 
@@ -143,10 +142,10 @@ final class CatalogService
         if ($name === '' || mb_strlen($name) > 190) {
             throw new InvalidArgumentException('Product name must contain 1 to 190 characters.');
         }
-        if ($sku !== null && mb_strlen($sku) > 80) {
+        if ($sku !== null && self::characterLength($sku) > 80) {
             throw new InvalidArgumentException('SKU must not exceed 80 characters.');
         }
-        if ($barcode !== null && mb_strlen($barcode) > 80) {
+        if ($barcode !== null && self::characterLength($barcode) > 80) {
             throw new InvalidArgumentException('Barcode must not exceed 80 characters.');
         }
 
@@ -226,6 +225,15 @@ final class CatalogService
         if (!Authorization::allows($membershipId, $organizationId, $permission)) {
             throw new RuntimeException('You are not authorized to access this catalog operation.');
         }
+    }
+
+    private static function characterLength(string $value): int
+    {
+        $matched = preg_match_all('/./us', $value, $characters);
+        if ($matched === false) {
+            throw new InvalidArgumentException('Text must be valid UTF-8.');
+        }
+        return $matched;
     }
 
     private static function nullableTrim(?string $value): ?string
