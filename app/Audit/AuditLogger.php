@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Procura\\Audit;
+namespace Procura\Audit;
 
 use JsonException;
-use Procura\\Core\\Database;
+use Procura\Core\Database;
 use RuntimeException;
 
 /**
