@@ -3,8 +3,6 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
-use Procura\Core\Database;
-
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: strict-origin-when-cross-origin');
@@ -16,20 +14,6 @@ if ($path === '/health') {
     header('Content-Type: application/json; charset=utf-8');
     http_response_code(200);
     echo json_encode(['status' => 'ok', 'application' => 'PROCURA'], JSON_UNESCAPED_SLASHES);
-    exit;
-}
-
-if ($path === '/health/database') {
-    header('Content-Type: application/json; charset=utf-8');
-
-    try {
-        Database::connection()->query('SELECT 1');
-        echo json_encode(['status' => 'ok', 'database' => 'connected']);
-    } catch (Throwable $exception) {
-        error_log('PROCURA database health check failed.');
-        http_response_code(503);
-        echo json_encode(['status' => 'unavailable']);
-    }
     exit;
 }
 
