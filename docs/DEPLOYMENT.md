@@ -21,6 +21,14 @@
 - Apply reviewed migrations only to the empty dedicated PROCURA database.
 - Apply reviewed seeds in the documented order; do not import supplier passwords or portal credentials.
 
+## XLSX catalog import
+
+- Install Composer dependencies from the project root with `composer install --no-dev --optimize-autoloader`.
+- Confirm PHP extensions required by PhpSpreadsheet are enabled: zip, xml, xmlreader, dom, fileinfo and mbstring.
+- Ensure `storage/imports` is writable by the PHP process and remains outside the public document root. A deny-all `.htaccess` is also included as defense in depth.
+- Configure PHP upload limits (`upload_max_filesize` and `post_max_size`) to at least 10 MB plus multipart overhead.
+- Apply migration 0004 before opening the catalog import screen.
+
 ## First administrator
 
 After migrations and seeds have been applied, create the first administrator using the CLI-only script documented in [Seed data](../database/seeds/README.md). Do not create an administrator by inserting a raw password hash manually.
