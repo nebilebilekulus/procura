@@ -220,6 +220,57 @@ final class CatalogService
         }
     }
 
+    public function deactivateProduct(string $membershipId, string $organizationId, string $productId): void
+    {
+        $this->authorize($membershipId, $organizationId, 'catalog.manage');
+        $db = Database::connection();
+        $db->beginTransaction();
+
+        try {
+            $find = $db->prepare(
+                'SELECT id, name, is_active FROM products
+                 WHERE id = :id AND organization_id = :organization_id FOR UPDATE'
+            );
+            $find->execute(['id' => $productId, 'organization_id' => $organizationId]);
+            $product = $find->fetch();
+            if (!$product) {
+                throw new InvalidArgumentException('Product not found in this organization.');
+            }
+            if ((int) $product['is_active'] === 0) {
+                $db->commit();
+                return;
+            }
+
+            $update = $db->prepare(
+                'UPDATE products SET is_active = 0, updated_at = UTC_TIMESTAMP()
+                 WHERE id = :id AND organization_id = :organization_id'
+            );
+            $update->execute(['id' => $productId, 'organization_id' => $organizationId]);
+
+            $db->prepare(
+                'UPDATE product_suppliers
+                 SET is_active = 0, is_preferred = 0, updated_at = UTC_TIMESTAMP()
+                 WHERE product_id = :product_id AND organization_id = :organization_id'
+            )->execute(['product_id' => $productId, 'organization_id' => $organizationId]);
+
+            AuditLogger::record(
+                $organizationId,
+                $membershipId,
+                'catalog.product.deactivated',
+                'product',
+                $productId,
+                ['name' => $product['name'], 'is_active' => 1],
+                ['name' => $product['name'], 'is_active' => 0]
+            );
+            $db->commit();
+        } catch (\\Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
     private function authorize(string $membershipId, string $organizationId, string $permission): void
     {
         if (!Authorization::allows($membershipId, $organizationId, $permission)) {
