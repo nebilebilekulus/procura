@@ -363,7 +363,7 @@ try {
         'SELECT COUNT(*) FROM audit_logs
          WHERE organization_id = :organization_id
            AND actor_membership_id = :membership_id
-           AND action IN (\'catalog.category.created\', \'catalog.product.created\', \'catalog.product.updated\',
+           AND action IN (\'catalog.category.created\', \'catalog.product.created\', \'catalog.product.updated\', \'catalog.product.replaced\', \'catalog.product.created_as_replacement\',
                           \'supplier.created\', \'supplier.updated\', \'supplier.product_mapping.created\',
                           \'supplier.product_mapping.preference_changed\')'
     );
