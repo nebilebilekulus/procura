@@ -469,6 +469,46 @@ try {
         )->execute(['org' => $organizationA, 'role' => $roleA, 'permission' => $permission]);
     }
 
+    $approverUserId = $uuid();
+    $approverMembershipId = $uuid();
+    $approverEmail = 'approver-' . bin2hex(random_bytes(5)) . '@procura.test';
+    $db->prepare(
+        'INSERT INTO users (id, email, password_hash, full_name, is_active, created_at, updated_at)
+         VALUES (:id, :email, :hash, :name, 1, :created, :updated)'
+    )->execute([
+        'id' => $approverUserId, 'email' => $approverEmail,
+        'hash' => password_hash('Approver-test-' . bin2hex(random_bytes(8)), PASSWORD_DEFAULT),
+        'name' => 'PROCURA Approver Test', 'created' => $now, 'updated' => $now,
+    ]);
+    $db->prepare(
+        'INSERT INTO memberships (id, organization_id, user_id, status, created_at, updated_at)
+         VALUES (:id, :org, :user, \'active\', :created, :updated)'
+    )->execute([
+        'id' => $approverMembershipId, 'org' => $organizationA,
+        'user' => $approverUserId, 'created' => $now, 'updated' => $now,
+    ]);
+    $db->prepare(
+        'INSERT INTO membership_roles (organization_id, membership_id, role_id)
+         VALUES (:org, :member, :role)'
+    )->execute(['org' => $organizationA, 'member' => $approverMembershipId, 'role' => $roleA]);
+    $db->prepare(
+        'INSERT INTO membership_location_access (organization_id, membership_id, location_id)
+         VALUES (:org, :member, :location)'
+    )->execute(['org' => $organizationA, 'member' => $approverMembershipId, 'location' => $locationA]);
+
+    $overridePermission = $db->prepare('SELECT id FROM permissions WHERE code = \'requisition.quantity_override\'');
+    $overridePermission->execute();
+    $overridePermissionId = $overridePermission->fetchColumn();
+    if ($overridePermissionId === false) {
+        $overridePermissionId = $uuid();
+        $db->prepare('INSERT INTO permissions (id, code, description) VALUES (:id, \'requisition.quantity_override\', :description)')
+            ->execute(['id' => $overridePermissionId, 'description' => 'Approve additional requisition quantities']);
+    }
+    $db->prepare(
+        'INSERT INTO role_permissions (organization_id, role_id, permission_id)
+         VALUES (:org, :role, :permission)'
+    )->execute(['org' => $organizationA, 'role' => $roleA, 'permission' => $overridePermissionId]);
+
     $requisitions = new RequisitionService();
     $createdRequisition = $requisitions->create(
         $membershipA, $organizationA, $locationA,
@@ -497,6 +537,61 @@ try {
         && $duplicateDetails['request_number'] === $createdRequisition['request_number']
         && (string) $duplicateDetails['requested_quantity'] === '2.5000'
         && $duplicateDetails['selected_supplier_id'] === $supplierId
+    );
+
+    $adjustmentId = $requisitions->requestAdditionalQuantity(
+        $membershipA, $organizationA, $createdRequisition['item_ids'][0], '1.25',
+        'Povećana potrošnja u lokalu'
+    );
+    $selfApprovalRejected = false;
+    try {
+        $requisitions->approveAdditionalQuantity($membershipA, $organizationA, $adjustmentId);
+    } catch (RuntimeException) {
+        $selfApprovalRejected = true;
+    }
+    $requisitions->approveAdditionalQuantity($approverMembershipId, $organizationA, $adjustmentId);
+    $quantityAfterApproval = $db->prepare(
+        'SELECT requested_quantity FROM requisition_items WHERE id = :id AND organization_id = :org'
+    );
+    $quantityAfterApproval->execute(['id' => $createdRequisition['item_ids'][0], 'org' => $organizationA]);
+    $adjustmentRecord = $db->prepare(
+        'SELECT status, previous_quantity, increment_quantity, resulting_quantity,
+                requested_by_membership_id, approved_by_membership_id
+         FROM requisition_quantity_adjustments WHERE id = :id AND organization_id = :org'
+    );
+    $adjustmentRecord->execute(['id' => $adjustmentId, 'org' => $organizationA]);
+    $adjustment = $adjustmentRecord->fetch(PDO::FETCH_ASSOC);
+    $assert(
+        'requisition_quantity_increase_requires_separate_approval_and_is_audited',
+        $selfApprovalRejected
+        && (string) $quantityAfterApproval->fetchColumn() === '3.7500'
+        && $adjustment['status'] === 'approved'
+        && (string) $adjustment['previous_quantity'] === '2.5000'
+        && (string) $adjustment['increment_quantity'] === '1.2500'
+        && (string) $adjustment['resulting_quantity'] === '3.7500'
+        && $adjustment['requested_by_membership_id'] === $membershipA
+        && $adjustment['approved_by_membership_id'] === $approverMembershipId
+    );
+
+    $rejectedAdjustmentId = $requisitions->requestAdditionalQuantity(
+        $membershipA, $organizationA, $createdRequisition['item_ids'][0], '0.5',
+        'Provera odbijanja zahteva'
+    );
+    $requisitions->rejectAdditionalQuantity(
+        $approverMembershipId, $organizationA, $rejectedAdjustmentId, 'Nije potvrđena potreba'
+    );
+    $rejectedAdjustment = $db->prepare(
+        'SELECT status, approved_by_membership_id FROM requisition_quantity_adjustments WHERE id = :id'
+    );
+    $rejectedAdjustment->execute(['id' => $rejectedAdjustmentId]);
+    $rejectedRow = $rejectedAdjustment->fetch(PDO::FETCH_ASSOC);
+    $quantityAfterRejection = $quantityAfterApproval;
+    $quantityAfterRejection->execute(['id' => $createdRequisition['item_ids'][0], 'org' => $organizationA]);
+    $assert(
+        'requisition_quantity_increase_can_be_rejected_without_changing_demand',
+        $rejectedRow['status'] === 'rejected'
+        && $rejectedRow['approved_by_membership_id'] === $approverMembershipId
+        && (string) $quantityAfterRejection->fetchColumn() === '3.7500'
     );
 
     $invalidHoldRejected = false;
