@@ -9,6 +9,7 @@ use PDOException;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\Database;
+use Procura\Core\Decimal;
 use RuntimeException;
 
 final class RequisitionService
