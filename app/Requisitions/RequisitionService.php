@@ -181,6 +181,69 @@ final class RequisitionService
     }
 
     /**
+     * Procurement worklist: active demand across every location assigned to
+     * this membership. One row per requisition line; the UI can aggregate
+     * product totals without losing the source location and demand reference.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function listProcurementWorklist(string $membershipId, string $organizationId): array
+    {
+        if (!Authorization::allows($membershipId, $organizationId, 'requisition.view_location')
+            || !Authorization::allows($membershipId, $organizationId, 'purchase_order.manage')) {
+            throw new RuntimeException('You are not authorized to view the procurement worklist.');
+        }
+
+        $query = Database::connection()->prepare(
+            'SELECT ri.id AS item_id, r.id AS requisition_id, r.request_number,
+                    r.requested_at, r.note AS requisition_note,
+                    l.id AS location_id, l.name AS location_name,
+                    p.id AS product_id, p.sku, p.name AS product_name,
+                    ri.requested_quantity, ri.unit_id, u.symbol AS unit_symbol,
+                    ri.selected_supplier_id, s.name AS selected_supplier_name,
+                    ri.status, ri.hold_reason_code, ri.hold_note, ri.note AS item_note,
+                    COALESCE((
+                        SELECT SUM(poa.allocated_quantity)
+                        FROM purchase_order_allocations poa
+                        INNER JOIN purchase_order_items poi
+                          ON poi.id = poa.purchase_order_item_id AND poi.organization_id = poa.organization_id
+                        INNER JOIN purchase_orders po
+                          ON po.id = poi.purchase_order_id AND po.organization_id = poi.organization_id
+                        WHERE poa.requisition_item_id = ri.id
+                          AND poa.organization_id = ri.organization_id
+                          AND po.status <> \'cancelled\'
+                    ), 0) AS ordered_quantity,
+                    COALESCE((
+                        SELECT SUM(da.allocated_received_quantity)
+                        FROM delivery_allocations da
+                        WHERE da.requisition_item_id = ri.id
+                          AND da.organization_id = ri.organization_id
+                    ), 0) AS received_quantity
+             FROM requisition_items ri
+             INNER JOIN requisitions r
+               ON r.id = ri.requisition_id AND r.organization_id = ri.organization_id
+             INNER JOIN locations l
+               ON l.id = r.location_id AND l.organization_id = r.organization_id
+             INNER JOIN products p
+               ON p.id = ri.product_id AND p.organization_id = ri.organization_id
+             INNER JOIN units_of_measure u ON u.id = ri.unit_id
+             LEFT JOIN suppliers s
+               ON s.id = ri.selected_supplier_id AND s.organization_id = ri.organization_id
+             WHERE ri.organization_id = :org
+               AND ri.status IN (\'requested\', \'ordered_pending_delivery\', \'on_hold\')
+               AND EXISTS (
+                   SELECT 1 FROM membership_location_access mla
+                   WHERE mla.organization_id = r.organization_id
+                     AND mla.membership_id = :member
+                     AND mla.location_id = r.location_id
+               )
+             ORDER BY p.name ASC, r.requested_at ASC, l.name ASC'
+        );
+        $query->execute(['org' => $organizationId, 'member' => $membershipId]);
+        return $query->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
      * Request an increase against an existing active line. Approval is a
      * separate action by a different membership with dedicated permission.
      */
