@@ -276,6 +276,30 @@ final class CatalogService
                 }
             }
 
+            // A base-unit change would reinterpret historical requisition and PO quantities.
+            if ($before['base_unit_id'] !== $unitId) {
+                $usage = $db->prepare(
+                    'SELECT
+                       EXISTS(SELECT 1 FROM requisition_items
+                              WHERE product_id = :requisition_product_id
+                                AND organization_id = :requisition_organization_id)
+                       OR EXISTS(SELECT 1 FROM purchase_order_items
+                                 WHERE product_id = :order_product_id
+                                   AND organization_id = :order_organization_id)'
+                );
+                $usage->execute([
+                    'requisition_product_id' => $productId,
+                    'requisition_organization_id' => $organizationId,
+                    'order_product_id' => $productId,
+                    'order_organization_id' => $organizationId,
+                ]);
+                if ((int) $usage->fetchColumn() === 1) {
+                    throw new InvalidArgumentException(
+                        'Base unit cannot be changed after the product has been used in a requisition or purchase order.'
+                    );
+                }
+            }
+
             $after = [
                 'name' => $name,
                 'category_id' => $categoryId,
