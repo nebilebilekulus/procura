@@ -221,10 +221,17 @@ try {
 
     // Catalog and supplier services enforce tenant scope and audit writes.
     foreach (['catalog.view', 'catalog.manage', 'supplier.view', 'supplier.manage'] as $code) {
-        $id = $uuid();
-        $db->prepare(
-            'INSERT INTO permissions (id, code, description) VALUES (:id, :code, :description)'
-        )->execute(['id' => $id, 'code' => $code, 'description' => 'Integration permission']);
+        // Permission codes are global and may already exist from the pilot seed.
+        $findPermission = $db->prepare('SELECT id FROM permissions WHERE code = :code');
+        $findPermission->execute(['code' => $code]);
+        $id = $findPermission->fetchColumn();
+        if ($id === false) {
+            $id = $uuid();
+            $db->prepare(
+                'INSERT INTO permissions (id, code, description) VALUES (:id, :code, :description)'
+            )->execute(['id' => $id, 'code' => $code, 'description' => 'Integration permission']);
+        }
+
         $db->prepare(
             'INSERT INTO role_permissions (organization_id, role_id, permission_id)
              VALUES (:organization_id, :role_id, :permission_id)'
