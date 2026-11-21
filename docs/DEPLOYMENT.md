@@ -35,7 +35,7 @@ After migrations and seeds have been applied, create the first administrator usi
 
 ## Current status
 
-The initial schema, login routes and provisioning code are authored but have not yet been run against the hosting account. Integration tests against MariaDB remain a release gate.
+The application now includes the initial procurement workflow through receiving, with CI integration tests passing against MariaDB 10.11 on PHP 8.4 and 8.5. Exact DECIMAL(18,4) arithmetic is covered by boundary tests. Hosting compatibility, deployment rehearsal, authenticated user acceptance and backup/restore remain release gates. No production deployment has been performed.
 
 ## Health checks
 
