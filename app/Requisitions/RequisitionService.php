@@ -429,20 +429,7 @@ final class RequisitionService
 
     private static function addQuantities(string $left, string $right): string
     {
-        [$leftWhole, $leftFraction] = array_pad(explode('.', $left, 2), 2, '');
-        [$rightWhole, $rightFraction] = array_pad(explode('.', $right, 2), 2, '');
-        $scale = max(strlen($leftFraction), strlen($rightFraction));
-        $factor = 10 ** $scale;
-        $leftMinor = ((int) $leftWhole * $factor) + (int) str_pad($leftFraction, $scale, '0');
-        $rightMinor = ((int) $rightWhole * $factor) + (int) str_pad($rightFraction, $scale, '0');
-        $sum = $leftMinor + $rightMinor;
-        if ($sum <= 0 || $sum > 999999999999999999) {
-            throw new InvalidArgumentException('Resulting quantity is outside the supported range.');
-        }
-        if ($scale === 0) { return (string) $sum; }
-        $whole = intdiv($sum, $factor);
-        $fraction = str_pad((string) ($sum % $factor), $scale, '0', STR_PAD_LEFT);
-        return $whole . '.' . rtrim($fraction, '0');
+        return Decimal::add($left, $right);
     }
 
     public function placeOnHold(
@@ -568,10 +555,10 @@ final class RequisitionService
             throw new InvalidArgumentException('Quantity must be numeric.');
         }
         $raw = trim((string) $value);
-        if (!preg_match('/^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/', $raw) || (float) $raw <= 0) {
+        if (!preg_match('/^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/', $raw) || !Decimal::isPositive($raw)) {
             throw new InvalidArgumentException('Quantity must be greater than zero with at most four decimal places.');
         }
-        return $raw;
+        return Decimal::format(Decimal::normalize($raw));
     }
 
     private static function nullableText(?string $value, int $max, string $label): ?string
