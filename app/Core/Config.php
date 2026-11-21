@@ -13,12 +13,55 @@ final class Config
             throw new \RuntimeException('Application configuration file is missing or unreadable.');
         }
 
-        $values = parse_ini_file($path, false, INI_SCANNER_RAW);
-        if ($values === false) {
-            throw new \RuntimeException('Application configuration file could not be parsed.');
+        $parsed = [];
+        $lines = file($path, FILE_IGNORE_NEW_LINES);
+        if ($lines === false) {
+            throw new \RuntimeException('Application configuration file could not be read.');
         }
 
-        self::$values = $values;
+        foreach ($lines as $lineNumber => $line) {
+            $line = trim($line);
+            if ($line === '' || str_starts_with($line, '#')) {
+                continue;
+            }
+
+            if (str_starts_with($line, 'export ')) {
+                $line = trim(substr($line, 7));
+            }
+
+            $separator = strpos($line, '=');
+            if ($separator === false) {
+                throw new \RuntimeException('Invalid configuration entry on line ' . ($lineNumber + 1) . '.');
+            }
+
+            $key = trim(substr($line, 0, $separator));
+            $value = trim(substr($line, $separator + 1));
+            if (!preg_match('/^[A-Z][A-Z0-9_]*$/', $key)) {
+                throw new \RuntimeException('Invalid configuration key on line ' . ($lineNumber + 1) . '.');
+            }
+
+            if ($value !== '' && ($value[0] === '"' || $value[0] === "'")) {
+                $quote = $value[0];
+                if (strlen($value) < 2 || substr($value, -1) !== $quote) {
+                    throw new \RuntimeException('Unclosed quoted value on line ' . ($lineNumber + 1) . '.');
+                }
+                $value = substr($value, 1, -1);
+                if ($quote === '"') {
+                    $value = stripcslashes($value);
+                } else {
+                    $value = str_replace("\\'", "'", $value);
+                }
+            } else {
+                $comment = strpos($value, ' #');
+                if ($comment !== false) {
+                    $value = rtrim(substr($value, 0, $comment));
+                }
+            }
+
+            $parsed[$key] = $value;
+        }
+
+        self::$values = $parsed;
     }
 
     public static function get(string $key, ?string $default = null): ?string
