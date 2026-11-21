@@ -391,7 +391,12 @@ try {
 
     $assert('catalog_category_created', $categoryId !== '');
     $assert('catalog_product_created', $productId !== '');
-    $assert('catalog_product_list_is_tenant_scoped', count($catalog->listProducts($membershipA, $organizationA)) === 1);
+    $activeProductsForOrganizationA = $catalog->listProducts($membershipA, $organizationA);
+    $assert(
+        'catalog_product_list_is_tenant_scoped',
+        count($activeProductsForOrganizationA) === 2
+        && in_array($productId, array_column($activeProductsForOrganizationA, 'id'), true)
+    );
     $assert('supplier_created', $supplierId !== '');
     $assert('product_supplier_mapping_created', $mappingId !== '');
     $suppliers->updateProductMapping(
