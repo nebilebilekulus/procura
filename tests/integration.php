@@ -7,6 +7,9 @@ use Procura\Auth\Authorization;
 use Procura\Core\Config;
 use Procura\Core\Database;
 use Procura\Catalog\CatalogService;
+use Procura\Catalog\CatalogImportService;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Procura\Suppliers\SupplierService;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
@@ -254,6 +257,101 @@ try {
 
     $catalog = new CatalogService();
     $suppliers = new SupplierService();
+
+    // Exercise the controlled XLSX import lifecycle against the disposable MariaDB database.
+    $importService = new CatalogImportService();
+    $workbook = new Spreadsheet();
+    $sheet = $workbook->getActiveSheet();
+    $sheet->setTitle('ARTIKLI');
+    $headers = [
+        'ID artikla', 'Naziv artikla (latinica)', 'Kategorija',
+        'Dobavljač iz izvora', 'Jedinica mere', 'Aktivan', 'Napomena za proveru',
+    ];
+    foreach ($headers as $column => $header) {
+        $sheet->setCellValueByColumnAndRow($column + 1, 1, $header);
+    }
+    $importSku = 'IMP-' . bin2hex(random_bytes(4));
+    $importName = 'Uvozni test proizvod ' . bin2hex(random_bytes(3));
+    $importValues = [$importSku, $importName, 'Test kategorija izmenjena', '', 'Test unit', 'Da', 'Kontrolni XLSX uvoz'];
+    foreach ($importValues as $column => $value) {
+        $sheet->setCellValueByColumnAndRow($column + 1, 2, $value);
+    }
+    $workbookPath = tempnam(sys_get_temp_dir(), 'procura-import-') . '.xlsx';
+    (new Xlsx($workbook))->save($workbookPath);
+    $workbook->disconnectWorksheets();
+
+    $importBatchId = $importService->stageXlsx(
+        $membershipA, $organizationA, $workbookPath, 'integration-catalog.xlsx'
+    );
+    unlink($workbookPath);
+    $stagedBatch = $importService->getBatch($membershipA, $organizationA, $importBatchId);
+    $assert(
+        'catalog_import_stages_xlsx_without_creating_products',
+        $stagedBatch['status'] === 'validated'
+        && (int) $stagedBatch['total_rows'] === 1
+        && count($stagedBatch['rows']) === 1
+        && $stagedBatch['rows'][0]['applied_product_id'] === null
+    );
+
+    $approvalBlocked = false;
+    try {
+        $importService->approveBatch($membershipA, $organizationA, $importBatchId, 1);
+    } catch (InvalidArgumentException) {
+        $approvalBlocked = true;
+    }
+    $assert('catalog_import_requires_explicit_row_mapping_before_approval', $approvalBlocked);
+
+    $importService->resolveRow(
+        $membershipA, $organizationA, $importBatchId, 2,
+        $categoryId, $unitId, 'not_applicable', null, 1, true
+    );
+    $mappedBatch = $importService->getBatch($membershipA, $organizationA, $importBatchId);
+    $assert(
+        'catalog_import_row_mapping_increments_batch_version',
+        (int) $mappedBatch['version'] === 2
+        && (int) $mappedBatch['rows'][0]['mapping_confirmed'] === 1
+    );
+
+    $staleApprovalRejected = false;
+    try {
+        $importService->approveBatch($membershipA, $organizationA, $importBatchId, 1);
+    } catch (InvalidArgumentException) {
+        $staleApprovalRejected = true;
+    }
+    $assert('catalog_import_rejects_stale_approval_version', $staleApprovalRejected);
+
+    $importService->approveBatch($membershipA, $organizationA, $importBatchId, 2);
+    $assert(
+        'catalog_import_approves_exact_current_version',
+        $importService->getBatch($membershipA, $organizationA, $importBatchId)['status'] === 'approved'
+    );
+    $appliedCount = $importService->applyBatch($membershipA, $organizationA, $importBatchId);
+    $appliedBatch = $importService->getBatch($membershipA, $organizationA, $importBatchId);
+    $importedProduct = $db->prepare(
+        'SELECT id, category_id, base_unit_id, is_active FROM products
+         WHERE organization_id = :org AND sku = :sku'
+    );
+    $importedProduct->execute(['org' => $organizationA, 'sku' => $importSku]);
+    $imported = $importedProduct->fetch();
+    $assert(
+        'catalog_import_applies_product_and_links_source_row',
+        $appliedCount === 1
+        && $appliedBatch['status'] === 'applied'
+        && $imported !== false
+        && $imported['category_id'] === $categoryId
+        && $imported['base_unit_id'] === $unitId
+        && (int) $imported['is_active'] === 1
+        && $appliedBatch['rows'][0]['applied_product_id'] === $imported['id']
+    );
+
+    $reapplyRejected = false;
+    try {
+        $importService->applyBatch($membershipA, $organizationA, $importBatchId);
+    } catch (InvalidArgumentException) {
+        $reapplyRejected = true;
+    }
+    $assert('catalog_import_cannot_be_applied_twice', $reapplyRejected);
+
     $categoryId = $catalog->createCategory($membershipA, $organizationA, 'Test kategorija');
     $catalog->updateCategory($membershipA, $organizationA, $categoryId, 'Test kategorija izmenjena');
     $updatedCategory = array_values(array_filter(
