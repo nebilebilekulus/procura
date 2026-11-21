@@ -406,7 +406,7 @@ try {
         );
     }
     $importService->approveBatch($membershipA, $organizationA, $rollbackBatchId, 3);
-    $catalog->createProduct(
+    $rollbackConflictProductId = $catalog->createProduct(
         $membershipA, $organizationA, 'Konflikt nakon odobrenja', $unitId, $categoryId, $rollbackSkuTwo
     );
 
@@ -460,8 +460,10 @@ try {
     $activeProductsForOrganizationA = $catalog->listProducts($membershipA, $organizationA);
     $assert(
         'catalog_product_list_is_tenant_scoped',
-        count($activeProductsForOrganizationA) === 2
+        count($activeProductsForOrganizationA) === 3
         && in_array($productId, array_column($activeProductsForOrganizationA, 'id'), true)
+        && in_array($imported['id'], array_column($activeProductsForOrganizationA, 'id'), true)
+        && in_array($rollbackConflictProductId, array_column($activeProductsForOrganizationA, 'id'), true)
     );
     $assert('supplier_created', $supplierId !== '');
     $assert('product_supplier_mapping_created', $mappingId !== '');
