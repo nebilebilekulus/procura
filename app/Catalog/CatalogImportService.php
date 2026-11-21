@@ -274,6 +274,258 @@ final class CatalogImportService
         return $result;
     }
 
+    /**
+     * Saves an explicit row decision. Every change invalidates any prior approval.
+     * A blank category and a blank source supplier must be explicitly confirmed.
+     */
+    public function resolveRow(
+        string $membershipId,
+        string $organizationId,
+        string $batchId,
+        int $sourceRowNumber,
+        ?string $categoryId,
+        string $unitId,
+        string $supplierResolution,
+        ?string $supplierId,
+        int $active,
+        bool $categoryResolved
+    ): void {
+        $this->authorize($membershipId, $organizationId);
+        if (!in_array($supplierResolution, ['linked', 'not_applicable'], true)
+            || ($supplierResolution === 'linked' && $supplierId === null)
+            || ($supplierResolution === 'not_applicable' && $supplierId !== null)
+            || !in_array($active, [0, 1], true)
+            || !$categoryResolved) {
+            throw new InvalidArgumentException('All reference decisions must be explicitly resolved.');
+        }
+
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $batch = $db->prepare(
+                'SELECT status FROM catalog_import_batches
+                 WHERE id = :id AND organization_id = :org FOR UPDATE'
+            );
+            $batch->execute(['id' => $batchId, 'org' => $organizationId]);
+            $batchStatus = $batch->fetchColumn();
+            if ($batchStatus === false || in_array($batchStatus, ['applied', 'cancelled'], true)) {
+                throw new InvalidArgumentException('Import batch is not editable.');
+            }
+
+            $unit = $db->prepare('SELECT id FROM units_of_measure WHERE id = :id');
+            $unit->execute(['id' => $unitId]);
+            if ($unit->fetchColumn() === false) {
+                throw new InvalidArgumentException('Selected unit is not available.');
+            }
+            if ($categoryId !== null) {
+                $category = $db->prepare(
+                    'SELECT id FROM product_categories
+                     WHERE id = :id AND organization_id = :org AND is_active = 1'
+                );
+                $category->execute(['id' => $categoryId, 'org' => $organizationId]);
+                if ($category->fetchColumn() === false) {
+                    throw new InvalidArgumentException('Selected category is not active in this organization.');
+                }
+            }
+            if ($supplierId !== null) {
+                $supplier = $db->prepare(
+                    'SELECT id FROM suppliers
+                     WHERE id = :id AND organization_id = :org AND is_active = 1'
+                );
+                $supplier->execute(['id' => $supplierId, 'org' => $organizationId]);
+                if ($supplier->fetchColumn() === false) {
+                    throw new InvalidArgumentException('Selected supplier is not active in this organization.');
+                }
+            }
+
+            $find = $db->prepare(
+                'SELECT id, status, validation_messages FROM catalog_import_rows
+                 WHERE batch_id = :batch AND organization_id = :org
+                   AND source_row_number = :row FOR UPDATE'
+            );
+            $find->execute(['batch' => $batchId, 'org' => $organizationId, 'row' => $sourceRowNumber]);
+            $row = $find->fetch();
+            if (!$row || $row['status'] === 'blocked') {
+                throw new InvalidArgumentException('Blocked source row cannot be resolved without correcting the source workbook.');
+            }
+
+            $db->prepare(
+                'UPDATE catalog_import_rows
+                 SET mapped_category_id = :category, category_resolved = 1,
+                     mapped_unit_id = :unit, mapped_supplier_id = :supplier,
+                     supplier_resolution = :supplier_resolution, resolved_active = :active,
+                     mapping_confirmed = 1
+                 WHERE id = :id AND organization_id = :org'
+            )->execute([
+                'category' => $categoryId, 'unit' => $unitId, 'supplier' => $supplierId,
+                'supplier_resolution' => $supplierResolution, 'active' => $active,
+                'id' => $row['id'], 'org' => $organizationId,
+            ]);
+
+            $db->prepare(
+                'UPDATE catalog_import_batches
+                 SET version = version + 1, status = \'validated\',
+                     approved_at = NULL, approved_by_membership_id = NULL, approved_version = NULL
+                 WHERE id = :id AND organization_id = :org'
+            )->execute(['id' => $batchId, 'org' => $organizationId]);
+
+            AuditLogger::record(
+                $organizationId, $membershipId, 'catalog.import.row_resolved',
+                'catalog_import_row', (string) $row['id'], null,
+                ['source_row' => $sourceRowNumber, 'category_id' => $categoryId,
+                 'unit_id' => $unitId, 'supplier_resolution' => $supplierResolution,
+                 'supplier_id' => $supplierId, 'active' => $active]
+            );
+            $db->commit();
+        } catch (Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
+    public function approveBatch(string $membershipId, string $organizationId, string $batchId, int $version): void
+    {
+        $this->authorize($membershipId, $organizationId);
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $batch = $db->prepare(
+                'SELECT version, status FROM catalog_import_batches
+                 WHERE id = :id AND organization_id = :org FOR UPDATE'
+            );
+            $batch->execute(['id' => $batchId, 'org' => $organizationId]);
+            $record = $batch->fetch();
+            if (!$record || (int) $record['version'] !== $version || $record['status'] !== 'validated') {
+                throw new InvalidArgumentException('Batch changed or is not ready for approval. Reload the preview.');
+            }
+            $check = $db->prepare(
+                'SELECT COUNT(*) FROM catalog_import_rows
+                 WHERE batch_id = :batch AND organization_id = :org
+                   AND (status = \'blocked\' OR mapping_confirmed = 0
+                        OR mapped_unit_id IS NULL OR category_resolved = 0
+                        OR supplier_resolution = \'unresolved\' OR resolved_active IS NULL)'
+            );
+            $check->execute(['batch' => $batchId, 'org' => $organizationId]);
+            if ((int) $check->fetchColumn() !== 0) {
+                throw new InvalidArgumentException('All rows must be unblocked and explicitly mapped before approval.');
+            }
+            $db->prepare(
+                'UPDATE catalog_import_batches
+                 SET status = \'approved\', approved_at = UTC_TIMESTAMP(),
+                     approved_by_membership_id = :member, approved_version = version
+                 WHERE id = :id AND organization_id = :org'
+            )->execute(['member' => $membershipId, 'id' => $batchId, 'org' => $organizationId]);
+            AuditLogger::record(
+                $organizationId, $membershipId, 'catalog.import.approved',
+                'catalog_import_batch', $batchId, ['version' => $version],
+                ['version' => $version, 'status' => 'approved']
+            );
+            $db->commit();
+        } catch (Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
+    public function applyBatch(string $membershipId, string $organizationId, string $batchId): int
+    {
+        $this->authorize($membershipId, $organizationId);
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $batchQuery = $db->prepare(
+                'SELECT version, approved_version, status
+                 FROM catalog_import_batches
+                 WHERE id = :id AND organization_id = :org FOR UPDATE'
+            );
+            $batchQuery->execute(['id' => $batchId, 'org' => $organizationId]);
+            $batch = $batchQuery->fetch();
+            if (!$batch || $batch['status'] !== 'approved'
+                || (int) $batch['approved_version'] !== (int) $batch['version']) {
+                throw new InvalidArgumentException('Only the exact approved batch version can be applied.');
+            }
+
+            $rowsQuery = $db->prepare(
+                'SELECT id, source_row_number, normalized_data, mapped_category_id,
+                        mapped_unit_id, mapped_supplier_id, supplier_resolution, resolved_active,
+                        mapping_confirmed, applied_product_id
+                 FROM catalog_import_rows
+                 WHERE batch_id = :batch AND organization_id = :org
+                 ORDER BY source_row_number ASC FOR UPDATE'
+            );
+            $rowsQuery->execute(['batch' => $batchId, 'org' => $organizationId]);
+            $rows = $rowsQuery->fetchAll();
+            if ($rows === []) {
+                throw new InvalidArgumentException('Import batch has no rows.');
+            }
+
+            $insert = $db->prepare(
+                'INSERT INTO products
+                 (id, organization_id, category_id, base_unit_id, sku, name, description,
+                  barcode, is_active, created_at, updated_at)
+                 VALUES (:id, :org, :category, :unit, :sku, :name, :description,
+                         NULL, :active, UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+            );
+            $mark = $db->prepare(
+                'UPDATE catalog_import_rows SET applied_product_id = :product
+                 WHERE id = :row AND organization_id = :org AND applied_product_id IS NULL'
+            );
+            $applied = 0;
+            foreach ($rows as $row) {
+                if ((int) $row['mapping_confirmed'] !== 1 || $row['mapped_unit_id'] === null
+                    || $row['resolved_active'] === null || $row['applied_product_id'] !== null
+                    || $row['supplier_resolution'] === 'unresolved') {
+                    throw new InvalidArgumentException('Batch contains unresolved or previously applied rows.');
+                }
+                $data = json_decode((string) $row['normalized_data'], true, 512, JSON_THROW_ON_ERROR);
+                $sku = trim((string) ($data['ID artikla'] ?? ''));
+                $name = trim((string) ($data['Naziv artikla (latinica)'] ?? ''));
+                $description = trim((string) ($data['Napomena za proveru'] ?? ''));
+                if ($sku === '' || $name === '') {
+                    throw new InvalidArgumentException('A source row is missing its required ID or product name.');
+                }
+                $productId = self::uuid();
+                $insert->execute([
+                    'id' => $productId, 'org' => $organizationId,
+                    'category' => $row['mapped_category_id'], 'unit' => $row['mapped_unit_id'],
+                    'sku' => $sku, 'name' => $name,
+                    'description' => $description !== '' ? $description : null,
+                    'active' => (int) $row['resolved_active'],
+                ]);
+                $mark->execute(['product' => $productId, 'row' => $row['id'], 'org' => $organizationId]);
+                if ($mark->rowCount() !== 1) {
+                    throw new RuntimeException('Could not link applied product to its source row.');
+                }
+                AuditLogger::record(
+                    $organizationId, $membershipId, 'catalog.product.imported',
+                    'product', $productId, null,
+                    ['sku' => $sku, 'name' => $name, 'category_id' => $row['mapped_category_id'],
+                     'base_unit_id' => $row['mapped_unit_id'], 'source_row' => (int) $row['source_row_number'],
+                     'source_supplier_id' => $row['mapped_supplier_id'],
+                     'supplier_resolution' => $row['supplier_resolution']]
+                );
+                $applied++;
+            }
+
+            $db->prepare(
+                'UPDATE catalog_import_batches
+                 SET status = \'applied\', applied_at = UTC_TIMESTAMP()
+                 WHERE id = :id AND organization_id = :org'
+            )->execute(['id' => $batchId, 'org' => $organizationId]);
+            AuditLogger::record(
+                $organizationId, $membershipId, 'catalog.import.applied',
+                'catalog_import_batch', $batchId, ['status' => 'approved'],
+                ['status' => 'applied', 'products_created' => $applied,
+                 'approved_version' => (int) $batch['approved_version']]
+            );
+            $db->commit();
+            return $applied;
+        } catch (Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
     private function loadReferenceData(string $organizationId): array
     {
         $db = Database::connection();
