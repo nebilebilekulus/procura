@@ -1,0 +1,13 @@
+{
+  "name": "procura/procurement-platform",
+  "description": "Multi-tenant procurement management platform",
+  "type": "project",
+  "require": {
+    "php": "^8.2",
+    "phpoffice/phpspreadsheet": "^2.2"
+  },
+  "config": {
+    "optimize-autoloader": true,
+    "sort-packages": true
+  }
+}
