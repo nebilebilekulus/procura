@@ -247,7 +247,7 @@ final class RequisitionService
                 ['adjustment_id' => $adjustmentId, 'increment' => $increment, 'resulting_quantity' => $resulting, 'reason' => $reason]);
             $db->commit();
             return $adjustmentId;
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($db->inTransaction()) { $db->rollBack(); }
             throw $exception;
         }
@@ -347,7 +347,7 @@ final class RequisitionService
                     'decision_reason' => $decisionReason,
                 ]);
             $db->commit();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($db->inTransaction()) { $db->rollBack(); }
             throw $exception;
         }
