@@ -51,11 +51,12 @@
 - [x] Demand allocations across requisition lines and locations (CI integration checks passed)
 - [x] Delivery-note receiving service and audit trail (MariaDB integration checks passed on PHP 8.4 and 8.5)
 - [x] Partial receipt and discrepancy handling (MariaDB integration checks passed on PHP 8.4 and 8.5)
+- [x] Shared exact DECIMAL(18,4) arithmetic across requisitions, purchasing, receiving and procurement UI; boundary tests passed on PHP 8.4 and 8.5
 - [x] Initial receiving screen: outstanding orders, delivery-note metadata, partial quantities, allocation to original requisitions and discrepancy notes (CI run 84 passed on PHP 8.4 and 8.5)
 - [ ] Audit trail and basic reports
 
 ## Stage 5 — Pilot hardening
-- [ ] Security review (initial receiving review documented; exact DECIMAL(18,4) arithmetic remediation implemented and awaiting CI verification)
+- [ ] Security review (initial receiving review documented; exact DECIMAL(18,4) arithmetic remediation passed CI on PHP 8.4 and 8.5; independent review and acceptance remain)
 - [ ] Backup/restore rehearsal
 - [ ] Performance checks
 - [ ] User acceptance testing at all three pilot locations
