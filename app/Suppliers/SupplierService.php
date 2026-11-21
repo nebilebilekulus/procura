@@ -198,6 +198,46 @@ final class SupplierService
                 throw new InvalidArgumentException('Unknown order unit of measure.');
             }
 
+            if ($preferred) {
+                $existingPreferred = $db->prepare(
+                    'SELECT id FROM product_suppliers
+                     WHERE organization_id = :organization_id
+                       AND product_id = :product_id
+                       AND is_preferred = 1
+                       AND is_active = 1
+                     FOR UPDATE'
+                );
+                $existingPreferred->execute([
+                    'organization_id' => $organizationId,
+                    'product_id' => $productId,
+                ]);
+                $previousPreferredIds = $existingPreferred->fetchAll(\\PDO::FETCH_COLUMN);
+
+                $clearPreferred = $db->prepare(
+                    'UPDATE product_suppliers
+                     SET is_preferred = 0, updated_at = UTC_TIMESTAMP()
+                     WHERE organization_id = :organization_id
+                       AND product_id = :product_id
+                       AND is_preferred = 1
+                       AND is_active = 1'
+                );
+                $clearPreferred->execute([
+                    'organization_id' => $organizationId,
+                    'product_id' => $productId,
+                ]);
+                if ($previousPreferredIds !== []) {
+                    AuditLogger::record(
+                        $organizationId,
+                        $membershipId,
+                        'supplier.product_mapping.preference_changed',
+                        'product',
+                        $productId,
+                        ['preferred_mapping_ids' => $previousPreferredIds],
+                        ['preferred_mapping_ids' => []]
+                    );
+                }
+            }
+
             $insert = $db->prepare(
                 'INSERT INTO product_suppliers (
                     id, organization_id, product_id, supplier_id, supplier_sku,
