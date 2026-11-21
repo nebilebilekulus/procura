@@ -20,7 +20,7 @@ final class RequisitionService
      * Create one location requisition. Duplicate detection is serialized per
      * organization/location/product so simultaneous requests cannot race.
      *
-     * @param array<int,array{product_id:string,quantity:string|int|float,unit_id:string,selected_supplier_id?:?string,note?:?string}> $lines
+     * @param array<int,array{product_id:string,quantity:string|int,unit_id:string,selected_supplier_id?:?string,note?:?string}> $lines
      * @return array{requisition_id:string,request_number:string,item_ids:array<int,string>}
      */
     public function create(
@@ -263,7 +263,7 @@ final class RequisitionService
         string $requesterMembershipId,
         string $organizationId,
         string $itemId,
-        string|int|float $increment,
+        string|int $increment,
         string $reason
     ): string {
         $this->authorize($requesterMembershipId, $organizationId, 'requisition.create');
