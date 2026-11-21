@@ -22,6 +22,7 @@
 - [x] Initial tenant-scoped category and product service (database integration tests pending)
 - [x] Unit-of-measure reference lookup
 - [x] Supplier directory and product-supplier mappings (database integration tests pending)
+- [x] Supplier and product-mapping administration screen (create suppliers, map/edit/deactivate product links; verification pending)
 - [x] Preferred supplier mapping replacement is transactional and audited
 - [x] Product and supplier deactivation with audit history (integration execution pending)
 - [x] Product/supplier edit workflows (audited service operations; integration execution pending)
