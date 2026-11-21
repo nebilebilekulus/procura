@@ -8,6 +8,7 @@ Run from the repository root after creating a private .env file:
 find app public database -name '*.php' -print0 | xargs -0 -n1 php -l
 php tests/security.php
 php tests/smoke.php
+bash tests/http_smoke.sh
 
 # Only with a dedicated MariaDB test database whose name ends in _test:
 php tests/integration.php
@@ -16,6 +17,11 @@ php tests/integration.php
 - `tests/security.php` checks dotenv parsing, CSRF token issuance/verification/rotation and session ID regeneration.
 - `tests/smoke.php` checks bootstrap configuration, PDO MySQL availability and a basic database query.
 - `tests/integration.php` creates temporary users, two organizations, memberships, roles and locations; checks authentication, tenant boundaries, membership revocation and audit snapshots; then rolls back its fixture transaction.
+- `tests/http_smoke.sh` starts PHP's built-in HTTP server and checks health, anonymous redirects, login form, security headers, session cookie flags and CSRF rejection without requiring a database connection.
+
+## HTTP smoke-test safety
+
+Run `bash tests/http_smoke.sh` only from a disposable checkout. It creates a temporary `.env`, starts a local PHP server on loopback, and removes the `.env` and temporary files on exit. It refuses to run if `.env` already exists. The test does not submit valid credentials or connect to the database.
 
 ## Integration-test database safety
 
@@ -38,7 +44,7 @@ substitute for using an isolated database.
 ## Required before pilot use
 
 - Execute `tests/integration.php` against a disposable MariaDB test database and retain the output.
-- Add HTTP-level login/session tests, including failed-attempt throttling.
+- Extend HTTP-level coverage to authenticated sessions, organization selection and failed-attempt throttling once a disposable MariaDB test service is available.
 - Add role and location authorization tests for all seeded roles.
 - Expand cross-tenant isolation tests to catalog, requisition, order and receiving queries.
 - Password setup/reset and administrator provisioning tests.
