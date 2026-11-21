@@ -380,7 +380,8 @@ if ($path === '/app' && $method === 'GET') {
     renderPage('Kontrolna tabla', '
         <h2>Dobro došli, ' . $name . '</h2>
         <p>Aktivna organizacija: <strong>' . $organization . '</strong></p>
-        <p>Identitet i organizacioni kontekst su aktivni. Sledeći modul je katalog artikala i dobavljača.</p>
+        <p>Identitet i organizacioni kontekst su aktivni.</p>
+        <p><a href="/catalog">Otvori šifarnik proizvoda</a></p>
         <form method="post" action="/logout">
             <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
             <button type="submit">Odjavi se</button>
