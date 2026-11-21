@@ -190,6 +190,108 @@ if ($path === '/logout' && $method === 'POST') {
     redirectTo('/login');
 }
 
+// Category administration.
+if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'], true)) {
+    if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+        redirectTo('/login');
+    }
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    $activeMembership = null;
+    foreach ($memberships as $membership) {
+        if (
+            hash_equals((string) $membership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $membership['organization_id'], (string) $_SESSION['organization_id'])
+        ) {
+            $activeMembership = $membership;
+            break;
+        }
+    }
+    if ($activeMembership === null) {
+        Session::destroy();
+        redirectTo('/login');
+    }
+    $membershipId = (string) $activeMembership['membership_id'];
+    $organizationId = (string) $activeMembership['organization_id'];
+    $catalog = new CatalogService();
+
+    if ($path !== '/categories' && !Csrf::verify($_POST['_csrf'] ?? null)) {
+        http_response_code(419);
+        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+    }
+    if ($path === '/categories/save' && $method === 'POST') {
+        try {
+            $id = trim((string) ($_POST['category_id'] ?? ''));
+            $name = trim((string) ($_POST['name'] ?? ''));
+            $parentId = trim((string) ($_POST['parent_id'] ?? '')) ?: null;
+            if ($id !== '') {
+                $catalog->updateCategory($membershipId, $organizationId, $id, $name, $parentId);
+            } else {
+                $catalog->createCategory($membershipId, $organizationId, $name, $parentId);
+            }
+            redirectTo('/categories?saved=1');
+        } catch (Throwable $exception) {
+            redirectTo('/categories?error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+    if ($path === '/categories/deactivate' && $method === 'POST') {
+        try {
+            $catalog->deactivateCategory($membershipId, $organizationId, (string) ($_POST['category_id'] ?? ''));
+            redirectTo('/categories?deactivated=1');
+        } catch (Throwable $exception) {
+            redirectTo('/categories?error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+    if ($path === '/categories' && $method === 'GET') {
+        if (!Procura\\Auth\\Authorization::allows($membershipId, $organizationId, 'catalog.view')) {
+            http_response_code(403);
+            renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled kategorija.</p>');
+        }
+        $canManage = Procura\\Auth\\Authorization::allows($membershipId, $organizationId, 'catalog.manage');
+        $categories = $catalog->listCategories($membershipId, $organizationId);
+        $editId = trim((string) ($_GET['edit'] ?? ''));
+        $editing = null;
+        foreach ($categories as $category) {
+            if ($category['id'] === $editId && (int) $category['is_active'] === 1) {
+                $editing = $category;
+                break;
+            }
+        }
+        $parentOptions = '<option value="">Bez nadređene kategorije</option>';
+        foreach ($categories as $category) {
+            if ((int) $category['is_active'] !== 1 || ($editing && $category['id'] === $editing['id'])) { continue; }
+            $selected = $editing && $editing['parent_id'] === $category['id'] ? ' selected' : '';
+            $parentOptions .= '<option value="' . Html::escape((string) $category['id']) . '"' . $selected . '>' . Html::escape((string) $category['name']) . '</option>';
+        }
+        $rows = '';
+        foreach ($categories as $category) {
+            $parentName = '—';
+            foreach ($categories as $candidate) {
+                if ($candidate['id'] === $category['parent_id']) { $parentName = (string) $candidate['name']; break; }
+            }
+            $active = (int) $category['is_active'] === 1;
+            $rows .= '<tr><td>' . Html::escape((string) $category['name']) . '</td><td>' . Html::escape($parentName) . '</td><td>' . ($active ? '<span class="status">Aktivna</span>' : '<span class="status inactive">Neaktivna</span>') . '</td><td>' .
+                ($canManage && $active
+                    ? '<div class="actions"><a href="/categories?edit=' . rawurlencode((string) $category['id']) . '">Izmeni</a><form method="post" action="/categories/deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="category_id" value="' . Html::escape((string) $category['id']) . '"><button class="inline danger" type="submit">Deaktiviraj</button></form></div>'
+                    : '—') . '</td></tr>';
+        }
+        $form = '';
+        if ($canManage) {
+            $form = '<section class="panel"><h2>' . ($editing ? 'Izmena kategorije' : 'Nova kategorija') . '</h2><form method="post" action="/categories/save">
+                <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
+                <input type="hidden" name="category_id" value="' . Html::escape((string) ($editing['id'] ?? '')) . '">
+                <div class="grid"><div class="field"><label for="category-name">Naziv</label><input id="category-name" name="name" maxlength="120" required value="' . Html::escape((string) ($editing['name'] ?? '')) . '"></div>
+                <div class="field"><label for="parent_id">Nadređena kategorija</label><select id="parent_id" name="parent_id">' . $parentOptions . '</select></div></div>
+                <div class="actions"><button class="inline" type="submit">' . ($editing ? 'Sačuvaj' : 'Dodaj kategoriju') . '</button>' . ($editing ? '<a class="link" href="/categories">Odustani</a>' : '') . '</div></form></section>';
+        }
+        $notice = isset($_GET['saved']) ? '<p class="notice">Kategorija je sačuvana.</p>' : '';
+        if (isset($_GET['deactivated'])) { $notice = '<p class="notice">Kategorija je deaktivirana.</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        $content = '<div class="toolbar"><div><h2>Šifarnik kategorija</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/catalog">Proizvodi</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $form .
+            '<section class="panel"><table><thead><tr><th>Kategorija</th><th>Nadređena</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">Nema kategorija.</td></tr>') . '</tbody></table></section>';
+        renderPage('Šifarnik kategorija', $content, true);
+    }
+}
+
 // Product catalog administration.
 if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true)) {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
@@ -392,7 +494,7 @@ if ($path === '/app' && $method === 'GET') {
         <h2>Dobro došli, ' . $name . '</h2>
         <p>Aktivna organizacija: <strong>' . $organization . '</strong></p>
         <p>Identitet i organizacioni kontekst su aktivni.</p>
-        <p><a href="/catalog">Otvori šifarnik proizvoda</a></p>
+        <p><a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a></p>
         <form method="post" action="/logout">
             <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
             <button type="submit">Odjavi se</button>
