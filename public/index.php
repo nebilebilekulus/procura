@@ -7,6 +7,7 @@ use Procura\Core\Config;
 use Procura\Core\Csrf;
 use Procura\Core\Html;
 use Procura\Core\Session;
+use Procura\Catalog\CatalogService;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
@@ -301,7 +302,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
         $rows = '';
         foreach ($allProducts as $product) {
             $rows .= '<tr><td>' . Html::escape((string) ($product['sku'] ?? '—')) . '</td><td><strong>' . Html::escape((string) $product['name']) . '</strong><div class="muted">' . Html::escape((string) ($product['description'] ?? '')) . '</div></td><td>' . Html::escape((string) ($product['category_name'] ?? '—')) . '</td><td>' . Html::escape((string) $product['unit_symbol']) . '</td><td><span class="status">Aktivan</span></td><td>' .
-                ($canManage ? '<div class="actions"><a href="/catalog?edit=' . rawurlencode((string) $product['id']) . '">Izmeni</a><form method="post" action="/catalog/deactivate" onsubmit="return confirm(\'Deaktivirati proizvod? Istorija ostaje sačuvana.\')"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="product_id" value="' . Html::escape((string) $product['id']) . '"><button class="inline danger" type="submit">Deaktiviraj</button></form></div>' : '—') .
+                ($canManage ? '<div class="actions"><a href="/catalog?edit=' . rawurlencode((string) $product['id']) . '">Izmeni</a><form method="post" action="/catalog/deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="product_id" value="' . Html::escape((string) $product['id']) . '"><button class="inline danger" type="submit">Deaktiviraj</button></form></div>' : '—') .
                 '</td></tr>';
         }
         if ($rows === '') { $rows = '<tr><td colspan="6">Nema aktivnih proizvoda.</td></tr>'; }
@@ -334,7 +335,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
         if (isset($_GET['deactivated'])) { $notice = '<p class="notice">Proizvod je deaktiviran. Istorija je sačuvana.</p>'; }
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
 
-        $content = '<div class="toolbar"><div><h2>Šifarnik proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a> · <a href="/logout" onclick="event.preventDefault();document.getElementById(\'logout-form\').submit()">Odjava</a><form id="logout-form" method="post" action="/logout" hidden><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"></form></div></div>' . $notice . $editForm .
+        $content = '<div class="toolbar"><div><h2>Šifarnik proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a> · <form id="logout-form" method="post" action="/logout" hidden><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"></form></div></div>' . $notice . $editForm .
             '<section class="panel"><h2>Aktivni proizvodi (' . count($allProducts) . ')</h2><table><thead><tr><th>Šifra</th><th>Proizvod</th><th>Kategorija</th><th>JM</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . $rows . '</tbody></table></section>' .
             '<section class="panel"><h2>Neaktivni proizvodi (' . count($inactiveProducts) . ')</h2><table><thead><tr><th>Šifra</th><th>Proizvod</th><th>JM</th><th>Status</th></tr></thead><tbody>' . ($inactiveRows ?: '<tr><td colspan="4">Nema neaktivnih proizvoda.</td></tr>') . '</tbody></table></section>';
         renderPage('Šifarnik proizvoda', $content, true);
