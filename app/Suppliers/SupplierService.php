@@ -177,7 +177,7 @@ final class SupplierService
 
         try {
             $product = $db->prepare(
-                'SELECT id FROM products WHERE id = :id AND organization_id = :organization_id AND is_active = 1'
+                'SELECT id FROM products WHERE id = :id AND organization_id = :organization_id AND is_active = 1 FOR UPDATE'
             );
             $product->execute(['id' => $productId, 'organization_id' => $organizationId]);
             if ($product->fetchColumn() === false) {
