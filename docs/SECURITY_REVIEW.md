@@ -15,7 +15,7 @@
 
 ### Remaining hardening items
 
-1. **Decimal arithmetic range:** receiving quantity helpers convert DECIMAL values to PHP floating point and then to scaled integers. The schema permits DECIMAL(18,4), whose full range cannot safely be represented by a signed 64-bit integer after scaling by 10,000. Review and replace this arithmetic consistently across requisitions, purchasing and receiving before accepting the full database quantity range. Add boundary tests.
+1. **Decimal arithmetic:** replaced float/scaled-integer quantity arithmetic with a shared string-based exact DECIMAL(18,4) helper across requisitions, purchasing, receiving and procurement UI grouping. The helper rejects binary-float inputs and checks overflow. Boundary tests cover maximum values, addition, subtraction, comparison, overflow and excess precision. The change is awaiting CI verification. Add boundary tests.
 2. **Receiving workflow acceptance:** run authenticated user-acceptance tests at each pilot location, including partial deliveries, split allocations, multiple delivery notes, and users with access to only a subset of locations.
 3. **Operational traceability:** add a delivery history screen/report so staff can retrieve prior delivery notes and discrepancies without relying only on audit records.
 4. **Production readiness:** complete the independent security review, backup/restore rehearsal, performance checks and deployment rehearsal. No production deployment has been performed.
