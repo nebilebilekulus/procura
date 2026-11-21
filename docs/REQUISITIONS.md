@@ -46,6 +46,16 @@ Allocation constraints:
 - Draft creation and confirmation are tenant- and location-scoped and transactional.
 - Supplier selection on the requisition remains a preference; procurement may select another supplier without rewriting the original request.
 
+## Delivery and partial receiving
+
+A delivery note belongs to one purchase order and records the receiving location, receiving user, supplier delivery-note number, timestamp and optional note. Each delivery line references one purchase-order line and records the quantity actually received in the purchase-order unit.
+
+Every received quantity must be allocated back to the original requisition lines already allocated to that purchase-order line. The sum of those allocations must equal the received quantity on the delivery line. The system rejects quantities above the outstanding purchase-order line quantity or above the outstanding allocation for a requisition line.
+
+Multiple delivery notes are allowed for one purchase order. A partial receipt leaves the purchase order in `partially_received` and requisition lines in `ordered_pending_delivery`. A requisition line becomes `delivered` only when cumulative received allocations across all its purchase orders equal its full requested quantity. The purchase order becomes `received` only when all its lines have been fully received.
+
+Each delivery and requisition status change is committed with its history and audit records in one transaction. Discrepancy notes are retained on delivery lines. Over-receipt is rejected in this first release; a separate approved exception workflow is required before supporting it.
+
 ## Duplicate-demand protection
 
 The duplicate key is organization + location + product + active demand. Supplier selection is deliberately excluded: choosing another supplier does not make the same demand a new requirement.
