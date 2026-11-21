@@ -385,33 +385,25 @@ final class DeliveryService
     {
         if ((!is_string($value) && !is_int($value) && !is_float($value))
             || !preg_match('/^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/', trim((string) $value))
-            || (float) $value <= 0) {
+            || !Decimal::isPositive((string) $value)) {
             throw new InvalidArgumentException('Quantity must be greater than zero with at most four decimal places.');
         }
-        return trim((string) $value);
+        return Decimal::format(Decimal::normalize($value));
     }
 
     private static function add(string $left, string $right): string
     {
-        $factor = 10000;
-        $sum = ((int) round((float) $left * $factor)) + ((int) round((float) $right * $factor));
-        return intdiv($sum, $factor) . '.' . str_pad((string) ($sum % $factor), 4, '0', STR_PAD_LEFT);
+        return Decimal::add($left, $right);
     }
 
     private static function subtract(string $left, string $right): string
     {
-        $factor = 10000;
-        $difference = ((int) round((float) $left * $factor)) - ((int) round((float) $right * $factor));
-        if ($difference < 0) {
-            throw new InvalidArgumentException('Quantity arithmetic would become negative.');
-        }
-        return intdiv($difference, $factor) . '.' . str_pad((string) ($difference % $factor), 4, '0', STR_PAD_LEFT);
+        return Decimal::subtract($left, $right);
     }
 
     private static function compare(string $left, string $right): int
     {
-        $factor = 10000;
-        return ((int) round((float) $left * $factor)) <=> ((int) round((float) $right * $factor));
+        return Decimal::compare($left, $right);
     }
 
     private static function nullableText(?string $value, int $max, string $label): ?string
