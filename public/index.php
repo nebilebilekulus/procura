@@ -919,7 +919,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
                 </form></section>
                 <script src="/assets/requisitions.js" defer></script>';
         } elseif ($canCreate) {
-            $form = '<section class="panel"><p class="notice">Za kreiranje trebovanja potrebno je da vam administrator dodeli pristup najmanje jednoj aktivnoj lokaciji i da katalog sadrži aktivne proizvode.</p></section>';
+            $form = '<section class="panel"><p class="notice">Nema dostupne lokacije ili aktivnih proizvoda za unos trebovanja.</p></section>';
         }
 
         $filters = [];
