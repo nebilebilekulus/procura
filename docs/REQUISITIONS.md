@@ -98,6 +98,20 @@ A selected supplier is an optional preference on a requisition line, not a commi
 - Quantity override approval uses a dedicated `requisition.quantity_override` permission and is always audited.
 - Every read and write is tenant-scoped server-side. Organization and location identifiers supplied by the browser are never trusted without membership/location authorization checks.
 
+
+## Procurement worklist
+
+The procurement worklist is a first-class operational screen, separate from the location requisition-entry screen.
+
+- It consolidates active demand across the locations explicitly assigned to the procurement membership.
+- The initial view groups demand by product and base unit, showing a requested total and the number of locations/source lines.
+- Every grouped product retains its original requisition lines: location, quantity, request number/date, status, selected supplier, allocated ordered quantity and received quantity.
+- Search covers product, SKU, location, requisition number and selected supplier. Status filters distinguish requested, ordered-pending-delivery and on-hold demand.
+- Consolidation is a presentation aid only. It does not merge or rewrite requisition lines; purchase-order allocations remain linked to each source demand line.
+- Organization-wide visibility is never inferred from the procurement role. The worklist is restricted to locations explicitly assigned to the current membership.
+
+The initial screen does not yet create purchase orders, choose/replace suppliers in bulk, compare supplier prices, or schedule delivery. Those actions belong to the next procurement workflow increment.
+
 ## History and audit
 
 Every status transition writes `requisition_status_history` and an audit event in the same transaction as the state change. Quantity increases, hold/release, supplier preference changes and purchase-order allocation are also material events. History is append-only; corrections are new events, not destructive edits.
