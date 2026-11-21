@@ -42,7 +42,7 @@ SESSION_HTTP_ONLY=true
 SESSION_SAME_SITE=Lax
 ENV
 
-php -S "127.0.0.1:${PORT}" -t public >"$TMP_DIR/server.log" 2>&1 &
+php -S "127.0.0.1:${PORT}" -t public public/index.php >"$TMP_DIR/server.log" 2>&1 &
 SERVER_PID=$!
 
 ready=0
