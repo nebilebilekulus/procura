@@ -263,7 +263,7 @@ final class CatalogService
                 ['name' => $product['name'], 'is_active' => 0]
             );
             $db->commit();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
