@@ -83,4 +83,23 @@ INVALID_CSRF_STATUS="$(curl -sS -b "$TMP_DIR/cookies.txt" -o "$TMP_DIR/csrf.html
 grep -q 'Forma je istekla' "$TMP_DIR/csrf.html"
 echo "PASS login_rejects_invalid_csrf"
 
+# Protected routes must redirect anonymous visitors to the login page.
+for route in "/app" "/select-organization"; do
+    STATUS="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL$route")"
+    [[ "$STATUS" == "303" ]]
+    echo "PASS anonymous_route_guard:$route"
+done
+
+# Logout is POST-only and still requires a valid CSRF token.
+LOGOUT_GET_STATUS="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/logout")"
+[[ "$LOGOUT_GET_STATUS" == "404" ]]
+LOGOUT_CSRF_STATUS="$(curl -sS -b "$TMP_DIR/cookies.txt" -o "$TMP_DIR/logout.html" -w '%{http_code}' \\
+    -X POST -d '_csrf=invalid' "$BASE_URL/logout")"
+[[ "$LOGOUT_CSRF_STATUS" == "419" ]]
+echo "PASS logout_requires_post_and_valid_csrf"
+
+UNKNOWN_STATUS="$(curl -sS -o "$TMP_DIR/not-found.html" -w '%{http_code}' "$BASE_URL/route-that-does-not-exist")"
+[[ "$UNKNOWN_STATUS" == "404" ]]
+echo "PASS unknown_route_returns_404"
+
 echo "HTTP smoke checks completed successfully."
