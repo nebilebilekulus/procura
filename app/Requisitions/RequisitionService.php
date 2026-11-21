@@ -180,6 +180,197 @@ final class RequisitionService
         return $query->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Request an increase against an existing active line. Approval is a
+     * separate action by a different membership with dedicated permission.
+     */
+    public function requestAdditionalQuantity(
+        string $requesterMembershipId,
+        string $organizationId,
+        string $itemId,
+        string|int|float $increment,
+        string $reason
+    ): string {
+        $this->authorize($requesterMembershipId, $organizationId, 'requisition.create');
+        $increment = self::quantity($increment);
+        $reason = trim($reason);
+        if ($reason === '' || strlen($reason) > 500) {
+            throw new InvalidArgumentException('A reason of 1 to 500 characters is required.');
+        }
+
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $find = $db->prepare(
+                'SELECT ri.requested_quantity, ri.status, r.location_id
+                 FROM requisition_items ri
+                 INNER JOIN requisitions r ON r.id = ri.requisition_id AND r.organization_id = ri.organization_id
+                 WHERE ri.id = :item AND ri.organization_id = :org FOR UPDATE'
+            );
+            $find->execute(['item' => $itemId, 'org' => $organizationId]);
+            $line = $find->fetch(PDO::FETCH_ASSOC);
+            if (!$line || !in_array($line['status'], self::ACTIVE_STATUSES, true)) {
+                throw new InvalidArgumentException('Only active requisition lines can be increased.');
+            }
+            if (!Authorization::canAccessLocation($requesterMembershipId, $organizationId, (string) $line['location_id'])) {
+                throw new RuntimeException('You are not authorized for this location.');
+            }
+
+            $pending = $db->prepare(
+                'SELECT id FROM requisition_quantity_adjustments
+                 WHERE requisition_item_id = :item AND organization_id = :org AND status = \'pending\'
+                 LIMIT 1 FOR UPDATE'
+            );
+            $pending->execute(['item' => $itemId, 'org' => $organizationId]);
+            if ($pending->fetchColumn() !== false) {
+                throw new InvalidArgumentException('A quantity increase is already awaiting approval.');
+            }
+
+            $previous = (string) $line['requested_quantity'];
+            $resulting = self::addQuantities($previous, $increment);
+            $adjustmentId = self::uuid();
+            $db->prepare(
+                'INSERT INTO requisition_quantity_adjustments
+                 (id, organization_id, requisition_item_id, requested_by_membership_id,
+                  approved_by_membership_id, previous_quantity, increment_quantity,
+                  resulting_quantity, status, reason, created_at)
+                 VALUES (:id, :org, :item, :requester, NULL, :previous, :increment,
+                         :resulting, \'pending\', :reason, UTC_TIMESTAMP())'
+            )->execute([
+                'id' => $adjustmentId, 'org' => $organizationId, 'item' => $itemId,
+                'requester' => $requesterMembershipId, 'previous' => $previous,
+                'increment' => $increment, 'resulting' => $resulting, 'reason' => $reason,
+            ]);
+            AuditLogger::record($organizationId, $requesterMembershipId,
+                'requisition.quantity_increase.requested', 'requisition_item', $itemId,
+                ['requested_quantity' => $previous],
+                ['adjustment_id' => $adjustmentId, 'increment' => $increment, 'resulting_quantity' => $resulting, 'reason' => $reason]);
+            $db->commit();
+            return $adjustmentId;
+        } catch (\\Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
+    public function approveAdditionalQuantity(
+        string $approverMembershipId,
+        string $organizationId,
+        string $adjustmentId
+    ): void {
+        $this->decideAdditionalQuantity($approverMembershipId, $organizationId, $adjustmentId, true);
+    }
+
+    public function rejectAdditionalQuantity(
+        string $approverMembershipId,
+        string $organizationId,
+        string $adjustmentId,
+        string $reason
+    ): void {
+        $reason = trim($reason);
+        if ($reason === '' || strlen($reason) > 500) {
+            throw new InvalidArgumentException('A rejection reason of 1 to 500 characters is required.');
+        }
+        $this->decideAdditionalQuantity($approverMembershipId, $organizationId, $adjustmentId, false, $reason);
+    }
+
+    private function decideAdditionalQuantity(
+        string $approverMembershipId,
+        string $organizationId,
+        string $adjustmentId,
+        bool $approve,
+        ?string $decisionReason = null
+    ): void {
+        $this->authorize($approverMembershipId, $organizationId, 'requisition.quantity_override');
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $find = $db->prepare(
+                'SELECT a.*, ri.requested_quantity AS current_quantity, ri.status AS item_status,
+                        r.location_id
+                 FROM requisition_quantity_adjustments a
+                 INNER JOIN requisition_items ri
+                   ON ri.id = a.requisition_item_id AND ri.organization_id = a.organization_id
+                 INNER JOIN requisitions r
+                   ON r.id = ri.requisition_id AND r.organization_id = ri.organization_id
+                 WHERE a.id = :id AND a.organization_id = :org FOR UPDATE'
+            );
+            $find->execute(['id' => $adjustmentId, 'org' => $organizationId]);
+            $adjustment = $find->fetch(PDO::FETCH_ASSOC);
+            if (!$adjustment || $adjustment['status'] !== 'pending') {
+                throw new InvalidArgumentException('Pending quantity adjustment not found.');
+            }
+            if ($adjustment['requested_by_membership_id'] === $approverMembershipId) {
+                throw new RuntimeException('The requester cannot approve their own quantity increase.');
+            }
+            if (!Authorization::canAccessLocation($approverMembershipId, $organizationId, (string) $adjustment['location_id'])) {
+                throw new RuntimeException('You are not authorized for this location.');
+            }
+
+            if ($approve) {
+                if (!in_array($adjustment['item_status'], self::ACTIVE_STATUSES, true)
+                    || (string) $adjustment['current_quantity'] !== (string) $adjustment['previous_quantity']) {
+                    throw new InvalidArgumentException('The requisition line changed; submit a new quantity request.');
+                }
+                $db->prepare(
+                    'UPDATE requisition_items SET requested_quantity = :quantity, updated_at = UTC_TIMESTAMP()
+                     WHERE id = :item AND organization_id = :org'
+                )->execute([
+                    'quantity' => $adjustment['resulting_quantity'],
+                    'item' => $adjustment['requisition_item_id'], 'org' => $organizationId,
+                ]);
+                $status = 'approved';
+                $action = 'requisition.quantity_increase.approved';
+            } else {
+                $status = 'rejected';
+                $action = 'requisition.quantity_increase.rejected';
+            }
+
+            $db->prepare(
+                'UPDATE requisition_quantity_adjustments
+                 SET status = :status, approved_by_membership_id = :approver, approved_at = UTC_TIMESTAMP()
+                 WHERE id = :id AND organization_id = :org AND status = \'pending\''
+            )->execute([
+                'status' => $status, 'approver' => $approverMembershipId,
+                'id' => $adjustmentId, 'org' => $organizationId,
+            ]);
+            AuditLogger::record($organizationId, $approverMembershipId, $action,
+                'requisition_item', (string) $adjustment['requisition_item_id'],
+                ['requested_quantity' => $adjustment['previous_quantity']],
+                [
+                    'adjustment_id' => $adjustmentId, 'status' => $status,
+                    'requested_by' => $adjustment['requested_by_membership_id'],
+                    'approved_by' => $approverMembershipId,
+                    'increment' => $adjustment['increment_quantity'],
+                    'resulting_quantity' => $adjustment['resulting_quantity'],
+                    'reason' => $adjustment['reason'],
+                    'decision_reason' => $decisionReason,
+                ]);
+            $db->commit();
+        } catch (\\Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
+    private static function addQuantities(string $left, string $right): string
+    {
+        [$leftWhole, $leftFraction] = array_pad(explode('.', $left, 2), 2, '');
+        [$rightWhole, $rightFraction] = array_pad(explode('.', $right, 2), 2, '');
+        $scale = max(strlen($leftFraction), strlen($rightFraction));
+        $factor = 10 ** $scale;
+        $leftMinor = ((int) $leftWhole * $factor) + (int) str_pad($leftFraction, $scale, '0');
+        $rightMinor = ((int) $rightWhole * $factor) + (int) str_pad($rightFraction, $scale, '0');
+        $sum = $leftMinor + $rightMinor;
+        if ($sum <= 0 || $sum > 999999999999999999) {
+            throw new InvalidArgumentException('Resulting quantity is outside the supported range.');
+        }
+        if ($scale === 0) { return (string) $sum; }
+        $whole = intdiv($sum, $factor);
+        $fraction = str_pad((string) ($sum % $factor), $scale, '0', STR_PAD_LEFT);
+        return $whole . '.' . rtrim($fraction, '0');
+    }
+
     public function placeOnHold(
         string $membershipId,
         string $organizationId,
