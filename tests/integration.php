@@ -663,6 +663,15 @@ try {
     );
 
     $deliveries = new DeliveryService();
+    $receivableOrders = $deliveries->listReceivable($membershipA, $organizationA);
+    $receivableLine = $receivableOrders[0]['items'][0] ?? null;
+    $assert(
+        'receiving_worklist_exposes_outstanding_order_and_demand_allocations',
+        count($receivableOrders) === 1
+        && $receivableLine !== null
+        && (string) $receivableLine['remaining_quantity'] === '3.7500'
+        && (string) $receivableLine['allocations'][0]['remaining_quantity'] === '3.7500'
+    );
     $poItemId = $draftOrder['item_ids'][0];
     $firstDelivery = $deliveries->receive(
         $membershipA, $organizationA, $draftOrder['purchase_order_id'], $locationA,
