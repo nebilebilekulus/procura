@@ -290,6 +290,21 @@ try {
     $assert('catalog_product_list_is_tenant_scoped', count($catalog->listProducts($membershipA, $organizationA)) === 1);
     $assert('supplier_created', $supplierId !== '');
     $assert('product_supplier_mapping_created', $mappingId !== '');
+    $suppliers->updateProductMapping(
+        $membershipA, $organizationA, $mappingId, $unitId, '6',
+        'SUP-SKU-UPDATED', 'Updated supplier pack', true
+    );
+    $updatedMapping = array_values(array_filter(
+        $suppliers->listProductMappings($membershipA, $organizationA, $productId),
+        static fn (array $row): bool => $row['id'] === $mappingId
+    ))[0] ?? null;
+    $assert(
+        'product_supplier_mapping_update_persists_pack_and_sku',
+        $updatedMapping !== null
+        && $updatedMapping['supplier_sku'] === 'SUP-SKU-UPDATED'
+        && (string) $updatedMapping['units_per_order_unit'] === '6.000000'
+    );
+
 
     $catalog->updateProduct(
         $membershipA, $organizationA, $productId, 'Test proizvod izmenjen',
@@ -336,6 +351,17 @@ try {
     $preferredCount = count(array_filter($mappings, static fn (array $row): bool => (int) $row['is_preferred'] === 1));
     $assert('preferred_supplier_replacement_keeps_exactly_one_preferred', $preferredCount === 1);
     $assert('preferred_supplier_replacement_creates_new_mapping', $secondMappingId !== $mappingId);
+    $suppliers->deactivateProductMapping($membershipA, $organizationA, $mappingId);
+    $deactivatedMapping = array_values(array_filter(
+        $suppliers->listProductMappings($membershipA, $organizationA, $productId),
+        static fn (array $row): bool => $row['id'] === $mappingId
+    ))[0] ?? null;
+    $assert(
+        'product_supplier_mapping_deactivation_preserves_record',
+        $deactivatedMapping !== null
+        && (int) $deactivatedMapping['is_active'] === 0
+        && (int) $deactivatedMapping['is_preferred'] === 0
+    );
 
     $suppliers->deactivateSupplier($membershipA, $organizationA, $secondSupplierId);
     $activeSuppliers = $suppliers->listSuppliers($membershipA, $organizationA);
