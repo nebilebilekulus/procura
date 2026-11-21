@@ -8,6 +8,7 @@ use Procura\Core\Csrf;
 use Procura\Core\Html;
 use Procura\Core\Session;
 use Procura\Catalog\CatalogService;
+use Procura\Catalog\CatalogImportService;
 use Procura\Suppliers\SupplierService;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
@@ -189,6 +190,107 @@ if ($path === '/logout' && $method === 'POST') {
     }
     Session::destroy();
     redirectTo('/login');
+}
+
+// Safe catalog XLSX staging and validation preview.
+if (in_array($path, ['/catalog-import', '/catalog-import/upload'], true)) {
+    if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+        redirectTo('/login');
+    }
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    $activeMembership = null;
+    foreach ($memberships as $membership) {
+        if (
+            hash_equals((string) $membership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $membership['organization_id'], (string) $_SESSION['organization_id'])
+        ) {
+            $activeMembership = $membership;
+            break;
+        }
+    }
+    if ($activeMembership === null) {
+        Session::destroy();
+        redirectTo('/login');
+    }
+    $membershipId = (string) $activeMembership['membership_id'];
+    $organizationId = (string) $activeMembership['organization_id'];
+    $importer = new CatalogImportService();
+
+    if ($path === '/catalog-import/upload' && $method === 'POST') {
+        if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        }
+        try {
+            $file = $_FILES['workbook'] ?? null;
+            if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+                throw new RuntimeException('Izaberite XLSX fajl i proverite da li je upload uspešno završen.');
+            }
+            if ((int) ($file['size'] ?? 0) > 10 * 1024 * 1024) {
+                throw new RuntimeException('Maksimalna veličina fajla je 10 MB.');
+            }
+            $batchId = $importer->stageXlsx(
+                $membershipId, $organizationId,
+                (string) $file['tmp_name'], (string) $file['name']
+            );
+            redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&staged=1');
+        } catch (Throwable $exception) {
+            redirectTo('/catalog-import?error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
+    if ($path === '/catalog-import' && $method === 'GET') {
+        $batches = $importer->listBatches($membershipId, $organizationId);
+        $selectedId = trim((string) ($_GET['batch'] ?? ''));
+        $preview = null;
+        if ($selectedId !== '') {
+            try {
+                $preview = $importer->getBatch($membershipId, $organizationId, $selectedId);
+            } catch (Throwable $exception) {
+                http_response_code(404);
+                renderPage('Uvoz nije pronađen', '<p class="error">Tražena uvozna serija nije pronađena.</p>');
+            }
+        }
+        $notice = isset($_GET['staged']) ? '<p class="notice">Fajl je sačuvan u privremenu evidenciju. Aktivni šifarnik nije menjan.</p>' : '';
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+
+        $uploadForm = '<section class="panel"><h2>Učitaj Excel katalog</h2>
+            <p>Prihvata se XLSX do 10 MB sa radnim listom ARTIKLI i očekivanim kolonama iz Be Well prototipa.</p>
+            <form method="post" action="/catalog-import/upload" enctype="multipart/form-data">
+            <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
+            <div class="field"><label for="workbook">Excel fajl (.xlsx)</label><input id="workbook" name="workbook" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></div>
+            <button type="submit">Učitaj i proveri</button></form></section>';
+
+        $batchRows = '';
+        foreach ($batches as $batch) {
+            $batchRows .= '<tr><td><a href="/catalog-import?batch=' . rawurlencode((string) $batch['id']) . '">' . Html::escape((string) $batch['source_filename']) . '</a></td><td>' . Html::escape((string) $batch['created_at']) . '</td><td>' . Html::escape((string) $batch['status']) . '</td><td>' . (int) $batch['total_rows'] . '</td><td>' . (int) $batch['valid_rows'] . '</td><td>' . (int) $batch['warning_rows'] . '</td><td>' . (int) $batch['blocked_rows'] . '</td></tr>';
+        }
+        $batchTable = '<section class="panel"><h2>Uvozne serije</h2><table><thead><tr><th>Fajl</th><th>Vreme</th><th>Status</th><th>Ukupno</th><th>Ispravni</th><th>Upozorenja</th><th>Blokirani</th></tr></thead><tbody>' . ($batchRows ?: '<tr><td colspan="7">Još nema učitanih fajlova.</td></tr>') . '</tbody></table></section>';
+
+        $previewHtml = '';
+        if ($preview !== null) {
+            $rowsHtml = '';
+            foreach ($preview['rows'] as $row) {
+                $original = json_decode((string) $row['original_data'], true) ?: [];
+                $normalized = json_decode((string) $row['normalized_data'], true) ?: [];
+                $messages = json_decode((string) $row['validation_messages'], true) ?: [];
+                $messageHtml = '';
+                foreach ($messages as $message) {
+                    $messageHtml .= '<div class="' . ($message['severity'] === 'error' ? 'error' : 'muted') . '">' . Html::escape((string) $message['message']) . '</div>';
+                }
+                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td>' . Html::escape((string) ($normalized['ID artikla'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Naziv artikla (latinica)'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Kategorija'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Jedinica mere'] ?? '')) . '</td><td>' . Html::escape((string) $row['status']) . '</td><td>' . ($messageHtml ?: '—') . '</td></tr>';
+            }
+            $previewHtml = '<section class="panel"><h2>Pregled uvozne serije</h2>
+                <p><strong>' . Html::escape((string) $preview['source_filename']) . '</strong> · SHA-256: <code>' . Html::escape((string) $preview['source_sha256']) . '</code></p>
+                <p>Radni list: ' . Html::escape((string) $preview['source_sheet']) . ' · Verzija: ' . (int) $preview['version'] . ' · Status: ' . Html::escape((string) $preview['status']) . '</p>
+                <p>Ukupno: ' . (int) $preview['total_rows'] . ' · Ispravni: ' . (int) $preview['valid_rows'] . ' · Upozorenja: ' . (int) $preview['warning_rows'] . ' · Blokirani: ' . (int) $preview['blocked_rows'] . '</p>
+                <p class="notice">Ovo je samo privremena provera. Nijedan proizvod, dobavljač ili kategorija nije upisan u aktivni šifarnik.</p>
+                <table><thead><tr><th>Excel red</th><th>Izvorni ID</th><th>Naziv</th><th>Kategorija</th><th>JM</th><th>Status</th><th>Provera</th></tr></thead><tbody>' . ($rowsHtml ?: '<tr><td colspan="7">Nema redova za prikaz.</td></tr>') . '</tbody></table></section>';
+        }
+
+        $content = '<div class="toolbar"><div><h2>Uvoz kataloga</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/suppliers">Dobavljači</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $uploadForm . $previewHtml . $batchTable;
+        renderPage('Uvoz kataloga', $content, true);
+    }
 }
 
 // Supplier directory and product-supplier mapping administration.
@@ -653,7 +755,7 @@ if ($path === '/app' && $method === 'GET') {
         <h2>Dobro došli, ' . $name . '</h2>
         <p>Aktivna organizacija: <strong>' . $organization . '</strong></p>
         <p>Identitet i organizacioni kontekst su aktivni.</p>
-        <p><a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a> · <a href="/suppliers">Dobavljači</a></p>
+        <p><a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a> · <a href="/suppliers">Dobavljači</a> · <a href="/catalog-import">Uvoz kataloga</a></p>
         <form method="post" action="/logout">
             <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
             <button type="submit">Odjavi se</button>
