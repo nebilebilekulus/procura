@@ -14,7 +14,7 @@
 - [x] Server-side permission and location-scope query services
 - [x] CSRF protection and failed-login throttling foundation
 - [x] CLI administrator provisioning and initial role/permission seed
-- [ ] End-to-end authentication and tenant-isolation tests
+- [ ] End-to-end authentication and tenant-isolation tests (integration test script authored; execution pending)
 - [x] Audit log schema and append-only application writer (integration tests pending)
 
 ## Stage 2 — Catalog and suppliers
