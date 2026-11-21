@@ -362,6 +362,20 @@ try {
         && (int) $deactivatedMapping['is_active'] === 0
         && (int) $deactivatedMapping['is_preferred'] === 0
     );
+    $suppliers->updateProductMapping(
+        $membershipA, $organizationA, $mappingId, $unitId, '6',
+        'SUP-SKU-REACTIVATED', 'Reactivated pack', false
+    );
+    $reactivatedMapping = array_values(array_filter(
+        $suppliers->listProductMappings($membershipA, $organizationA, $productId),
+        static fn (array $row): bool => $row['id'] === $mappingId
+    ))[0] ?? null;
+    $assert(
+        'product_supplier_mapping_can_be_reactivated_without_duplicate',
+        $reactivatedMapping !== null
+        && (int) $reactivatedMapping['is_active'] === 1
+        && $reactivatedMapping['supplier_sku'] === 'SUP-SKU-REACTIVATED'
+    );
 
     $suppliers->deactivateSupplier($membershipA, $organizationA, $secondSupplierId);
     $activeSuppliers = $suppliers->listSuppliers($membershipA, $organizationA);
