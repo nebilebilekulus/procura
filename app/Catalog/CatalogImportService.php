@@ -377,6 +377,13 @@ final class CatalogImportService
                      approved_at = NULL, approved_by_membership_id = NULL, approved_version = NULL
                  WHERE id = :id AND organization_id = :org'
             )->execute(['id' => $batchId, 'org' => $organizationId]);
+            $db->prepare(
+                'UPDATE catalog_import_batches b
+                 SET valid_rows = (SELECT COUNT(*) FROM catalog_import_rows r WHERE r.batch_id = b.id AND r.organization_id = b.organization_id AND r.status = \'valid\'),
+                     warning_rows = (SELECT COUNT(*) FROM catalog_import_rows r WHERE r.batch_id = b.id AND r.organization_id = b.organization_id AND r.status = \'warning\'),
+                     blocked_rows = (SELECT COUNT(*) FROM catalog_import_rows r WHERE r.batch_id = b.id AND r.organization_id = b.organization_id AND r.status = \'blocked\')
+                 WHERE b.id = :id AND b.organization_id = :org'
+            )->execute(['id' => $batchId, 'org' => $organizationId]);
 
             AuditLogger::record(
                 $organizationId, $membershipId, 'catalog.import.row_resolved',
@@ -492,6 +499,39 @@ final class CatalogImportService
                 $description = trim((string) ($data['Napomena za proveru'] ?? ''));
                 if ($sku === '' || $name === '') {
                     throw new InvalidArgumentException('A source row is missing its required ID or product name.');
+                }
+                $duplicate = $db->prepare(
+                    'SELECT id FROM products
+                     WHERE organization_id = :org AND (sku = :sku OR name = :name)
+                     LIMIT 1'
+                );
+                $duplicate->execute(['org' => $organizationId, 'sku' => $sku, 'name' => $name]);
+                if ($duplicate->fetchColumn() !== false) {
+                    throw new InvalidArgumentException('A product with this source ID or name now exists. The whole batch was rolled back; review and stage a corrected workbook.');
+                }
+                if ($row['mapped_category_id'] !== null) {
+                    $categoryCheck = $db->prepare(
+                        'SELECT id FROM product_categories
+                         WHERE id = :id AND organization_id = :org AND is_active = 1'
+                    );
+                    $categoryCheck->execute(['id' => $row['mapped_category_id'], 'org' => $organizationId]);
+                    if ($categoryCheck->fetchColumn() === false) {
+                        throw new InvalidArgumentException('A mapped category is no longer active. The whole batch was rolled back.');
+                    }
+                }
+                $unitCheck = $db->prepare('SELECT id FROM units_of_measure WHERE id = :id');
+                $unitCheck->execute(['id' => $row['mapped_unit_id']]);
+                if ($unitCheck->fetchColumn() === false) {
+                    throw new InvalidArgumentException('A mapped unit is no longer available. The whole batch was rolled back.');
+                }
+                if ($row['supplier_resolution'] === 'linked' && $row['mapped_supplier_id'] !== null) {
+                    $supplierCheck = $db->prepare(
+                        'SELECT id FROM suppliers WHERE id = :id AND organization_id = :org AND is_active = 1'
+                    );
+                    $supplierCheck->execute(['id' => $row['mapped_supplier_id'], 'org' => $organizationId]);
+                    if ($supplierCheck->fetchColumn() === false) {
+                        throw new InvalidArgumentException('A mapped supplier is no longer active. The whole batch was rolled back.');
+                    }
                 }
                 $productId = self::uuid();
                 $insert->execute([
