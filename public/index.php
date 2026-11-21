@@ -800,6 +800,111 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
     }
 }
 
+// Procurement worklist: consolidated active demand with source-line traceability.
+if ($path === '/procurement' && $method === 'GET') {
+    if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+        redirectTo('/login');
+    }
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    $activeMembership = null;
+    foreach ($memberships as $membership) {
+        if (hash_equals((string) $membership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $membership['organization_id'], (string) $_SESSION['organization_id'])) {
+            $activeMembership = $membership;
+            break;
+        }
+    }
+    if ($activeMembership === null) {
+        Session::destroy();
+        redirectTo('/login');
+    }
+
+    $membershipId = (string) $activeMembership['membership_id'];
+    $organizationId = (string) $activeMembership['organization_id'];
+    try {
+        $worklist = (new RequisitionService())->listProcurementWorklist($membershipId, $organizationId);
+    } catch (Throwable $exception) {
+        http_response_code(403);
+        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za nabavni pregled ili vam nisu dodeljene lokacije.</p><p><a href="/app">Kontrolna tabla</a></p>');
+    }
+
+    $statusFilter = (string) ($_GET['status'] ?? 'active');
+    $allowedStatuses = ['active', 'requested', 'ordered_pending_delivery', 'on_hold'];
+    if (!in_array($statusFilter, $allowedStatuses, true)) { $statusFilter = 'active'; }
+    $search = trim((string) ($_GET['q'] ?? ''));
+    $needle = function_exists('mb_strtolower') ? mb_strtolower($search, 'UTF-8') : strtolower($search);
+    $worklist = array_values(array_filter($worklist, static function (array $row) use ($statusFilter, $needle): bool {
+        if ($statusFilter !== 'active' && $row['status'] !== $statusFilter) { return false; }
+        if ($needle === '') { return true; }
+        $haystack = (string) $row['product_name'] . ' ' . (string) ($row['sku'] ?? '') . ' '
+            . (string) $row['location_name'] . ' ' . (string) $row['request_number'] . ' '
+            . (string) ($row['selected_supplier_name'] ?? '');
+        $haystack = function_exists('mb_strtolower') ? mb_strtolower($haystack, 'UTF-8') : strtolower($haystack);
+        return str_contains($haystack, $needle);
+    }));
+
+    $groups = [];
+    foreach ($worklist as $row) {
+        $key = (string) $row['product_id'] . ':' . (string) $row['unit_id'];
+        if (!isset($groups[$key])) {
+            $groups[$key] = ['product' => $row, 'rows' => [], 'total' => 0.0, 'locations' => []];
+        }
+        $groups[$key]['rows'][] = $row;
+        $groups[$key]['total'] += (float) $row['requested_quantity'];
+        $groups[$key]['locations'][(string) $row['location_id']] = (string) $row['location_name'];
+    }
+
+    $labels = [
+        'requested' => 'Za poručivanje',
+        'ordered_pending_delivery' => 'Poručeno · čeka isporuku',
+        'on_hold' => 'Na čekanju',
+    ];
+    $requestedCount = count(array_filter($worklist, static fn(array $r): bool => $r['status'] === 'requested'));
+    $orderedCount = count(array_filter($worklist, static fn(array $r): bool => $r['status'] === 'ordered_pending_delivery'));
+    $holdCount = count(array_filter($worklist, static fn(array $r): bool => $r['status'] === 'on_hold'));
+    $cards = '';
+    foreach ($groups as $group) {
+        $product = $group['product'];
+        $detailRows = '';
+        foreach ($group['rows'] as $line) {
+            $detailRows .= '<tr><td>' . Html::escape((string) $line['location_name']) . '</td><td>' .
+                Html::escape((string) $line['requested_quantity']) . ' ' . Html::escape((string) $line['unit_symbol']) .
+                '</td><td>' . Html::escape((string) $line['request_number']) . '<div class="muted">' . Html::escape((string) $line['requested_at']) . '</div></td><td><span class="status">' .
+                Html::escape($labels[(string) $line['status']] ?? (string) $line['status']) . '</span></td><td>' .
+                Html::escape((string) ($line['selected_supplier_name'] ?? 'Nije izabran')) . '</td><td>' .
+                Html::escape((string) $line['ordered_quantity']) . ' / ' . Html::escape((string) $line['received_quantity']) . ' ' .
+                Html::escape((string) $line['unit_symbol']) . '</td></tr>';
+        }
+        $cards .= '<section class="panel"><div class="toolbar"><div><strong>' .
+            Html::escape((string) $product['product_name']) . '</strong><div class="muted">' .
+            Html::escape((string) ($product['sku'] ?? '')) . ' · ' . count($group['locations']) . ' lokacija · ' .
+            count($group['rows']) . ' stavki</div></div><div><strong>' .
+            Html::escape(rtrim(rtrim(number_format($group['total'], 4, ',', '.'), '0'), ',')) . ' ' .
+            Html::escape((string) $product['unit_symbol']) . '</strong><div class="muted">Ukupno traženo</div></div></div>' .
+            '<table><thead><tr><th>Objekat</th><th>Količina</th><th>Trebovanje</th><th>Status</th><th>Dobavljač</th><th>Poručeno / primljeno</th></tr></thead><tbody>' .
+            $detailRows . '</tbody></table></section>';
+    }
+
+    $statusOptions = [
+        'active' => 'Sve aktivne potrebe',
+        'requested' => 'Za poručivanje',
+        'ordered_pending_delivery' => 'Poručeno – čeka isporuku',
+        'on_hold' => 'Na čekanju',
+    ];
+    $options = '';
+    foreach ($statusOptions as $value => $label) {
+        $options .= '<option value="' . Html::escape($value) . '"' . ($statusFilter === $value ? ' selected' : '') . '>' . Html::escape($label) . '</option>';
+    }
+    $content = '<div class="toolbar"><div><h2>Nabavni pregled</h2><p>Objedinjene potrebe svih lokacija kojima imate pristup.</p></div><div><a href="/app">Kontrolna tabla</a> · <a href="/requisitions">Trebovanja</a></div></div>' .
+        '<div class="grid"><section class="panel"><strong>' . count($worklist) . '</strong><div class="muted">Aktivne stavke u prikazu</div></section>' .
+        '<section class="panel"><strong>' . $requestedCount . '</strong><div class="muted">Za poručivanje</div></section>' .
+        '<section class="panel"><strong>' . $orderedCount . '</strong><div class="muted">Čeka isporuku</div></section>' .
+        '<section class="panel"><strong>' . $holdCount . '</strong><div class="muted">Na čekanju</div></section></div>' .
+        '<section class="panel"><form method="get" action="/procurement" class="toolbar"><div class="field"><label for="q">Pretraga</label><input id="q" name="q" placeholder="Proizvod, šifra, objekat, trebovanje, dobavljač" value="' . Html::escape($search) . '"></div><div class="field"><label for="status">Status</label><select id="status" name="status">' . $options . '</select></div><button class="inline" type="submit">Filtriraj</button><a href="/procurement">Poništi</a></form></section>' .
+        ($cards !== '' ? $cards : '<section class="panel"><p>Nema aktivnih potreba koje odgovaraju filterima.</p></section>');
+    renderPage('Nabavni pregled', $content, true);
+}
+
 // Requisition entry and location-scoped worklist.
 if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
