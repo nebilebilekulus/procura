@@ -12,6 +12,8 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use Procura\Suppliers\SupplierService;
+use Procura\Requisitions\RequisitionService;
+use Procura\Requisitions\DuplicateDemandException;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
