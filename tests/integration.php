@@ -331,6 +331,31 @@ try {
         )) === 1
     );
 
+    // Replacing a product creates a new identity and preserves the old record.
+    $replaceSourceId = $catalog->createProduct(
+        $membershipA, $organizationA, 'Proizvod za zamenu', $unitId, $categoryId,
+        'SKU-OLD-' . bin2hex(random_bytes(3))
+    );
+    $replacementId = $catalog->replaceProduct(
+        $membershipA, $organizationA, $replaceSourceId, 'Novi proizvod sa ispravnom jedinicom',
+        $unitId, 'Ispravka specifikacije proizvoda', $categoryId,
+        'SKU-NEW-' . bin2hex(random_bytes(3))
+    );
+    $replacementRows = $catalog->listProducts($membershipA, $organizationA, false);
+    $oldReplacementRow = array_values(array_filter(
+        $replacementRows, static fn (array $row): bool => $row['id'] === $replaceSourceId
+    ))[0] ?? null;
+    $newReplacementRow = array_values(array_filter(
+        $replacementRows, static fn (array $row): bool => $row['id'] === $replacementId
+    ))[0] ?? null;
+    $assert(
+        'product_replacement_preserves_old_and_links_new',
+        $oldReplacementRow !== null
+        && (int) $oldReplacementRow['is_active'] === 0
+        && $newReplacementRow !== null
+        && (int) $newReplacementRow['is_active'] === 1
+    );
+
     $catalog->deactivateProduct($membershipA, $organizationA, $productId);
     $assert('product_deactivation_removes_from_active_catalog', $catalog->listProducts($membershipA, $organizationA) === []);
 
