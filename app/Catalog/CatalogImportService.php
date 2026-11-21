@@ -81,8 +81,8 @@ final class CatalogImportService
         chmod($storedPath, 0600);
 
         $db = Database::connection();
-        $db->beginTransaction();
         try {
+            $db->beginTransaction();
             $insertBatch = $db->prepare(
                 'INSERT INTO catalog_import_batches
                  (id, organization_id, uploaded_by_membership_id, source_filename, source_sha256,
