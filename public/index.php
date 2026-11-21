@@ -917,28 +917,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
                 <div class="field"><label for="requisition-note">Napomena za celo trebovanje</label><input id="requisition-note" name="note" maxlength="2000"></div>
                 <button type="submit">Pošalji trebovanje</button>
                 </form></section>
-                <script>
-                (function(){
-                  const holder=document.getElementById('requisition-lines');
-                  const add=document.getElementById('add-line');
-                  function bind(row){
-                    const product=row.querySelector('.product-select');
-                    const unit=row.querySelector('select[name="unit_id[]"]');
-                    product.addEventListener('change',()=>{const option=product.selectedOptions[0];if(option.dataset.unit){unit.value=option.dataset.unit;}});
-                  }
-                  bind(holder.querySelector('.request-line'));
-                  add.addEventListener('click',()=>{
-                    const source=holder.querySelector('.request-line');
-                    const clone=source.cloneNode(true);
-                    clone.querySelectorAll('input').forEach(input=>input.value='');
-                    clone.querySelectorAll('select').forEach(select=>select.selectedIndex=0);
-                    const remove=document.createElement('button');
-                    remove.type='button';remove.className='inline danger remove-line';remove.textContent='Ukloni stavku';
-                    remove.addEventListener('click',()=>clone.remove());
-                    clone.appendChild(remove);holder.appendChild(clone);bind(clone);
-                  });
-                })();
-                </script>';
+                <script src="/assets/requisitions.js" defer></script>';
         } elseif ($canCreate) {
             $form = '<section class="panel"><p class="notice">Za kreiranje trebovanja potrebno je da vam administrator dodeli pristup najmanje jednoj aktivnoj lokaciji i da katalog sadrži aktivne proizvode.</p></section>';
         }
