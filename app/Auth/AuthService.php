@@ -57,17 +57,7 @@ final class AuthService
             return null;
         }
 
-        $membershipQuery = $db->prepare(
-            'SELECT m.id AS membership_id, m.organization_id, o.name AS organization_name, o.slug AS organization_slug
-             FROM memberships m
-             INNER JOIN organizations o ON o.id = m.organization_id
-             WHERE m.user_id = :user_id
-               AND m.status = \'active\'
-               AND o.status = \'active\'
-             ORDER BY o.name ASC'
-        );
-        $membershipQuery->execute(['user_id' => $user['id']]);
-        $memberships = $membershipQuery->fetchAll();
+        $memberships = $this->activeMembershipsForUser((string) $user['id']);
 
         if (!$memberships) {
             return null;
