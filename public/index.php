@@ -1111,7 +1111,7 @@ if ($path === '/app' && $method === 'GET') {
         <h2>Dobro došli, ' . $name . '</h2>
         <p>Aktivna organizacija: <strong>' . $organization . '</strong></p>
         <p>Identitet i organizacioni kontekst su aktivni.</p>
-        <p><a href="/requisitions">Trebovanja</a> · <a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a> · <a href="/suppliers">Dobavljači</a> · <a href="/catalog-import">Uvoz kataloga</a></p>
+        <p><a href="/procurement">Nabavni pregled</a> · <a href="/requisitions">Trebovanja</a> · <a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a> · <a href="/suppliers">Dobavljači</a> · <a href="/catalog-import">Uvoz kataloga</a></p>
         <form method="post" action="/logout">
             <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
             <button type="submit">Odjavi se</button>
