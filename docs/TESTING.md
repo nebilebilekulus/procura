@@ -8,10 +8,24 @@ Run from the repository root after creating a private .env file:
 find app public database -name '*.php' -print0 | xargs -0 -n1 php -l
 php tests/security.php
 php tests/smoke.php
+
+# Only with a dedicated MariaDB test database whose name ends in _test:
+php tests/integration.php
 ```
 
 - `tests/security.php` checks dotenv parsing, CSRF token issuance/verification/rotation and session ID regeneration.
 - `tests/smoke.php` checks bootstrap configuration, PDO MySQL availability and a basic database query.
+- `tests/integration.php` creates temporary users, two organizations, memberships, roles and locations; checks authentication, tenant boundaries, membership revocation and audit snapshots; then rolls back its fixture transaction.
+
+## Integration-test database safety
+
+Create a separate, disposable MariaDB database (for example `procura_test`),
+apply migrations `0001` and `0002`, and configure a private test `.env`
+file to point to it. The integration runner refuses to start unless
+`DB_DATABASE` ends with `_test`. Never point it at the Be Well pilot or
+WordPress database. The runner uses a transaction and rolls its fixture rows
+back, but the database-name guard is an additional safety barrier, not a
+substitute for using an isolated database.
 
 ## Database installation checks
 
@@ -23,9 +37,10 @@ php tests/smoke.php
 
 ## Required before pilot use
 
-- Login integration test against MariaDB, including failed-attempt throttling.
-- Role and location authorization tests.
-- Cross-tenant isolation tests using two test organizations.
+- Execute `tests/integration.php` against a disposable MariaDB test database and retain the output.
+- Add HTTP-level login/session tests, including failed-attempt throttling.
+- Add role and location authorization tests for all seeded roles.
+- Expand cross-tenant isolation tests to catalog, requisition, order and receiving queries.
 - Password setup/reset and administrator provisioning tests.
 - Duplicate requisition concurrency tests.
 - Allocation and partial-receipt invariants.
