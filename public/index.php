@@ -1275,11 +1275,17 @@ if ($path === '/procurement' && $method === 'GET') {
                 Html::escape((string) $line['ordered_quantity']) . ' / ' . Html::escape((string) $line['received_quantity']) . ' ' .
                 Html::escape((string) $line['unit_symbol']) . '</td></tr>';
         }
+        $total = (string) $group['total'];
+        [$whole, $fraction] = array_pad(explode('.', $total, 2), 2, '');
+        $whole = preg_replace('/\\B(?=(\\d{3})+(?!\\d))/', '.', $whole) ?? $whole;
+        $fraction = rtrim($fraction, '0');
+        $formattedTotal = $whole . ($fraction !== '' ? ',' . $fraction : '');
+
         $cards .= '<section class="panel"><div class="toolbar"><div><strong>' .
             Html::escape((string) $product['product_name']) . '</strong><div class="muted">' .
             Html::escape((string) ($product['sku'] ?? '')) . ' · ' . count($group['locations']) . ' lokacija · ' .
             count($group['rows']) . ' stavki</div></div><div><strong>' .
-            Html::escape(rtrim(rtrim(number_format($group['total'], 4, ',', '.'), '0'), ',')) . ' ' .
+            Html::escape($formattedTotal) . ' ' .
             Html::escape((string) $product['unit_symbol']) . '</strong><div class="muted">Ukupno traženo</div></div></div>' .
             '<table><thead><tr><th>Objekat</th><th>Količina</th><th>Trebovanje</th><th>Status</th><th>Dobavljač</th><th>Poručeno / primljeno</th></tr></thead><tbody>' .
             $detailRows . '</tbody></table></section>';
