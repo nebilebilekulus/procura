@@ -39,7 +39,7 @@ function renderPage(string $title, string $content, bool $wide = false): never
     header('Content-Type: text/html; charset=utf-8');
     echo '<!doctype html><html lang="sr"><head><meta charset="utf-8">';
     echo '<meta name="viewport" content="width=device-width, initial-scale=1">';
-    echo $wide ? '<style>body{display:block;padding:20px}main{width:min(1180px,100%);margin:0 auto}.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}.panel{background:#fff;border:1px solid #e1e5e9;border-radius:12px;padding:18px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.field{margin:10px 0}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e8ebee;vertical-align:top}th{color:#5b6672;font-weight:600}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions a,.link{color:#1459a6;text-decoration:none}.secondary{background:#e9eef3;color:#17202a}.danger{background:#9f2525}.status{font-size:12px;padding:3px 7px;border-radius:20px;background:#e8f4eb}.inactive{background:#f2e9e9}button.inline{width:auto;padding:8px 12px}.notice{padding:10px;background:#eef5ff;border-radius:8px;margin:12px 0}.muted{color:#78838e;font-size:12px}@media(max-width:700px){table{display:block;overflow-x:auto;white-space:nowrap}}</style>' : '';
+
     echo '<title>' . Html::escape($title) . ' · PROCURA</title>';
     echo '<style>
         :root{font-family:system-ui,sans-serif;color:#17202a;background:#f3f5f7}
@@ -51,7 +51,37 @@ function renderPage(string $title, string $content, bool $wide = false): never
         button{width:100%;padding:12px;border:0;border-radius:8px;background:#17202a;color:white;font:inherit;font-weight:600;cursor:pointer}
         .error{padding:10px 12px;border-radius:8px;background:#fff1f0;color:#9f2525;font-size:14px}
         .muted{font-size:12px;color:#78838e;margin-top:20px}
-    </style></head><body><main><h1>PROCURA</h1>' . $content . '</main></body></html>';
+    </style>';
+    if ($wide) {
+        echo '<style>
+            body{display:block;padding:24px}
+            main{width:min(1180px,100%);margin:0 auto;background:transparent;border:0;border-radius:0;padding:0}
+            .toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+            .toolbar .field{flex:1 1 240px;min-width:220px}
+            .panel{background:#fff;border:1px solid #e1e5e9;border-radius:12px;padding:18px;margin:16px 0;min-width:0}
+            .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+            .field{margin:10px 0}
+            table{width:100%;border-collapse:collapse;table-layout:auto;font-size:14px}
+            th,td{text-align:left;padding:10px;border-bottom:1px solid #e8ebee;vertical-align:top}
+            th{color:#5b6672;font-weight:600;white-space:nowrap}
+            td{overflow-wrap:anywhere}
+            .actions{display:flex;gap:8px;flex-wrap:wrap}
+            .actions a,.link{color:#1459a6;text-decoration:none}
+            .secondary{background:#e9eef3;color:#17202a}
+            .danger{background:#9f2525}
+            .status{font-size:12px;padding:3px 7px;border-radius:20px;background:#e8f4eb;white-space:nowrap}
+            .inactive{background:#f2e9e9}
+            button.inline{width:auto;padding:8px 12px}
+            .notice{padding:10px;background:#eef5ff;border-radius:8px;margin:12px 0}
+            .muted{color:#78838e;font-size:12px;margin-top:6px}
+            @media(max-width:760px){
+                body{padding:14px}
+                .grid{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
+                table{display:block;max-width:100%;overflow-x:auto;white-space:nowrap}
+            }
+        </style>';
+    }
+    echo '</head><body><main><h1>PROCURA</h1>' . $content . '</main></body></html>';
     exit;
 }
 
@@ -1182,7 +1212,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
             $rows .= '<tr><td><input type="checkbox" name="item_id[]" value="' . Html::escape((string) $row['item_id']) . '" aria-label="Izaberi ' . Html::escape((string) $row['product_name']) . '"></td><td><strong>' .
                 Html::escape((string) $row['product_name']) . '</strong><div class="muted">' . Html::escape((string) ($row['sku'] ?? '')) . '</div></td><td>' .
                 Html::escape((string) $row['location_name']) . '</td><td>' . Html::escape((string) $row['request_number']) . '</td><td>' .
-                Html::escape((string) $row['requested_quantity']) . ' ' . Html::escape((string) $row['unit_symbol']) . '</td><td>' .
+                Html::escape(Decimal::formatLocalized((string) $row['requested_quantity'])) . ' ' . Html::escape((string) $row['unit_symbol']) . '</td><td>' .
                 Html::escape($remaining) . ' ' . Html::escape((string) $row['unit_symbol']) . '</td><td><input name="quantity[' . Html::escape((string) $row['item_id']) . ']" type="number" min="0.0001" max="' . Html::escape($remaining) . '" step="0.0001" value="' . Html::escape($remaining) . '" required></td><td>' .
                 Html::escape($status) . '</td><td>' . Html::escape((string) ($row['selected_supplier_name'] ?? '—')) . '</td></tr>';
         }
@@ -1268,24 +1298,19 @@ if ($path === '/procurement' && $method === 'GET') {
         $detailRows = '';
         foreach ($group['rows'] as $line) {
             $detailRows .= '<tr><td>' . Html::escape((string) $line['location_name']) . '</td><td>' .
-                Html::escape((string) $line['requested_quantity']) . ' ' . Html::escape((string) $line['unit_symbol']) .
+                Html::escape(Decimal::formatLocalized((string) $line['requested_quantity'])) . ' ' . Html::escape((string) $line['unit_symbol']) .
                 '</td><td>' . Html::escape((string) $line['request_number']) . '<div class="muted">' . Html::escape((string) $line['requested_at']) . '</div></td><td><span class="status">' .
                 Html::escape($labels[(string) $line['status']] ?? (string) $line['status']) . '</span></td><td>' .
                 Html::escape((string) ($line['selected_supplier_name'] ?? 'Nije izabran')) . '</td><td>' .
-                Html::escape((string) $line['ordered_quantity']) . ' / ' . Html::escape((string) $line['received_quantity']) . ' ' .
+                Html::escape(Decimal::formatLocalized((string) $line['ordered_quantity'])) . ' / ' . Html::escape(Decimal::formatLocalized((string) $line['received_quantity'])) . ' ' .
                 Html::escape((string) $line['unit_symbol']) . '</td></tr>';
         }
         $total = (string) $group['total'];
-        [$whole, $fraction] = array_pad(explode('.', $total, 2), 2, '');
-        $whole = preg_replace('/\\B(?=(\\d{3})+(?!\\d))/', '.', $whole) ?? $whole;
-        $fraction = rtrim($fraction, '0');
-        $formattedTotal = $whole . ($fraction !== '' ? ',' . $fraction : '');
-
         $cards .= '<section class="panel"><div class="toolbar"><div><strong>' .
             Html::escape((string) $product['product_name']) . '</strong><div class="muted">' .
             Html::escape((string) ($product['sku'] ?? '')) . ' · ' . count($group['locations']) . ' lokacija · ' .
             count($group['rows']) . ' stavki</div></div><div><strong>' .
-            Html::escape($formattedTotal) . ' ' .
+            Html::escape(Decimal::formatLocalized($total)) . ' ' .
             Html::escape((string) $product['unit_symbol']) . '</strong><div class="muted">Ukupno traženo</div></div></div>' .
             '<table><thead><tr><th>Objekat</th><th>Količina</th><th>Trebovanje</th><th>Status</th><th>Dobavljač</th><th>Poručeno / primljeno</th></tr></thead><tbody>' .
             $detailRows . '</tbody></table></section>';
@@ -1459,7 +1484,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
             $itemRows = '';
             foreach ($group['items'] as $item) {
                 $itemRows .= '<tr><td>' . Html::escape((string) $item['product_name']) . '</td><td>' .
-                    Html::escape((string) $item['requested_quantity']) . ' ' . Html::escape((string) $item['unit_symbol']) .
+                    Html::escape(Decimal::formatLocalized((string) $item['requested_quantity'])) . ' ' . Html::escape((string) $item['unit_symbol']) .
                     '</td><td><span class="status">' . Html::escape($statusLabels[(string) $item['status']] ?? (string) $item['status']) . '</span></td></tr>';
             }
             $cards .= '<section class="panel"><div class="toolbar"><div><strong>' . Html::escape((string) $head['request_number']) .
