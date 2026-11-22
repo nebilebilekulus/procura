@@ -1232,7 +1232,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
     }
 }
 
-if ($path === '/procurement' && $method === 'GET') {
+if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export'], true)) {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
     }
@@ -1252,11 +1252,95 @@ if ($path === '/procurement' && $method === 'GET') {
 
     $membershipId = (string) $activeMembership['membership_id'];
     $organizationId = (string) $activeMembership['organization_id'];
+
+    if ($path === '/procurement/status' && $method === 'POST') {
+        if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        }
+        try {
+            $itemId = trim((string) ($_POST['item_id'] ?? ''));
+            $action = trim((string) ($_POST['action'] ?? ''));
+            if ($itemId === '') {
+                throw new RuntimeException('Nedostaje stavka trebovanja.');
+            }
+            $service = new RequisitionService();
+            if ($action === 'hold') {
+                $note = trim((string) ($_POST['hold_note'] ?? ''));
+                $service->placeOnHold($membershipId, $organizationId, $itemId, 'procurement_review', $note);
+            } elseif ($action === 'release') {
+                $service->releaseHold($membershipId, $organizationId, $itemId);
+            } else {
+                throw new RuntimeException('Nepoznata promena statusa.');
+            }
+            redirectTo('/procurement?updated=1');
+        } catch (Throwable $exception) {
+            redirectTo('/procurement?error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
     try {
         $worklist = (new RequisitionService())->listProcurementWorklist($membershipId, $organizationId);
     } catch (Throwable $exception) {
         http_response_code(403);
         renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za nabavni pregled ili vam nisu dodeljene lokacije.</p><p><a href="/app">Kontrolna tabla</a></p>');
+    }
+
+    if ($path === '/procurement/export' && $method === 'GET') {
+        $exportRows = array_values(array_filter($worklist, static fn(array $row): bool =>
+            in_array($row['status'], ['requested', 'on_hold'], true)
+        ));
+        $byLocation = [];
+        foreach ($exportRows as $row) {
+            $locationId = (string) $row['location_id'];
+            if (!isset($byLocation[$locationId])) {
+                $byLocation[$locationId] = ['name' => (string) $row['location_name'], 'rows' => []];
+            }
+            $key = (string) $row['product_id'] . ':' . (string) $row['unit_id'];
+            if (!isset($byLocation[$locationId]['rows'][$key])) {
+                $byLocation[$locationId]['rows'][$key] = [
+                    'name' => (string) $row['product_name'],
+                    'sku' => (string) ($row['sku'] ?? ''),
+                    'unit' => (string) $row['unit_symbol'],
+                    'quantity' => '0.0000',
+                    'supplier' => (string) ($row['selected_supplier_name'] ?? 'Dobavljač nije izabran'),
+                    'status' => (string) $row['status'],
+                    'requests' => [],
+                ];
+            }
+            $byLocation[$locationId]['rows'][$key]['quantity'] = Decimal::add(
+                $byLocation[$locationId]['rows'][$key]['quantity'], (string) $row['remaining_quantity']
+            );
+            $byLocation[$locationId]['rows'][$key]['requests'][] = (string) $row['request_number'];
+        }
+        uasort($byLocation, static fn(array $a, array $b): int => strcasecmp($a['name'], $b['name']));
+        $sections = '';
+        foreach ($byLocation as $location) {
+            $rows = '';
+            foreach ($location['rows'] as $line) {
+                $rows .= '<tr><td><strong>' . Html::escape($line['name']) . '</strong><div class="muted">' .
+                    Html::escape($line['sku']) . '</div></td><td>' .
+                    Html::escape(Decimal::formatLocalized($line['quantity'])) . ' ' . Html::escape($line['unit']) .
+                    '</td><td>' . Html::escape($line['supplier']) . '</td><td>' .
+                    Html::escape(implode(', ', array_unique($line['requests']))) . '</td><td>' .
+                    Html::escape($line['status'] === 'on_hold' ? 'Na čekanju' : 'Za poručivanje') . '</td></tr>';
+            }
+            $sections .= '<section class="panel export-location"><h2>' . Html::escape($location['name']) .
+                '</h2><table><thead><tr><th>Artikal</th><th>Količina</th><th>Dobavljač</th><th>Trebovanje</th><th>Status</th></tr></thead><tbody>' .
+                $rows . '</tbody></table></section>';
+        }
+        $exportContent = '<style>
+            .export-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:22px}
+            .export-location{break-inside:avoid;margin-bottom:16px}
+            .export-location h2{font-size:18px;margin:0 0 12px}
+            .print-button{background:#17212b;color:#fff;border:0;border-radius:7px;padding:10px 16px;font-weight:700;cursor:pointer}
+            @media print{body{background:#fff!important;padding:0!important}.page,.container,main{max-width:none!important;width:100%!important;padding:0!important}.panel{box-shadow:none!important;border:1px solid #d8dde3!important}.print-button,.screen-only{display:none!important}.export-location{break-inside:avoid}table{font-size:11px!important}}
+        </style><div class="export-head"><div><h1>Spisak za nabavku</h1><p class="muted">Be Well · Generisano ' .
+            Html::escape(date('d.m.Y. H:i')) . '</p><p class="muted">Lokacije su prikazane odvojeno. Količine nisu objedinjene između objekata.</p></div>' .
+            '<button class="print-button screen-only" type="button" onclick="window.print()">Štampaj / Sačuvaj kao PDF</button></div>' .
+            ($sections !== '' ? $sections : '<section class="panel">Nema stavki za izvoz.</section>') .
+            '<p class="muted screen-only"><a href="/procurement">Nazad na nabavni pregled</a></p>';
+        renderPage('Spisak za nabavku', $exportContent, true);
     }
 
     $statusFilter = (string) ($_GET['status'] ?? 'active');
@@ -1304,7 +1388,22 @@ if ($path === '/procurement' && $method === 'GET') {
                 Html::escape($labels[(string) $line['status']] ?? (string) $line['status']) . '</span></td><td>' .
                 Html::escape((string) ($line['selected_supplier_name'] ?? 'Nije izabran')) . '</td><td>' .
                 Html::escape(Decimal::formatLocalized((string) $line['ordered_quantity'])) . ' / ' . Html::escape(Decimal::formatLocalized((string) $line['received_quantity'])) . ' ' .
-                Html::escape((string) $line['unit_symbol']) . '</td></tr>';
+                Html::escape((string) $line['unit_symbol']) . '</td><td>';
+            if ((string) $line['status'] === 'requested') {
+                $detailRows .= '<form method="post" action="/procurement/status" class="actions"><input type="hidden" name="_csrf" value="' .
+                    Html::escape(Csrf::token()) . '"><input type="hidden" name="item_id" value="' .
+                    Html::escape((string) $line['item_id']) . '"><input type="hidden" name="action" value="hold">' .
+                    '<input name="hold_note" maxlength="500" placeholder="Razlog čekanja" required style="max-width:180px">' .
+                    '<button class="inline secondary" type="submit">Stavi na čekanje</button></form>';
+            } elseif ((string) $line['status'] === 'on_hold') {
+                $detailRows .= '<form method="post" action="/procurement/status"><input type="hidden" name="_csrf" value="' .
+                    Html::escape(Csrf::token()) . '"><input type="hidden" name="item_id" value="' .
+                    Html::escape((string) $line['item_id']) . '"><input type="hidden" name="action" value="release">' .
+                    '<button class="inline secondary" type="submit">Vrati u nabavku</button></form>';
+            } else {
+                $detailRows .= '—';
+            }
+            $detailRows .= '</td></tr>';
         }
         $total = (string) $group['total'];
         $cards .= '<section class="panel"><div class="toolbar"><div><strong>' .
@@ -1313,7 +1412,7 @@ if ($path === '/procurement' && $method === 'GET') {
             count($group['rows']) . ' stavki</div></div><div><strong>' .
             Html::escape(Decimal::formatLocalized($total)) . ' ' .
             Html::escape((string) $product['unit_symbol']) . '</strong><div class="muted">Ukupno traženo</div></div></div>' .
-            '<table><thead><tr><th>Objekat</th><th>Količina</th><th>Trebovanje</th><th>Status</th><th>Dobavljač</th><th>Poručeno / primljeno</th></tr></thead><tbody>' .
+            '<table><thead><tr><th>Objekat</th><th>Količina</th><th>Trebovanje</th><th>Status</th><th>Dobavljač</th><th>Poručeno / primljeno</th><th>Akcija</th></tr></thead><tbody>' .
             $detailRows . '</tbody></table></section>';
     }
 
@@ -1327,7 +1426,9 @@ if ($path === '/procurement' && $method === 'GET') {
     foreach ($statusOptions as $value => $label) {
         $options .= '<option value="' . Html::escape($value) . '"' . ($statusFilter === $value ? ' selected' : '') . '>' . Html::escape($label) . '</option>';
     }
-    $content = '<div class="toolbar"><div><h2>Nabavni pregled</h2><p>Objedinjene potrebe svih lokacija kojima imate pristup.</p></div><div><a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/app">Kontrolna tabla</a> · <a href="/requisitions">Trebovanja</a></div></div>' .
+    $notice = isset($_GET['updated']) ? '<p class="notice">Status stavke je ažuriran.</p>' : '';
+    if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+    $content = $notice . '<div class="toolbar"><div><h2>Nabavni pregled</h2><p>Objedinjene potrebe svih lokacija kojima imate pristup.</p></div><div><a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/procurement/export" target="_blank">Izvezi spisak za nabavku</a> · <a href="/app">Kontrolna tabla</a> · <a href="/requisitions">Trebovanja</a></div></div>' .
         '<div class="grid"><section class="panel"><strong>' . count($worklist) . '</strong><div class="muted">Aktivne stavke u prikazu</div></section>' .
         '<section class="panel"><strong>' . $requestedCount . '</strong><div class="muted">Za poručivanje</div></section>' .
         '<section class="panel"><strong>' . $orderedCount . '</strong><div class="muted">Čeka isporuku</div></section>' .
