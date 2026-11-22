@@ -60,6 +60,7 @@ function renderPage(string $title, string $content, bool $wide = false): never
             .toolbar .field{flex:1 1 240px;min-width:220px}
             .panel{background:#fff;border:1px solid #e1e5e9;border-radius:12px;padding:18px;margin:16px 0;min-width:0}
             .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+            .grid > .panel{margin:0}
             .field{margin:10px 0}
             table{width:100%;border-collapse:collapse;table-layout:auto;font-size:14px}
             th,td{text-align:left;padding:10px;border-bottom:1px solid #e8ebee;vertical-align:top}
