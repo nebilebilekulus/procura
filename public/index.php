@@ -1288,7 +1288,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
 
     if ($path === '/procurement/export' && $method === 'GET') {
         $exportRows = array_values(array_filter($worklist, static fn(array $row): bool =>
-            in_array($row['status'], ['requested', 'on_hold'], true)
+            in_array($row['status'], ['requested', 'ordered_pending_delivery'], true)
         ));
         $byLocation = [];
         foreach ($exportRows as $row) {
@@ -1323,7 +1323,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
                     Html::escape(Decimal::formatLocalized($line['quantity'])) . ' ' . Html::escape($line['unit']) .
                     '</td><td>' . Html::escape($line['supplier']) . '</td><td>' .
                     Html::escape(implode(', ', array_unique($line['requests']))) . '</td><td>' .
-                    Html::escape($line['status'] === 'on_hold' ? 'Na čekanju' : 'Za poručivanje') . '</td></tr>';
+                    Html::escape($line['status'] === 'ordered_pending_delivery' ? 'Poručeno delimično · ostatak za nabavku' : 'Za poručivanje') . '</td></tr>';
             }
             $sections .= '<section class="panel export-location"><h2>' . Html::escape($location['name']) .
                 '</h2><table><thead><tr><th>Artikal</th><th>Količina</th><th>Dobavljač</th><th>Trebovanje</th><th>Status</th></tr></thead><tbody>' .
