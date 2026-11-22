@@ -36,6 +36,21 @@ final class Decimal
         return ($whole === '' ? '0' : $whole) . '.' . $fraction;
     }
 
+    /**
+     * Format a decimal quantity for Serbian-language UI without converting
+     * through float, preserving exact DECIMAL(18,4) precision.
+     */
+    public static function formatLocalized(string|int $value): string
+    {
+        $normalized = self::normalize($value);
+        $formatted = self::format($normalized);
+        [$whole, $fraction] = explode('.', $formatted, 2);
+        $whole = preg_replace('/\\B(?=(\\d{3})+(?!\\d))/', '.', $whole) ?? $whole;
+        $fraction = rtrim($fraction, '0');
+
+        return $whole . ($fraction !== '' ? ',' . $fraction : '');
+    }
+
     public static function isPositive(string $value): bool
     {
         return self::normalize($value) !== str_repeat('0', self::MAX_DIGITS);
