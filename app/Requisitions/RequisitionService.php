@@ -203,34 +203,10 @@ final class RequisitionService
                     ri.requested_quantity, ri.unit_id, u.symbol AS unit_symbol,
                     ri.selected_supplier_id, s.name AS selected_supplier_name,
                     ri.status, ri.hold_reason_code, ri.hold_note, ri.note AS item_note,
-                    COALESCE((
-                        SELECT SUM(poa.allocated_quantity)
-                        FROM purchase_order_allocations poa
-                        INNER JOIN purchase_order_items poi
-                          ON poi.id = poa.purchase_order_item_id AND poi.organization_id = poa.organization_id
-                        INNER JOIN purchase_orders po
-                          ON po.id = poi.purchase_order_id AND po.organization_id = poi.organization_id
-                        WHERE poa.requisition_item_id = ri.id
-                          AND poa.organization_id = ri.organization_id
-                          AND po.status <> \'cancelled\'
-                    ), 0) AS ordered_quantity,
-                    CAST(ri.requested_quantity - COALESCE((
-                        SELECT SUM(poa.allocated_quantity)
-                        FROM purchase_order_allocations poa
-                        INNER JOIN purchase_order_items poi
-                          ON poi.id = poa.purchase_order_item_id AND poi.organization_id = poa.organization_id
-                        INNER JOIN purchase_orders po
-                          ON po.id = poi.purchase_order_id AND po.organization_id = poi.organization_id
-                        WHERE poa.requisition_item_id = ri.id
-                          AND poa.organization_id = ri.organization_id
-                          AND po.status <> \'cancelled\'
-                    ), 0) AS DECIMAL(18,4)) AS remaining_quantity,
-                    COALESCE((
-                        SELECT SUM(da.allocated_received_quantity)
-                        FROM delivery_allocations da
-                        WHERE da.requisition_item_id = ri.id
-                          AND da.organization_id = ri.organization_id
-                    ), 0) AS received_quantity
+                    COALESCE(alloc.draft_quantity, 0) AS draft_quantity,
+                    COALESCE(alloc.ordered_quantity, 0) AS ordered_quantity,
+                    CAST(ri.requested_quantity - COALESCE(alloc.allocated_quantity, 0) AS DECIMAL(18,4)) AS remaining_quantity,
+                    COALESCE(received.received_quantity, 0) AS received_quantity
              FROM requisition_items ri
              INNER JOIN requisitions r
                ON r.id = ri.requisition_id AND r.organization_id = ri.organization_id
@@ -241,8 +217,26 @@ final class RequisitionService
              INNER JOIN units_of_measure u ON u.id = ri.unit_id
              LEFT JOIN suppliers s
                ON s.id = ri.selected_supplier_id AND s.organization_id = ri.organization_id
+             LEFT JOIN (
+                 SELECT poa.requisition_item_id, poa.organization_id,
+                        SUM(CASE WHEN po.status = \'draft\' THEN poa.allocated_quantity ELSE 0 END) AS draft_quantity,
+                        SUM(CASE WHEN po.status IN (\'ordered\', \'partially_received\', \'received\') THEN poa.allocated_quantity ELSE 0 END) AS ordered_quantity,
+                        SUM(CASE WHEN po.status <> \'cancelled\' THEN poa.allocated_quantity ELSE 0 END) AS allocated_quantity
+                 FROM purchase_order_allocations poa
+                 INNER JOIN purchase_order_items poi
+                   ON poi.id = poa.purchase_order_item_id AND poi.organization_id = poa.organization_id
+                 INNER JOIN purchase_orders po
+                   ON po.id = poi.purchase_order_id AND po.organization_id = poi.organization_id
+                 GROUP BY poa.requisition_item_id, poa.organization_id
+             ) alloc ON alloc.requisition_item_id = ri.id AND alloc.organization_id = ri.organization_id
+             LEFT JOIN (
+                 SELECT requisition_item_id, organization_id,
+                        SUM(allocated_received_quantity) AS received_quantity
+                 FROM delivery_allocations
+                 GROUP BY requisition_item_id, organization_id
+             ) received ON received.requisition_item_id = ri.id AND received.organization_id = ri.organization_id
              WHERE ri.organization_id = :org
-               AND ri.status IN (\'requested\', \'ordered_pending_delivery\', \'on_hold\')
+               AND ri.status IN (\'requested\', \'ordered_pending_delivery\', \'on_hold\', \'delivered\')
                AND EXISTS (
                    SELECT 1 FROM membership_location_access mla
                    WHERE mla.organization_id = r.organization_id
