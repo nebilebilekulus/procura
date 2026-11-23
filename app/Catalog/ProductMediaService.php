@@ -128,8 +128,8 @@ final class ProductMediaService
             throw new InvalidArgumentException('Fotografija nije pravilno poslata.');
         }
         $tmp = $upload['tmp_name'] ?? '';
-        $size = (int) ($upload['size'] ?? 0);
-        if (!is_string($tmp) || !is_uploaded_file($tmp) || $size < 1 || $size > self::MAX_BYTES) {
+        $size = is_string($tmp) && is_file($tmp) ? filesize($tmp) : false;
+        if (!is_string($tmp) || !is_uploaded_file($tmp) || $size === false || $size < 1 || $size > self::MAX_BYTES) {
             throw new InvalidArgumentException('Fotografija mora biti manja od 5 MB.');
         }
         $finfo = new \finfo(FILEINFO_MIME_TYPE);
