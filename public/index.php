@@ -745,6 +745,14 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             $description = trim((string) ($_POST['description'] ?? '')) ?: null;
             $barcode = trim((string) ($_POST['barcode'] ?? '')) ?: null;
 
+            $mediaService = new ProductMediaService();
+            $productImage = $_FILES['product_image'] ?? null;
+            $externalUrl = trim((string) ($_POST['external_url'] ?? '')) ?: null;
+
+            // Validate explicitly supplied optional media before committing product fields.
+            // No selected image is valid and leaves an existing image unchanged.
+            $externalUrl = $mediaService->validateInput($productImage, $externalUrl);
+
             if ($productId !== '') {
                 $existing = array_values(array_filter(
                     $catalog->listProducts($membershipId, $organizationId, false),
@@ -767,13 +775,13 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
                 );
             }
 
-            (new ProductMediaService())->update(
+            $mediaService->update(
                 $membershipId,
                 $organizationId,
                 $savedProductId,
-                $_FILES['product_image'] ?? null,
+                $productImage,
                 isset($_POST['remove_image']) && $_POST['remove_image'] === '1',
-                trim((string) ($_POST['external_url'] ?? '')) ?: null
+                $externalUrl
             );
             redirectTo('/catalog?saved=1');
         } catch (Throwable $exception) {
