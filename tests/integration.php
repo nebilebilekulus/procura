@@ -505,7 +505,8 @@ try {
         . ' bash ' . escapeshellarg(__DIR__ . '/product_media_http.sh')
         . ' ' . escapeshellarg($membershipA)
         . ' ' . escapeshellarg($organizationA)
-        . ' ' . escapeshellarg($productId);
+        . ' ' . escapeshellarg($productId)
+        . ' ' . escapeshellarg($userId);
     $httpMediaPipes = [];
     $httpMediaProcess = proc_open(
         $httpMediaCommand,
