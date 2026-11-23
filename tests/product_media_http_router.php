@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 use Procura\Catalog\ProductMediaService;
 use Procura\Core\Database;
+use Procura\Core\Session;
 
 $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 if ($requestPath === '/catalog/image') {
