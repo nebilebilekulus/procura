@@ -456,6 +456,18 @@ try {
 
     // Product media metadata: URL allowlist, persistence, audit and tenant authorization.
     $media = new ProductMediaService();
+    $assert(
+        'product_media_allows_no_image_and_no_external_url',
+        $media->validateInput(null, null) === null
+        && $media->validateInput(['error' => UPLOAD_ERR_NO_FILE], '') === null
+    );
+    $prevalidatedInvalidUrlRejected = false;
+    try {
+        $media->validateInput(null, 'javascript:alert(1)');
+    } catch (InvalidArgumentException) {
+        $prevalidatedInvalidUrlRejected = true;
+    }
+    $assert('product_media_prevalidation_rejects_invalid_optional_url', $prevalidatedInvalidUrlRejected);
     $media->update($membershipA, $organizationA, $productId, null, false, 'https://example.com/product');
     $mediaRow = $db->prepare(
         'SELECT image_path, external_url FROM products WHERE id = :id AND organization_id = :org'
