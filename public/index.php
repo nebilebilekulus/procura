@@ -760,15 +760,12 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
                 );
             } else {
                 $sku = trim((string) ($_POST['sku'] ?? '')) ?: null;
-                $catalog->createProduct(
+                $savedProductId = $catalog->createProduct(
                     $membershipId, $organizationId, $name, $unitId,
                     $categoryId, $sku, $description, $barcode
                 );
             }
-            $savedProductId = $productId !== '' ? $productId : $catalog->createProduct(
-                $membershipId, $organizationId, $name, $unitId,
-                $categoryId, $sku ?? null, $description, $barcode
-            );
+
             (new ProductMediaService())->update(
                 $membershipId,
                 $organizationId,
