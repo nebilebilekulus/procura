@@ -14,6 +14,20 @@ if ($secret === '' || !hash_equals($secret, (string) ($_SERVER['HTTP_X_PROCURA_T
     return;
 }
 
+$requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+if ($requestPath === '/_test/session' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    Session::start();
+    $_SESSION['user_id'] = (string) ($_POST['user_id'] ?? '');
+    $_SESSION['membership_id'] = (string) ($_POST['membership_id'] ?? '');
+    $_SESSION['organization_id'] = (string) ($_POST['organization_id'] ?? '');
+    echo json_encode(['session_id' => session_id()]);
+    exit;
+}
+if ($requestPath === '/catalog/image') {
+    require dirname(__DIR__) . '/public/index.php';
+    exit;
+}
+
 $membershipId = (string) ($_SERVER['HTTP_X_TEST_MEMBERSHIP'] ?? '');
 $organizationId = (string) ($_SERVER['HTTP_X_TEST_ORGANIZATION'] ?? '');
 $productId = (string) ($_POST['product_id'] ?? $_GET['product_id'] ?? '');
