@@ -36,13 +36,26 @@ The browser UI calls application services through controlled interfaces intended
 
 Every tenant-owned record must carry an organization scope directly or through a rigorously enforced parent relationship. Every read and write derives tenant scope from authenticated membership, never from an organization ID supplied by the browser. Tenant isolation must be tested with at least two organizations before SaaS release.
 
-## Identity and authorization
+## Identity, roles and authorization
 
 - Invite-only account creation for the pilot.
 - Users belong to organizations through memberships.
-- Roles are configurable; permissions are enforced server-side.
+- A role is a reusable set of permissions; a permission represents an application capability; a membership/user is assigned a role; and scope limits where the permission applies.
+- Permissions are enforced server-side on every relevant read and write. Hiding a UI control is not authorization.
 - Location access is explicit and checked on every relevant operation.
-- Platform administration is separate from tenant administration.
+- Functional organizational units/departments must be modeled separately from physical locations when functional managers need cross-location visibility. A requisition may therefore need both a physical destination location and a functional owner/unit, in addition to its requesting membership.
+- Platform-level Master Admin is distinct from organization-level administrator roles. Keep platform-level authority and tenant-level permissions separate so a future Master Admin console can be added without rewriting the authorization model.
+- The initial release implements only the user/role/scope administration necessary for safe operation. Global user overview, privilege assignment UI and configurable role builder are deferred. The future role builder can combine permissions already implemented; it cannot create new technical capabilities without code.
+- Never infer broad visibility for functional managers. Enforce only the explicitly approved scope.
+
+## Catalog media and external references
+
+- Product image and external reference URL are optional product-level attributes.
+- Store uploaded image files in managed private storage, preferably outside the public web root. Persist only a generated storage key/path and metadata in MariaDB; do not store image binary data in the product row.
+- Validate file size and actual image content (not just filename/MIME supplied by the browser); allow a deliberately small set of raster formats and generate safe server-side filenames.
+- Serve images through an application-controlled, authorization-aware route where practical. Do not accept arbitrary filesystem paths from the client.
+- Validate external URLs (allow only http/https) and escape them when rendered. Treat them as untrusted external references; do not fetch remote content or use remote URLs as uploaded images.
+- Keep file replacement/deletion lifecycle explicit so product edits do not orphan files. A missing image must never prevent catalog listing or product use.
 
 ## Data and migrations
 
@@ -53,6 +66,7 @@ Every tenant-owned record must carry an organization scope directly or through a
 - Use transactions for multi-record business operations.
 - Use explicit decimal types for quantities and money; never floating point for financial values.
 - Store timestamps consistently in UTC and render in the organization/user timezone.
+- Keep new columns nullable/optional when the business field is optional; preserve compatibility with existing product records and deployments.
 
 ## Audit and security
 
