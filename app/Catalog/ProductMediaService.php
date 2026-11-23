@@ -161,9 +161,35 @@ final class ProductMediaService
     {
         $configured = Config::get('PRODUCT_IMAGE_STORAGE_PATH');
         $directory = $configured !== null && trim($configured) !== ''
-            ? $configured
+            ? trim($configured)
             : PROCURA_ROOT . '/storage/product-images';
-        return rtrim($directory, DIRECTORY_SEPARATOR);
+
+        // A relative path is ambiguous across web-server working directories.
+        if ($directory === '' || $directory[0] !== DIRECTORY_SEPARATOR) {
+            throw new RuntimeException('Putanja za fotografije mora biti apsolutna.');
+        }
+
+        $directory = rtrim($directory, DIRECTORY_SEPARATOR);
+        if ($directory === '') {
+            $directory = DIRECTORY_SEPARATOR;
+        }
+
+        if (!is_dir($directory) && !mkdir($directory, 0750, true) && !is_dir($directory)) {
+            throw new RuntimeException('Direktorijum za fotografije nije dostupan.');
+        }
+
+        $realDirectory = realpath($directory);
+        $publicRoot = realpath(PROCURA_ROOT . '/public');
+        if ($realDirectory === false || $publicRoot === false) {
+            throw new RuntimeException('Putanja za privatne fotografije nije mogla biti proverena.');
+        }
+
+        $publicPrefix = rtrim($publicRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        if ($realDirectory === $publicRoot || str_starts_with($realDirectory . DIRECTORY_SEPARATOR, $publicPrefix)) {
+            throw new RuntimeException('Fotografije moraju biti sačuvane izvan javnog direktorijuma.');
+        }
+
+        return $realDirectory;
     }
 
     private function deleteStored(string $stored): void
