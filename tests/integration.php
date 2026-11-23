@@ -497,6 +497,34 @@ try {
     );
     $mediaAudit->execute(['org' => $organizationA, 'member' => $membershipA, 'product' => $productId]);
     $assert('product_media_metadata_change_is_audited', (int) $mediaAudit->fetchColumn() === 1);
+
+    // Exercise real multipart uploads through PHP's HTTP SAPI so is_uploaded_file()
+    // and move_uploaded_file() are tested rather than simulated from CLI.
+    $httpMediaCommand = 'PROCURA_TEST_OTHER_MEMBERSHIP=' . escapeshellarg($membershipB)
+        . ' PROCURA_TEST_OTHER_ORGANIZATION=' . escapeshellarg($organizationB)
+        . ' bash ' . escapeshellarg(__DIR__ . '/product_media_http.sh')
+        . ' ' . escapeshellarg($membershipA)
+        . ' ' . escapeshellarg($organizationA)
+        . ' ' . escapeshellarg($productId);
+    $httpMediaPipes = [];
+    $httpMediaProcess = proc_open(
+        $httpMediaCommand,
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $httpMediaPipes,
+        PROCURA_ROOT
+    );
+    if (is_resource($httpMediaProcess)) {
+        fclose($httpMediaPipes[0]);
+        $httpMediaOutput = stream_get_contents($httpMediaPipes[1]) . stream_get_contents($httpMediaPipes[2]);
+        fclose($httpMediaPipes[1]);
+        fclose($httpMediaPipes[2]);
+        $httpMediaExit = proc_close($httpMediaProcess);
+        fwrite(STDOUT, $httpMediaOutput);
+        $assert('product_media_http_multipart_lifecycle_checks', $httpMediaExit === 0);
+    } else {
+        $assert('product_media_http_multipart_lifecycle_checks', false);
+    }
+
     $supplierId = $suppliers->createSupplier(
         $membershipA, $organizationA, 'Test dobavljač', 'SUP-' . bin2hex(random_bytes(3))
     );
