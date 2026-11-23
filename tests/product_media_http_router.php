@@ -4,6 +4,12 @@ declare(strict_types=1);
 use Procura\Catalog\ProductMediaService;
 use Procura\Core\Database;
 
+$requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+if ($requestPath === '/catalog/image') {
+    require dirname(__DIR__) . '/public/index.php';
+    exit;
+}
+
 require dirname(__DIR__) . '/app/bootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -23,11 +29,6 @@ if ($requestPath === '/_test/session' && $_SERVER['REQUEST_METHOD'] === 'POST') 
     echo json_encode(['session_id' => session_id()]);
     exit;
 }
-if ($requestPath === '/catalog/image') {
-    require dirname(__DIR__) . '/public/index.php';
-    exit;
-}
-
 $membershipId = (string) ($_SERVER['HTTP_X_TEST_MEMBERSHIP'] ?? '');
 $organizationId = (string) ($_SERVER['HTTP_X_TEST_ORGANIZATION'] ?? '');
 $productId = (string) ($_POST['product_id'] ?? $_GET['product_id'] ?? '');
