@@ -29,6 +29,7 @@ The repository contains the procurement pilot workflow from catalog and supplier
 - [Architecture](docs/ARCHITECTURE.md)
 - [Product Architecture Document](docs/PAD.md)
 - [Development roadmap](docs/ROADMAP.md)
+- [Project timeline and release notes](docs/CHANGELOG.md)
 - [Deployment](docs/DEPLOYMENT.md)
 - [Testing](docs/TESTING.md)
 - [Catalog import policy](docs/CATALOG_IMPORT.md)
