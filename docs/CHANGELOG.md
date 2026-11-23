@@ -8,7 +8,8 @@ This file records material repository, release and pilot milestones. A merged ch
 - **Production deployment:** deployed the PR #1 application entry-point change by replacing `public/index.php` only. Preserved the previous file as `public/index.php.pre-PR1`; left `.env`, database, `storage`, `vendor` and `.htaccess` untouched.
 - **Production smoke test:** authenticated procurement worklist loaded and displayed existing requisition demand.
 - **Production functional test:** placed the ARO Asepsolik 1 l line on hold. The application confirmed the status update, and the worklist displayed the line as `Na čekanju` with a release action. This test also identified a missing user-facing display of the hold explanation and insufficiently differentiated lifecycle stages.
-- **Next increment opened:** `feature/procurement-status-visibility`. Scope: expose the hold reason, distinguish draft allocations from orders actually sent to suppliers, show partial/full receipt stages, and retain completed lines in a dedicated filter. No database migration is planned for this display-only increment.
+- **PR #2 merged:** procurement worklist now exposes hold reasons and derived lifecycle stages for draft allocation, sent orders, partial/full receipt and completed lines. CI passed on PHP 8.4 and 8.5. Merge commit: `f3a8bb7a806beef4def77a9af4a5e50be9231cd2`.
+- **Deployment status:** PR #2 has not yet been deployed to production; its live behavior remains unverified.
 
 ## Release discipline
 
