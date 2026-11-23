@@ -12,7 +12,7 @@ The application must remain modular and API-first so business rules and the data
 
 ## Repository status
 
-The repository contains the procurement pilot workflow from catalog and supplier setup through requisitions, purchase orders and delivery receiving, with tenant/location authorization, audit history and exact DECIMAL(18,4) quantity arithmetic. CI integration tests pass against MariaDB 10.11 on PHP 8.4 and 8.5. It has not yet been deployed to the hosting account or integrated with a live pilot database.
+The repository contains the procurement pilot workflow from catalog and supplier setup through requisitions, purchase orders and delivery receiving, with tenant/location authorization, audit history and exact DECIMAL(18,4) quantity arithmetic. The initial procurement worklist (PR #1) is deployed to the Be Well pilot hosting and has passed an initial authenticated production smoke/hold-action test. Broader user acceptance at all three locations, backup/restore rehearsal and independent security review remain open. CI integration tests pass against MariaDB 10.11 on PHP 8.4 and 8.5.
 
 ## Core principles
 
@@ -29,6 +29,7 @@ The repository contains the procurement pilot workflow from catalog and supplier
 - [Architecture](docs/ARCHITECTURE.md)
 - [Product Architecture Document](docs/PAD.md)
 - [Development roadmap](docs/ROADMAP.md)
+- [Project timeline and release notes](docs/CHANGELOG.md)
 - [Deployment](docs/DEPLOYMENT.md)
 - [Testing](docs/TESTING.md)
 - [Catalog import policy](docs/CATALOG_IMPORT.md)

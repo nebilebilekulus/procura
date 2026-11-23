@@ -44,7 +44,8 @@
 - [x] Concurrency-safe duplicate-demand protection (CI integration checks passed)
 - [x] Explicit additional-quantity approval and immutable adjustment history (CI integration checks passed)
 - [x] Requisition line state machine and hold/release reasons (CI integration checks passed)
-- [x] Initial procurement worklist (aggregated active demand, location traceability, status/search filters; CI verification pending)
+- [x] Initial procurement worklist (aggregated active demand, location traceability, status/search filters; CI passed and production smoke test completed after PR #1)
+- [ ] Procurement lifecycle visibility (draft allocation, sent order, partial/full receipt stages, visible hold reason; implementation in progress)
 
 ## Stage 4 — Orders and receiving
 - [x] Supplier purchase-order draft and confirmation service (CI integration checks passed; UI pending)
