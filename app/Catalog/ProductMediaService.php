@@ -31,18 +31,7 @@ final class ProductMediaService
             throw new RuntimeException('Nemate dozvolu za izmenu kataloga.');
         }
 
-        $externalUrl = trim((string) ($externalUrl ?? ''));
-        if ($externalUrl !== '') {
-            if (strlen($externalUrl) > 2048
-                || filter_var($externalUrl, FILTER_VALIDATE_URL) === false
-                || !in_array(strtolower((string) parse_url($externalUrl, PHP_URL_SCHEME)), ['http', 'https'], true)
-                || parse_url($externalUrl, PHP_URL_HOST) === null
-            ) {
-                throw new InvalidArgumentException('Unesite ispravnu HTTP ili HTTPS adresu.');
-            }
-        } else {
-            $externalUrl = null;
-        }
+        $externalUrl = $this->validateInput($upload, $externalUrl);
 
         $newPath = null;
         if ($upload !== null && (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
@@ -122,7 +111,29 @@ final class ProductMediaService
         return is_file($path) && is_readable($path) ? $path : null;
     }
 
-    private function storeUpload(array $upload): string
+    public function validateInput(?array $upload, ?string $externalUrl): ?string
+    {
+        $externalUrl = trim((string) ($externalUrl ?? ''));
+        if ($externalUrl !== '') {
+            if (strlen($externalUrl) > 2048
+                || filter_var($externalUrl, FILTER_VALIDATE_URL) === false
+                || !in_array(strtolower((string) parse_url($externalUrl, PHP_URL_SCHEME)), ['http', 'https'], true)
+                || parse_url($externalUrl, PHP_URL_HOST) === null
+            ) {
+                throw new InvalidArgumentException('Unesite ispravnu HTTP ili HTTPS adresu.');
+            }
+        } else {
+            $externalUrl = null;
+        }
+
+        if ($upload !== null && (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            $this->validateUpload($upload);
+        }
+
+        return $externalUrl;
+    }
+
+    private function validateUpload(array $upload): string
     {
         if ((int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
             throw new InvalidArgumentException('Fotografija nije pravilno poslata.');
@@ -132,7 +143,7 @@ final class ProductMediaService
         if (!is_string($tmp) || !is_uploaded_file($tmp) || $size === false || $size < 1 || $size > self::MAX_BYTES) {
             throw new InvalidArgumentException('Fotografija mora biti manja od 5 MB.');
         }
-        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $finfo = new \\finfo(FILEINFO_MIME_TYPE);
         $mime = $finfo->file($tmp);
         if (!is_string($mime) || !isset(self::ALLOWED_MIME[$mime])) {
             throw new InvalidArgumentException('Dozvoljeni formati su JPEG, PNG i WebP.');
@@ -144,13 +155,20 @@ final class ProductMediaService
         ) {
             throw new InvalidArgumentException('Fajl nije ispravna slika ili su dimenzije prevelike.');
         }
+
+        return self::ALLOWED_MIME[$mime];
+    }
+
+    private function storeUpload(array $upload): string
+    {
+        $extension = $this->validateUpload($upload);
         $directory = $this->storageDirectory();
         if (!is_dir($directory) && !mkdir($directory, 0750, true) && !is_dir($directory)) {
             throw new RuntimeException('Direktorijum za fotografije nije dostupan.');
         }
-        $name = bin2hex(random_bytes(24)) . '.' . self::ALLOWED_MIME[$mime];
+        $name = bin2hex(random_bytes(24)) . '.' . $extension;
         $destination = $directory . DIRECTORY_SEPARATOR . $name;
-        if (!move_uploaded_file($tmp, $destination)) {
+        if (!move_uploaded_file($upload['tmp_name'], $destination)) {
             throw new RuntimeException('Fotografija nije mogla biti sačuvana.');
         }
         @chmod($destination, 0640);
