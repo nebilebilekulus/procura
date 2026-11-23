@@ -35,7 +35,7 @@ After migrations and seeds have been applied, create the first administrator usi
 
 ## Current status
 
-The application includes the initial procurement workflow through receiving. PR #1 (procurement worklist hold/release actions and location-separated export) was merged to `main` and deployed to the Be Well pilot hosting on 2026-11-23 by replacing `public/index.php` only; the prior file was retained as `index.php.pre-PR1`. The production procurement page loaded successfully and the hold action changed the line state as expected. The next acceptance increment is visibility of hold reasons and the distinct procurement lifecycle stages. CI integration tests pass against MariaDB 10.11 on PHP 8.4 and 8.5; exact DECIMAL(18,4) arithmetic is covered by boundary tests. Backup/restore rehearsal, broader authenticated user acceptance at all three locations and independent security review remain release gates.
+The initial procurement worklist (PR #1) was merged to `main` and deployed to the Be Well pilot hosting on 2026-11-23 by replacing `public/index.php` only; the prior file was retained as `index.php.pre-PR1`. The production procurement page loaded successfully and the hold action changed the line state as expected. PR #2 (visible hold reasons and derived procurement lifecycle stages) is merged to `main` and passed CI on PHP 8.4 and 8.5, but is not yet deployed or functionally verified in production. No database migration is planned for this display-focused increment. Backup/restore rehearsal, broader authenticated user acceptance at all three locations and independent security review remain release gates.
 
 ## Health checks
 
