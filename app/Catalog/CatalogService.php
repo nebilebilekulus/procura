@@ -237,7 +237,7 @@ final class CatalogService
     {
         $this->authorize($membershipId, $organizationId, 'catalog.view');
 
-        $sql = 'SELECT p.id, p.sku, p.name, p.description, p.barcode, p.is_active,
+        $sql = 'SELECT p.id, p.sku, p.name, p.description, p.barcode, p.image_path, p.external_url, p.is_active,
                        p.category_id, c.name AS category_name,
                        p.base_unit_id, u.code AS unit_code, u.name AS unit_name, u.symbol AS unit_symbol
                 FROM products p
