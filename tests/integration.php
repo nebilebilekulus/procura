@@ -8,6 +8,7 @@ use Procura\Core\Config;
 use Procura\Core\Database;
 use Procura\Catalog\CatalogService;
 use Procura\Catalog\CatalogImportService;
+use Procura\Catalog\ProductMediaService;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -452,6 +453,50 @@ try {
     $productId = $catalog->createProduct(
         $membershipA, $organizationA, 'Test proizvod', $unitId, $categoryId, 'SKU-' . bin2hex(random_bytes(3))
     );
+
+    // Product media metadata: URL allowlist, persistence, audit and tenant authorization.
+    $media = new ProductMediaService();
+    $media->update($membershipA, $organizationA, $productId, null, false, 'https://example.com/product');
+    $mediaRow = $db->prepare(
+        'SELECT image_path, external_url FROM products WHERE id = :id AND organization_id = :org'
+    );
+    $mediaRow->execute(['id' => $productId, 'org' => $organizationA]);
+    $mediaData = $mediaRow->fetch();
+    $assert(
+        'product_media_accepts_and_persists_https_reference',
+        $mediaData !== false && $mediaData['image_path'] === null
+        && $mediaData['external_url'] === 'https://example.com/product'
+    );
+    $invalidMediaUrlRejected = false;
+    try {
+        $media->update($membershipA, $organizationA, $productId, null, false, 'javascript:alert(1)');
+    } catch (InvalidArgumentException) {
+        $invalidMediaUrlRejected = true;
+    }
+    $mediaRow->execute(['id' => $productId, 'org' => $organizationA]);
+    $mediaAfterInvalidUrl = $mediaRow->fetch();
+    $assert(
+        'product_media_rejects_non_http_url_without_mutation',
+        $invalidMediaUrlRejected && $mediaAfterInvalidUrl['external_url'] === 'https://example.com/product'
+    );
+    $assert(
+        'product_media_without_image_returns_no_path',
+        $media->authorizedImagePath($membershipA, $organizationA, $productId) === null
+    );
+    $crossTenantImageDenied = false;
+    try {
+        $media->authorizedImagePath($membershipB, $organizationB, $productId);
+    } catch (RuntimeException) {
+        $crossTenantImageDenied = true;
+    }
+    $assert('product_media_image_access_requires_catalog_permission_and_tenant_scope', $crossTenantImageDenied);
+    $mediaAudit = $db->prepare(
+        'SELECT COUNT(*) FROM audit_logs
+         WHERE organization_id = :org AND actor_membership_id = :member
+           AND entity_id = :product AND action = \'catalog.product.media_updated\''
+    );
+    $mediaAudit->execute(['org' => $organizationA, 'member' => $membershipA, 'product' => $productId]);
+    $assert('product_media_metadata_change_is_audited', (int) $mediaAudit->fetchColumn() === 1);
     $supplierId = $suppliers->createSupplier(
         $membershipA, $organizationA, 'Test dobavljač', 'SUP-' . bin2hex(random_bytes(3))
     );
