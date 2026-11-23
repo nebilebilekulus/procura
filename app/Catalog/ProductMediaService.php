@@ -1,0 +1,176 @@
+<?php
+declare(strict_types=1);
+
+namespace Procura\Catalog;
+
+use InvalidArgumentException;
+use Procura\Audit\AuditLogger;
+use Procura\Auth\Authorization;
+use Procura\Core\Config;
+use Procura\Core\Database;
+use RuntimeException;
+
+final class ProductMediaService
+{
+    private const MAX_BYTES = 5242880;
+    private const ALLOWED_MIME = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+    ];
+
+    public function update(
+        string $membershipId,
+        string $organizationId,
+        string $productId,
+        ?array $upload,
+        bool $removeImage,
+        ?string $externalUrl
+    ): void {
+        if (!Authorization::allows($membershipId, $organizationId, 'catalog.manage')) {
+            throw new RuntimeException('Nemate dozvolu za izmenu kataloga.');
+        }
+
+        $externalUrl = trim((string) ($externalUrl ?? ''));
+        if ($externalUrl !== '') {
+            if (strlen($externalUrl) > 2048
+                || filter_var($externalUrl, FILTER_VALIDATE_URL) === false
+                || !in_array(strtolower((string) parse_url($externalUrl, PHP_URL_SCHEME)), ['http', 'https'], true)
+                || parse_url($externalUrl, PHP_URL_HOST) === null
+            ) {
+                throw new InvalidArgumentException('Unesite ispravnu HTTP ili HTTPS adresu.');
+            }
+        } else {
+            $externalUrl = null;
+        }
+
+        $newPath = null;
+        if ($upload !== null && (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            $newPath = $this->storeUpload($upload);
+        }
+
+        $db = Database::connection();
+        $oldPath = null;
+        try {
+            $db->beginTransaction();
+            $find = $db->prepare(
+                'SELECT image_path, external_url FROM products
+                 WHERE id = :id AND organization_id = :organization_id FOR UPDATE'
+            );
+            $find->execute(['id' => $productId, 'organization_id' => $organizationId]);
+            $before = $find->fetch();
+            if (!$before) {
+                throw new InvalidArgumentException('Proizvod nije pronađen u ovoj organizaciji.');
+            }
+            $oldPath = $before['image_path'] ?: null;
+            $imagePath = $newPath ?? ($removeImage ? null : $oldPath);
+
+            $update = $db->prepare(
+                'UPDATE products SET image_path = :image_path, external_url = :external_url,
+                 updated_at = UTC_TIMESTAMP()
+                 WHERE id = :id AND organization_id = :organization_id'
+            );
+            $update->execute([
+                'image_path' => $imagePath,
+                'external_url' => $externalUrl,
+                'id' => $productId,
+                'organization_id' => $organizationId,
+            ]);
+            AuditLogger::record(
+                $organizationId,
+                $membershipId,
+                'catalog.product.media_updated',
+                'product',
+                $productId,
+                ['image_path' => $oldPath, 'external_url' => $before['external_url']],
+                ['image_path' => $imagePath, 'external_url' => $externalUrl]
+            );
+            $db->commit();
+
+            if ($oldPath !== null && $oldPath !== $imagePath) {
+                $this->deleteStored($oldPath);
+            }
+        } catch (\Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            if ($newPath !== null) {
+                $this->deleteStored($newPath);
+            }
+            throw $exception;
+        }
+    }
+
+    public function authorizedImagePath(
+        string $membershipId,
+        string $organizationId,
+        string $productId
+    ): ?string {
+        if (!Authorization::allows($membershipId, $organizationId, 'catalog.view')) {
+            throw new RuntimeException('Nemate dozvolu za pregled kataloga.');
+        }
+        $query = Database::connection()->prepare(
+            'SELECT image_path FROM products
+             WHERE id = :id AND organization_id = :organization_id AND is_active = 1'
+        );
+        $query->execute(['id' => $productId, 'organization_id' => $organizationId]);
+        $stored = $query->fetchColumn();
+        if (!is_string($stored) || $stored === '') {
+            return null;
+        }
+        $path = $this->storageDirectory() . DIRECTORY_SEPARATOR . basename($stored);
+        return is_file($path) && is_readable($path) ? $path : null;
+    }
+
+    private function storeUpload(array $upload): string
+    {
+        if ((int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            throw new InvalidArgumentException('Fotografija nije pravilno poslata.');
+        }
+        $tmp = $upload['tmp_name'] ?? '';
+        $size = (int) ($upload['size'] ?? 0);
+        if (!is_string($tmp) || !is_uploaded_file($tmp) || $size < 1 || $size > self::MAX_BYTES) {
+            throw new InvalidArgumentException('Fotografija mora biti manja od 5 MB.');
+        }
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $mime = $finfo->file($tmp);
+        if (!is_string($mime) || !isset(self::ALLOWED_MIME[$mime])) {
+            throw new InvalidArgumentException('Dozvoljeni formati su JPEG, PNG i WebP.');
+        }
+        $image = @getimagesize($tmp);
+        if ($image === false || ($image['mime'] ?? '') !== $mime
+            || (int) $image[0] < 1 || (int) $image[1] < 1
+            || (int) $image[0] > 6000 || (int) $image[1] > 6000
+        ) {
+            throw new InvalidArgumentException('Fajl nije ispravna slika ili su dimenzije prevelike.');
+        }
+        $directory = $this->storageDirectory();
+        if (!is_dir($directory) && !mkdir($directory, 0750, true) && !is_dir($directory)) {
+            throw new RuntimeException('Direktorijum za fotografije nije dostupan.');
+        }
+        $name = bin2hex(random_bytes(24)) . '.' . self::ALLOWED_MIME[$mime];
+        $destination = $directory . DIRECTORY_SEPARATOR . $name;
+        if (!move_uploaded_file($tmp, $destination)) {
+            throw new RuntimeException('Fotografija nije mogla biti sačuvana.');
+        }
+        @chmod($destination, 0640);
+        return $name;
+    }
+
+    private function storageDirectory(): string
+    {
+        $configured = Config::get('PRODUCT_IMAGE_STORAGE_PATH');
+        $directory = $configured !== null && trim($configured) !== ''
+            ? $configured
+            : PROCURA_ROOT . '/storage/product-images';
+        return rtrim($directory, DIRECTORY_SEPARATOR);
+    }
+
+    private function deleteStored(string $stored): void
+    {
+        $path = $this->storageDirectory() . DIRECTORY_SEPARATOR . basename($stored);
+        if (is_file($path)) {
+            @unlink($path);
+        }
+    }
+}
