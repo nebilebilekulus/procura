@@ -10,6 +10,7 @@ use Procura\Core\Html;
 use Procura\Core\Session;
 use Procura\Catalog\CatalogService;
 use Procura\Catalog\CatalogImportService;
+use Procura\Catalog\ProductMediaService;
 use Procura\Suppliers\SupplierService;
 use Procura\Requisitions\RequisitionService;
 use Procura\Purchasing\PurchaseOrderService;
@@ -673,7 +674,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
 }
 
 // Product catalog administration.
-if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true)) {
+if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catalog/image'], true)) {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
     }
@@ -698,6 +699,38 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
     $organizationId = (string) $activeMembership['organization_id'];
     $catalog = new CatalogService();
 
+    if ($path === '/catalog/image' && $method === 'GET') {
+        try {
+            $productId = trim((string) ($_GET['id'] ?? ''));
+            if ($productId === '') {
+                http_response_code(404);
+                exit;
+            }
+            $imagePath = (new ProductMediaService())->authorizedImagePath(
+                $membershipId, $organizationId, $productId
+            );
+            if ($imagePath === null) {
+                http_response_code(404);
+                exit;
+            }
+            $finfo = new finfo(FILEINFO_MIME_TYPE);
+            $mime = $finfo->file($imagePath);
+            if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+                http_response_code(404);
+                exit;
+            }
+            header('Content-Type: ' . $mime);
+            header('Content-Length: ' . (string) filesize($imagePath));
+            header('Cache-Control: private, max-age=300');
+            header('X-Content-Type-Options: nosniff');
+            readfile($imagePath);
+            exit;
+        } catch (Throwable $exception) {
+            http_response_code(404);
+            exit;
+        }
+    }
+
     if ($path !== '/catalog' && !Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
         renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p><p><a href="/catalog">Nazad na šifarnik</a></p>');
@@ -712,6 +745,14 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
             $description = trim((string) ($_POST['description'] ?? '')) ?: null;
             $barcode = trim((string) ($_POST['barcode'] ?? '')) ?: null;
 
+            $mediaService = new ProductMediaService();
+            $productImage = $_FILES['product_image'] ?? null;
+            $externalUrl = trim((string) ($_POST['external_url'] ?? '')) ?: null;
+
+            // Validate explicitly supplied optional media before committing product fields.
+            // No selected image is valid and leaves an existing image unchanged.
+            $externalUrl = $mediaService->validateInput($productImage, $externalUrl);
+
             if ($productId !== '') {
                 $existing = array_values(array_filter(
                     $catalog->listProducts($membershipId, $organizationId, false),
@@ -725,13 +766,23 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
                     $membershipId, $organizationId, $productId, $name, $unitId,
                     $categoryId, $existing['sku'], $description, $barcode
                 );
+                $savedProductId = $productId;
             } else {
                 $sku = trim((string) ($_POST['sku'] ?? '')) ?: null;
-                $catalog->createProduct(
+                $savedProductId = $catalog->createProduct(
                     $membershipId, $organizationId, $name, $unitId,
                     $categoryId, $sku, $description, $barcode
                 );
             }
+
+            $mediaService->update(
+                $membershipId,
+                $organizationId,
+                $savedProductId,
+                $productImage,
+                isset($_POST['remove_image']) && $_POST['remove_image'] === '1',
+                $externalUrl
+            );
             redirectTo('/catalog?saved=1');
         } catch (Throwable $exception) {
             redirectTo('/catalog?error=' . rawurlencode($exception->getMessage()));
@@ -794,7 +845,14 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
 
         $rows = '';
         foreach ($allProducts as $product) {
-            $rows .= '<tr><td>' . Html::escape((string) ($product['sku'] ?? '—')) . '</td><td><strong>' . Html::escape((string) $product['name']) . '</strong><div class="muted">' . Html::escape((string) ($product['description'] ?? '')) . '</div></td><td>' . Html::escape((string) ($product['category_name'] ?? '—')) . '</td><td>' . Html::escape((string) $product['unit_symbol']) . '</td><td><span class="status">Aktivan</span></td><td>' .
+            $media = '';
+            if (!empty($product['image_path'])) {
+                $media .= '<div><img src="/catalog/image?id=' . rawurlencode((string) $product['id']) . '" alt="" loading="lazy" style="width:56px;height:56px;object-fit:contain"></div>';
+            }
+            if (!empty($product['external_url'])) {
+                $media .= '<div><a href="' . Html::escape((string) $product['external_url']) . '" target="_blank" rel="noopener noreferrer">Spoljni link</a></div>';
+            }
+            $rows .= '<tr><td>' . Html::escape((string) ($product['sku'] ?? '—')) . '</td><td>' . $media . '<strong>' . Html::escape((string) $product['name']) . '</strong><div class="muted">' . Html::escape((string) ($product['description'] ?? '')) . '</div></td><td>' . Html::escape((string) ($product['category_name'] ?? '—')) . '</td><td>' . Html::escape((string) $product['unit_symbol']) . '</td><td><span class="status">Aktivan</span></td><td>' .
                 ($canManage ? '<div class="actions"><a href="/catalog?edit=' . rawurlencode((string) $product['id']) . '">Izmeni</a><form method="post" action="/catalog/deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="product_id" value="' . Html::escape((string) $product['id']) . '"><button class="inline danger" type="submit">Deaktiviraj</button></form></div>' : '—') .
                 '</td></tr>';
         }
@@ -808,7 +866,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
         $editForm = '';
         if ($canManage) {
             $editForm = '<section class="panel"><h2>' . ($editing ? 'Izmena proizvoda' : 'Novi proizvod') . '</h2>
-                <form method="post" action="/catalog/save">
+                <form method="post" action="/catalog/save" enctype="multipart/form-data">
                 <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
                 <input type="hidden" name="product_id" value="' . Html::escape((string) ($editing['id'] ?? '')) . '">
                 <div class="grid">
@@ -819,6 +877,8 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate'], true))
                 <div class="field"><label for="barcode">Barkod</label><input id="barcode" name="barcode" maxlength="80" value="' . Html::escape((string) ($editing['barcode'] ?? '')) . '"></div>
                 </div>
                 <div class="field"><label for="description">Opis / napomena</label><input id="description" name="description" maxlength="500" value="' . Html::escape((string) ($editing['description'] ?? '')) . '"></div>
+                <div class="field"><label for="product_image">Fotografija proizvoda (JPEG, PNG ili WebP; do 5 MB)</label><input id="product_image" name="product_image" type="file" accept="image/jpeg,image/png,image/webp">' . (!empty($editing['image_path']) ? '<p class="muted">Postoji fotografija. <label><input type="checkbox" name="remove_image" value="1"> Ukloni postojeću fotografiju</label></p>' : '') . '</div>
+                <div class="field"><label for="external_url">Eksterni link proizvoda</label><input id="external_url" name="external_url" type="url" maxlength="2048" placeholder="https://..." value="' . Html::escape((string) ($editing['external_url'] ?? '')) . '"></div>
                 <div class="actions"><button class="inline" type="submit">' . ($editing ? 'Sačuvaj izmene' : 'Dodaj proizvod') . '</button>' . ($editing ? '<a class="link" href="/catalog">Odustani</a>' : '') . '</div>
                 </form></section>';
         }

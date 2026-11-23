@@ -8,6 +8,7 @@ use Procura\Core\Config;
 use Procura\Core\Database;
 use Procura\Catalog\CatalogService;
 use Procura\Catalog\CatalogImportService;
+use Procura\Catalog\ProductMediaService;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -452,6 +453,118 @@ try {
     $productId = $catalog->createProduct(
         $membershipA, $organizationA, 'Test proizvod', $unitId, $categoryId, 'SKU-' . bin2hex(random_bytes(3))
     );
+
+    // Product media metadata: URL allowlist, persistence, audit and tenant authorization.
+    $media = new ProductMediaService();
+    $assert(
+        'product_media_allows_no_image_and_no_external_url',
+        $media->validateInput(null, null) === null
+        && $media->validateInput(['error' => UPLOAD_ERR_NO_FILE], '') === null
+    );
+    $prevalidatedInvalidUrlRejected = false;
+    try {
+        $media->validateInput(null, 'javascript:alert(1)');
+    } catch (InvalidArgumentException) {
+        $prevalidatedInvalidUrlRejected = true;
+    }
+    $assert('product_media_prevalidation_rejects_invalid_optional_url', $prevalidatedInvalidUrlRejected);
+    $media->update($membershipA, $organizationA, $productId, null, false, 'https://example.com/product');
+    $mediaRow = $db->prepare(
+        'SELECT image_path, external_url FROM products WHERE id = :id AND organization_id = :org'
+    );
+    $mediaRow->execute(['id' => $productId, 'org' => $organizationA]);
+    $mediaData = $mediaRow->fetch();
+    $assert(
+        'product_media_accepts_and_persists_https_reference',
+        $mediaData !== false && $mediaData['image_path'] === null
+        && $mediaData['external_url'] === 'https://example.com/product'
+    );
+    $invalidMediaUrlRejected = false;
+    try {
+        $media->update($membershipA, $organizationA, $productId, null, false, 'javascript:alert(1)');
+    } catch (InvalidArgumentException) {
+        $invalidMediaUrlRejected = true;
+    }
+    $mediaRow->execute(['id' => $productId, 'org' => $organizationA]);
+    $mediaAfterInvalidUrl = $mediaRow->fetch();
+    $assert(
+        'product_media_rejects_non_http_url_without_mutation',
+        $invalidMediaUrlRejected && $mediaAfterInvalidUrl['external_url'] === 'https://example.com/product'
+    );
+    $assert(
+        'product_media_without_image_returns_no_path',
+        $media->authorizedImagePath($membershipA, $organizationA, $productId) === null
+    );
+
+    // A configured image directory inside the public document root must be rejected.
+    $configValues = new ReflectionProperty(Config::class, 'values');
+    $configValues->setAccessible(true);
+    $originalConfig = $configValues->getValue();
+    $unsafeDirectory = PROCURA_ROOT . '/public/.procura-test-product-images';
+    $configValues->setValue(null, array_merge($originalConfig, [
+        'PRODUCT_IMAGE_STORAGE_PATH' => $unsafeDirectory,
+    ]));
+    $db->prepare(
+        'UPDATE products SET image_path = :image_path WHERE id = :id AND organization_id = :org'
+    )->execute(['image_path' => 'unsafe-test.jpg', 'id' => $productId, 'org' => $organizationA]);
+    $unsafeStorageRejected = false;
+    try {
+        $media->authorizedImagePath($membershipA, $organizationA, $productId);
+    } catch (RuntimeException $exception) {
+        $unsafeStorageRejected = str_contains($exception->getMessage(), 'izvan javnog direktorijuma');
+    } finally {
+        $db->prepare(
+            'UPDATE products SET image_path = NULL WHERE id = :id AND organization_id = :org'
+        )->execute(['id' => $productId, 'org' => $organizationA]);
+        $configValues->setValue(null, $originalConfig);
+        if (is_dir($unsafeDirectory)) {
+            rmdir($unsafeDirectory);
+        }
+    }
+    $assert('product_media_rejects_storage_inside_public_document_root', $unsafeStorageRejected);
+    $crossTenantImageDenied = false;
+    try {
+        $media->authorizedImagePath($membershipB, $organizationB, $productId);
+    } catch (RuntimeException) {
+        $crossTenantImageDenied = true;
+    }
+    $assert('product_media_image_access_requires_catalog_permission_and_tenant_scope', $crossTenantImageDenied);
+    $mediaAudit = $db->prepare(
+        'SELECT COUNT(*) FROM audit_logs
+         WHERE organization_id = :org AND actor_membership_id = :member
+           AND entity_id = :product AND action = \'catalog.product.media_updated\''
+    );
+    $mediaAudit->execute(['org' => $organizationA, 'member' => $membershipA, 'product' => $productId]);
+    $assert('product_media_metadata_change_is_audited', (int) $mediaAudit->fetchColumn() === 1);
+
+    // Exercise real multipart uploads through PHP's HTTP SAPI so is_uploaded_file()
+    // and move_uploaded_file() are tested rather than simulated from CLI.
+    $httpMediaCommand = 'PROCURA_TEST_OTHER_MEMBERSHIP=' . escapeshellarg($membershipB)
+        . ' PROCURA_TEST_OTHER_ORGANIZATION=' . escapeshellarg($organizationB)
+        . ' bash ' . escapeshellarg(__DIR__ . '/product_media_http.sh')
+        . ' ' . escapeshellarg($membershipA)
+        . ' ' . escapeshellarg($organizationA)
+        . ' ' . escapeshellarg($productId)
+        . ' ' . escapeshellarg($userId);
+    $httpMediaPipes = [];
+    $httpMediaProcess = proc_open(
+        $httpMediaCommand,
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $httpMediaPipes,
+        PROCURA_ROOT
+    );
+    if (is_resource($httpMediaProcess)) {
+        fclose($httpMediaPipes[0]);
+        $httpMediaOutput = stream_get_contents($httpMediaPipes[1]) . stream_get_contents($httpMediaPipes[2]);
+        fclose($httpMediaPipes[1]);
+        fclose($httpMediaPipes[2]);
+        $httpMediaExit = proc_close($httpMediaProcess);
+        fwrite(STDOUT, $httpMediaOutput);
+        $assert('product_media_http_multipart_lifecycle_checks', $httpMediaExit === 0);
+    } else {
+        $assert('product_media_http_multipart_lifecycle_checks', false);
+    }
+
     $supplierId = $suppliers->createSupplier(
         $membershipA, $organizationA, 'Test dobavljač', 'SUP-' . bin2hex(random_bytes(3))
     );

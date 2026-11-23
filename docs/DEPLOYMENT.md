@@ -29,6 +29,12 @@
 - Configure PHP upload limits (`upload_max_filesize` and `post_max_size`) to at least 10 MB plus multipart overhead.
 - Apply migration 0004 before opening the catalog import screen.
 
+## Product images
+
+- Product images are stored in `storage/product-images` by default, outside the public document root. The PHP process needs write access to this directory; files are served only through the authenticated `/catalog/image` route.
+- To use a separate private directory, set `PRODUCT_IMAGE_STORAGE_PATH` in the private `.env` file to an absolute path outside the public document root. Keep the directory non-public and writable by PHP.
+- Allowed uploads: JPEG, PNG and WebP, maximum 5 MB and maximum 6000 × 6000 pixels. The application verifies MIME and image content server-side. Do not make `storage/product-images` publicly accessible.
+
 ## First administrator
 
 After migrations and seeds have been applied, create the first administrator using the CLI-only script documented in [Seed data](../database/seeds/README.md). Do not create an administrator by inserting a raw password hash manually.
