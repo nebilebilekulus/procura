@@ -1,5 +1,13 @@
 # PROCURA — Development roadmap
 
+## Delivery principle
+
+The immediate objective is to put a reliable, usable first release into live operation as soon as practical, observe real workflows at the pilot locations, and fix the issues that appear. Avoid expanding scope with administration screens or speculative features before the operational procurement flow works end to end.
+
+Keep the architecture extensible where this prevents expensive rework (identity, authorization, organizational scope, media storage and migrations), but defer non-essential UI and advanced administration.
+
+A feature is not complete merely because code exists: distinguish implementation, CI verification, production deployment and user acceptance.
+
 ## Stage 0 — Foundation
 - [x] Repository and documentation
 - [x] Runtime/bootstrap and configuration
@@ -17,6 +25,10 @@
 - [ ] End-to-end authentication and tenant-isolation tests (DB integration and authenticated HTTP execution pending)
 - [x] Anonymous HTTP smoke test script with route, cookie and CSRF checks (execution pending)
 - [x] Audit log schema and append-only application writer (integration tests pending)
+- [ ] Confirm and implement the pilot role/scope matrix: employee, café/location manager, functional/system manager, procurement and organization administrator
+- [ ] Add functional organizational units/departments as a scope dimension alongside locations, where required by the approved pilot rules
+- [ ] Preserve a platform-level Master Admin capability in the authorization model, separate from organization roles; defer its administration UI until after the first operational release
+- [ ] Later: Master Admin user overview, role/permission assignment and configurable role builder; not MVP launch blockers
 
 ## Stage 2 — Catalog and suppliers
 - [x] Initial tenant-scoped category and product service (database integration tests pending)
@@ -36,6 +48,9 @@
 - [x] Initial row validation and batch preview (unit/category/duplicate checks; runtime verification pending)
 - [x] Explicit row mapping, version-bound approval and transactional live apply (runtime verification pending)
 - [ ] MariaDB integration tests for catalog permissions, tenant isolation, uniqueness and unit conversions
+- [ ] Add optional product image and optional external product/reference URL, retaining the existing product note
+- [ ] Validate uploaded image type/size, store files privately (outside public web root where possible), and serve through an authorized application route; store only the managed file reference/path in the database
+- [ ] Validate external URL scheme and render it safely; do not fetch remote images automatically or make the URL a trusted source
 
 ## Stage 3 — Requisitions
 - [x] Domain rules documented in docs/REQUISITIONS.md (line-level statuses, duplicate key, quantity exception, authorization and audit)
@@ -55,13 +70,24 @@
 - [x] Shared exact DECIMAL(18,4) arithmetic across requisitions, purchasing, receiving and procurement UI; boundary tests passed on PHP 8.4 and 8.5
 - [x] Initial receiving screen: outstanding orders, delivery-note metadata, partial quantities, allocation to original requisitions and discrepancy notes (CI run 84 passed on PHP 8.4 and 8.5)
 - [ ] Audit trail and basic reports
+- [ ] End-to-end operational verification of requisition → procurement → order → partial/full receiving → closure
 
-## Stage 5 — Pilot hardening
+## Stage 5 — First operational release and pilot hardening
+- [ ] Deploy PR #2 and verify lifecycle/hold-reason behavior in production
+- [ ] Complete remaining blocking UI and authorization gaps identified by the role/scope review
+- [ ] Verify catalog image and URL workflows after implementation
 - [ ] Security review (initial receiving review documented; exact DECIMAL(18,4) arithmetic remediation passed CI on PHP 8.4 and 8.5; independent review and acceptance remain)
 - [ ] Backup/restore rehearsal
 - [ ] Performance checks
 - [ ] User acceptance testing at all three pilot locations
-- [ ] Operational documentation
+- [ ] Operational documentation and short staff instructions
+- [ ] Record pilot defects and prioritize fixes from actual usage
+
+## Later release — Administration and expansion
+- [ ] Master Admin interface for global user overview and account lifecycle
+- [ ] Master Admin role/permission assignment UI
+- [ ] Configurable role builder using permissions already supported by the application
+- [ ] Further organization-wide reporting and administration, based on pilot needs
 
 ## Future evolution
 - Supplier calendars and minimum order rules
@@ -71,4 +97,6 @@
 - Next.js + PostgreSQL migration
 - Multi-tenant SaaS commercialization
 
-A stage is complete only when its acceptance tests pass. Code written is not the same as a feature implemented, deployed or tested.
+## Release gate
+
+The first operational release is ready only when the critical workflow can be completed by the intended roles, tenant/location/functional scopes are enforced server-side, no critical security or data-integrity issue remains, and the workflow has been exercised in production with pilot users. CI success alone is not a release.
