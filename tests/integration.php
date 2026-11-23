@@ -505,6 +505,9 @@ try {
             'UPDATE products SET image_path = NULL WHERE id = :id AND organization_id = :org'
         )->execute(['id' => $productId, 'org' => $organizationA]);
         $configValues->setValue(null, $originalConfig);
+        if (is_dir($unsafeDirectory)) {
+            rmdir($unsafeDirectory);
+        }
     }
     $assert('product_media_rejects_storage_inside_public_document_root', $unsafeStorageRejected);
     $crossTenantImageDenied = false;
