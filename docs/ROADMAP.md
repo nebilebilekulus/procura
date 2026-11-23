@@ -30,6 +30,26 @@ A feature is not complete merely because code exists: distinguish implementation
 - [ ] Preserve a platform-level Master Admin capability in the authorization model, separate from organization roles; defer its administration UI until after the first operational release
 - [ ] Later: Master Admin user overview, role/permission assignment and configurable role builder; not MVP launch blockers
 
+## Approved authorization and organizational-scope decisions
+
+The following rule is approved for the role/scope design; implementation and the complete pilot matrix are still pending.
+
+- A user's job title is descriptive only. It must never grant permissions by itself.
+- Keep **role**, **organizational scope** and **additional privileges** as separate concepts:
+  - Role defines the actions a user may perform.
+  - Organizational scope defines the locations and/or functional organizational units to which those actions apply.
+  - Additional privileges grant narrowly defined capabilities beyond the default scope and must be explicitly assigned.
+- A functional/system manager sees requisitions from their assigned functional organizational unit(s) by default, across physical locations where those units operate.
+- An authorized organization administrator may additionally grant that manager organization-wide requisition visibility. This is an explicit read-scope privilege, not an automatic consequence of a title or role.
+- Organization-wide visibility does **not** grant permission to edit/manage requisitions, administer the catalog or suppliers, create/confirm central purchase orders, receive deliveries, or view restricted purchasing/financial data. Those actions require their own permissions.
+- Café/location managers retain their separate location-based operational authority, including the agreed ability to administer requisitions/orders within their authorized location scope.
+- Ordinary users can create requisitions and view only their own requisitions, subject to tenant and applicable organizational constraints.
+- Each requisition must retain both its physical destination location and its functional organizational unit, as well as its submitting user. This allows functional managers to follow their unit across locations without merging or losing location-level allocation.
+- The future Admin panel must support explicit assignment/revocation of additional privileges and show who granted them. Until that UI exists, do not simulate the capability through job titles or broad role defaults.
+- Authorization must be enforced server-side in service/query layers, not only by hiding UI controls. Tests must cover default functional scope, explicitly granted organization-wide read scope, cross-tenant isolation, and the separation between read visibility and management actions.
+
+Suggested permission key for the future narrow privilege: `requisition.view_organization`. Treat this as a design identifier, not an implemented permission until it is added with migration/seed, service enforcement and tests.
+
 ## Stage 2 — Catalog and suppliers
 - [x] Initial tenant-scoped category and product service (database integration tests pending)
 - [x] Unit-of-measure reference lookup
