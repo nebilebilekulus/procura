@@ -758,6 +758,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
                     $membershipId, $organizationId, $productId, $name, $unitId,
                     $categoryId, $existing['sku'], $description, $barcode
                 );
+                $savedProductId = $productId;
             } else {
                 $sku = trim((string) ($_POST['sku'] ?? '')) ?: null;
                 $savedProductId = $catalog->createProduct(
@@ -836,7 +837,14 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
 
         $rows = '';
         foreach ($allProducts as $product) {
-            $rows .= '<tr><td>' . Html::escape((string) ($product['sku'] ?? '—')) . '</td><td><strong>' . Html::escape((string) $product['name']) . '</strong><div class="muted">' . Html::escape((string) ($product['description'] ?? '')) . '</div></td><td>' . Html::escape((string) ($product['category_name'] ?? '—')) . '</td><td>' . Html::escape((string) $product['unit_symbol']) . '</td><td><span class="status">Aktivan</span></td><td>' .
+            $media = '';
+            if (!empty($product['image_path'])) {
+                $media .= '<div><img src="/catalog/image?id=' . rawurlencode((string) $product['id']) . '" alt="" loading="lazy" style="width:56px;height:56px;object-fit:contain"></div>';
+            }
+            if (!empty($product['external_url'])) {
+                $media .= '<div><a href="' . Html::escape((string) $product['external_url']) . '" target="_blank" rel="noopener noreferrer">Spoljni link</a></div>';
+            }
+            $rows .= '<tr><td>' . Html::escape((string) ($product['sku'] ?? '—')) . '</td><td>' . $media . '<strong>' . Html::escape((string) $product['name']) . '</strong><div class="muted">' . Html::escape((string) ($product['description'] ?? '')) . '</div></td><td>' . Html::escape((string) ($product['category_name'] ?? '—')) . '</td><td>' . Html::escape((string) $product['unit_symbol']) . '</td><td><span class="status">Aktivan</span></td><td>'
                 ($canManage ? '<div class="actions"><a href="/catalog?edit=' . rawurlencode((string) $product['id']) . '">Izmeni</a><form method="post" action="/catalog/deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="product_id" value="' . Html::escape((string) $product['id']) . '"><button class="inline danger" type="submit">Deaktiviraj</button></form></div>' : '—') .
                 '</td></tr>';
         }
