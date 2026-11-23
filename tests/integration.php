@@ -606,6 +606,17 @@ try {
         $membershipA, $organizationA, $createdRequisition['item_ids'][0], 'awaiting_confirmation', 'Čeka se potvrda lokacije'
     );
     $onHold = $requisitions->listVisible($membershipA, $organizationA);
+    $holdWorklist = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $holdWorklistLine = array_values(array_filter(
+        $holdWorklist,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert(
+        'procurement_worklist_exposes_current_hold_reason',
+        $holdWorklistLine !== null
+        && $holdWorklistLine['status'] === 'on_hold'
+        && $holdWorklistLine['hold_note'] === 'Čeka se potvrda lokacije'
+    );
     $requisitions->releaseHold($membershipA, $organizationA, $createdRequisition['item_ids'][0]);
     $released = $requisitions->listVisible($membershipA, $organizationA);
     $assert(
@@ -642,6 +653,17 @@ try {
         ]],
         'Test porudžbenica'
     );
+    $worklistAfterDraft = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $draftWorklistLine = array_values(array_filter(
+        $worklistAfterDraft,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert(
+        'procurement_worklist_distinguishes_draft_allocation_from_sent_order',
+        $draftWorklistLine !== null
+        && (string) $draftWorklistLine['draft_quantity'] === '3.7500'
+        && (string) $draftWorklistLine['ordered_quantity'] === '0.0000'
+    );
     $demandBeforeOrder = $db->prepare(
         'SELECT status FROM requisition_items WHERE id = :id AND organization_id = :org'
     );
@@ -660,6 +682,17 @@ try {
         && $statusAfterOrder === 'ordered_pending_delivery'
         && $poStatusQuery->fetchColumn() === 'ordered'
         && count($draftOrder['item_ids']) === 1
+    );
+    $worklistAfterOrder = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $orderedWorklistLine = array_values(array_filter(
+        $worklistAfterOrder,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert(
+        'procurement_worklist_distinguishes_sent_order_from_draft',
+        $orderedWorklistLine !== null
+        && (string) $orderedWorklistLine['draft_quantity'] === '0.0000'
+        && (string) $orderedWorklistLine['ordered_quantity'] === '3.7500'
     );
 
     $deliveries = new DeliveryService();
@@ -691,11 +724,33 @@ try {
         'SELECT status FROM requisition_items WHERE id = :id AND organization_id = :org'
     );
     $demandBeforeFinalDelivery->execute(['id' => $createdRequisition['item_ids'][0], 'org' => $organizationA]);
+    $completedWorklist = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $completedWorklistLine = array_values(array_filter(
+        $completedWorklist,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert(
+        'procurement_worklist_retains_fully_received_demand',
+        $completedWorklistLine !== null
+        && $completedWorklistLine['status'] === 'delivered'
+        && (string) $completedWorklistLine['received_quantity'] === '3.7500'
+    );
     $statusAfterPartial = $demandBeforeFinalDelivery->fetchColumn();
     $assert(
         'partial_delivery_keeps_requisition_open_and_po_partially_received',
         $statusAfterPartial === 'ordered_pending_delivery'
         && $firstDelivery['purchase_order_status'] === 'partially_received'
+    );
+    $worklistAfterPartial = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $partialWorklistLine = array_values(array_filter(
+        $worklistAfterPartial,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert(
+        'procurement_worklist_exposes_partial_receipt_quantities',
+        $partialWorklistLine !== null
+        && (string) $partialWorklistLine['ordered_quantity'] === '3.7500'
+        && (string) $partialWorklistLine['received_quantity'] === '1.2500'
     );
 
     $secondDelivery = $deliveries->receive(
