@@ -7,6 +7,7 @@ cd "$ROOT"
 MEMBERSHIP_ID="${1:?membership id required}"
 ORGANIZATION_ID="${2:?organization id required}"
 PRODUCT_ID="${3:?product id required}"
+USER_ID="${4:?user id required}"
 PORT="$((19000 + RANDOM % 1000))"
 BASE="http://127.0.0.1:${PORT}"
 SECRET="procura-http-media-test-${RANDOM}-${RANDOM}"
@@ -60,6 +61,27 @@ status="$(request POST /_test/product-media-update "$PRODUCT_ID" "$TMP/replace.j
 [[ "$status" == "200" ]]
 php -r '$d=json_decode(file_get_contents($argv[1]),true); if (!is_array($d)||!is_string($d["image_path"]??null)||empty($d["image_file_exists"])||empty($d["previous_path"])||!empty($d["previous_file_exists"])) exit(1);' "$TMP/replace.json"
 echo "PASS media_http_replace_removes_old_file_after_commit"
+
+# Exercise the production image endpoint through public/index.php with a real session.
+SESSION_ID="$(curl -sS "$BASE/_test/session" -H "X-Procura-Test-Secret: $SECRET" \
+    -d "user_id=$USER_ID" -d "membership_id=$MEMBERSHIP_ID" -d "organization_id=$ORGANIZATION_ID" \
+    | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["session_id"]??"";')"
+[[ -n "$SESSION_ID" ]]
+status="$(curl -sS -o "$TMP/served-image" -D "$TMP/image-headers" -w '%{http_code}' \
+    "$BASE/catalog/image?id=$PRODUCT_ID" -H "Cookie: PROCURA_SESSION=$SESSION_ID")"
+[[ "$status" == "200" ]]
+grep -qi '^Content-Type: image/png' "$TMP/image-headers"
+[[ -s "$TMP/served-image" ]]
+echo "PASS media_http_production_image_route_serves_authenticated_image"
+
+OTHER_SESSION_ID="$(curl -sS "$BASE/_test/session" -H "X-Procura-Test-Secret: $SECRET" \
+    -d "user_id=$USER_ID" -d "membership_id=${PROCURA_TEST_OTHER_MEMBERSHIP:?}" \
+    -d "organization_id=${PROCURA_TEST_OTHER_ORGANIZATION:?}" \
+    | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["session_id"]??"";')"
+status="$(curl -sS -o "$TMP/cross-tenant-image" -w '%{http_code}' \
+    "$BASE/catalog/image?id=$PRODUCT_ID" -H "Cookie: PROCURA_SESSION=$OTHER_SESSION_ID")"
+[[ "$status" == "404" ]]
+echo "PASS media_http_production_image_route_hides_cross_tenant_image"
 
 status="$(request POST /_test/product-media-update "$PRODUCT_ID" "$TMP/remove.json" \
     -F "product_id=$PRODUCT_ID" -F "remove_image=1" -F "external_url=https://example.com/media-test")"
