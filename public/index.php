@@ -1343,13 +1343,33 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
         renderPage('Spisak za nabavku', $exportContent, true);
     }
 
+    foreach ($worklist as &$row) {
+        $received = (string) $row['received_quantity'];
+        $requested = (string) $row['requested_quantity'];
+        if ($row['status'] === 'on_hold') {
+            $row['procurement_stage'] = 'on_hold';
+        } elseif ($row['status'] === 'delivered') {
+            $row['procurement_stage'] = 'received';
+        } elseif ($row['status'] === 'ordered_pending_delivery' && Decimal::isPositive($received)) {
+            $row['procurement_stage'] = 'partially_received';
+        } elseif ($row['status'] === 'ordered_pending_delivery') {
+            $row['procurement_stage'] = 'ordered_pending_delivery';
+        } elseif (Decimal::isPositive((string) $row['draft_quantity'])) {
+            $row['procurement_stage'] = 'draft';
+        } else {
+            $row['procurement_stage'] = 'requested';
+        }
+    }
+    unset($row);
+
     $statusFilter = (string) ($_GET['status'] ?? 'active');
-    $allowedStatuses = ['active', 'requested', 'ordered_pending_delivery', 'on_hold'];
+    $allowedStatuses = ['active', 'requested', 'draft', 'ordered_pending_delivery', 'partially_received', 'received', 'on_hold'];
     if (!in_array($statusFilter, $allowedStatuses, true)) { $statusFilter = 'active'; }
     $search = trim((string) ($_GET['q'] ?? ''));
     $needle = function_exists('mb_strtolower') ? mb_strtolower($search, 'UTF-8') : strtolower($search);
     $worklist = array_values(array_filter($worklist, static function (array $row) use ($statusFilter, $needle): bool {
-        if ($statusFilter !== 'active' && $row['status'] !== $statusFilter) { return false; }
+        if ($statusFilter === 'active' && $row['procurement_stage'] === 'received') { return false; }
+        if ($statusFilter !== 'active' && $row['procurement_stage'] !== $statusFilter) { return false; }
         if ($needle === '') { return true; }
         $haystack = (string) $row['product_name'] . ' ' . (string) ($row['sku'] ?? '') . ' '
             . (string) $row['location_name'] . ' ' . (string) $row['request_number'] . ' '
@@ -1371,12 +1391,18 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
 
     $labels = [
         'requested' => 'Za poručivanje',
+        'draft' => 'U nacrtu porudžbenice',
         'ordered_pending_delivery' => 'Poručeno · čeka isporuku',
+        'partially_received' => 'Delimično primljeno',
+        'received' => 'Primljeno',
         'on_hold' => 'Na čekanju',
     ];
-    $requestedCount = count(array_filter($worklist, static fn(array $r): bool => $r['status'] === 'requested'));
-    $orderedCount = count(array_filter($worklist, static fn(array $r): bool => $r['status'] === 'ordered_pending_delivery'));
-    $holdCount = count(array_filter($worklist, static fn(array $r): bool => $r['status'] === 'on_hold'));
+    $requestedCount = count(array_filter($worklist, static fn(array $r): bool => $r['procurement_stage'] === 'requested'));
+    $draftCount = count(array_filter($worklist, static fn(array $r): bool => $r['procurement_stage'] === 'draft'));
+    $orderedCount = count(array_filter($worklist, static fn(array $r): bool => $r['procurement_stage'] === 'ordered_pending_delivery'));
+    $partialCount = count(array_filter($worklist, static fn(array $r): bool => $r['procurement_stage'] === 'partially_received'));
+    $receivedCount = count(array_filter($worklist, static fn(array $r): bool => $r['procurement_stage'] === 'received'));
+    $holdCount = count(array_filter($worklist, static fn(array $r): bool => $r['procurement_stage'] === 'on_hold'));
     $cards = '';
     foreach ($groups as $group) {
         $product = $group['product'];
@@ -1385,9 +1411,12 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
             $detailRows .= '<tr><td>' . Html::escape((string) $line['location_name']) . '</td><td>' .
                 Html::escape(Decimal::formatLocalized((string) $line['requested_quantity'])) . ' ' . Html::escape((string) $line['unit_symbol']) .
                 '</td><td>' . Html::escape((string) $line['request_number']) . '<div class="muted">' . Html::escape((string) $line['requested_at']) . '</div></td><td><span class="status">' .
-                Html::escape($labels[(string) $line['status']] ?? (string) $line['status']) . '</span></td><td>' .
+                Html::escape($labels[(string) $line['procurement_stage']] ?? (string) $line['status']) . '</span>' .
+                ((string) $line['procurement_stage'] === 'on_hold' && trim((string) ($line['hold_note'] ?? '')) !== ''
+                    ? '<div class="muted">Razlog: ' . Html::escape((string) $line['hold_note']) . '</div>' : '') .
+                '</td><td>' .
                 Html::escape((string) ($line['selected_supplier_name'] ?? 'Nije izabran')) . '</td><td>' .
-                Html::escape(Decimal::formatLocalized((string) $line['ordered_quantity'])) . ' / ' . Html::escape(Decimal::formatLocalized((string) $line['received_quantity'])) . ' ' .
+                Html::escape(Decimal::formatLocalized((string) $line['draft_quantity'])) . ' / ' . Html::escape(Decimal::formatLocalized((string) $line['ordered_quantity'])) . ' / ' . Html::escape(Decimal::formatLocalized((string) $line['received_quantity'])) . ' ' .
                 Html::escape((string) $line['unit_symbol']) . '</td><td>';
             if ((string) $line['status'] === 'requested') {
                 $detailRows .= '<form method="post" action="/procurement/status" class="actions"><input type="hidden" name="_csrf" value="' .
@@ -1412,14 +1441,17 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
             count($group['rows']) . ' stavki</div></div><div><strong>' .
             Html::escape(Decimal::formatLocalized($total)) . ' ' .
             Html::escape((string) $product['unit_symbol']) . '</strong><div class="muted">Ukupno traženo</div></div></div>' .
-            '<table><thead><tr><th>Objekat</th><th>Količina</th><th>Trebovanje</th><th>Status</th><th>Dobavljač</th><th>Poručeno / primljeno</th><th>Akcija</th></tr></thead><tbody>' .
+            '<table><thead><tr><th>Objekat</th><th>Količina</th><th>Trebovanje</th><th>Status</th><th>Dobavljač</th><th>Nacrt / poručeno / primljeno</th><th>Akcija</th></tr></thead><tbody>' .
             $detailRows . '</tbody></table></section>';
     }
 
     $statusOptions = [
         'active' => 'Sve aktivne potrebe',
         'requested' => 'Za poručivanje',
+        'draft' => 'U nacrtu porudžbenice',
         'ordered_pending_delivery' => 'Poručeno – čeka isporuku',
+        'partially_received' => 'Delimično primljeno',
+        'received' => 'Primljeno',
         'on_hold' => 'Na čekanju',
     ];
     $options = '';
@@ -1428,10 +1460,14 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
     }
     $notice = isset($_GET['updated']) ? '<p class="notice">Status stavke je ažuriran.</p>' : '';
     if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+    $activeCount = count(array_filter($worklist, static fn(array $r): bool => $r['procurement_stage'] !== 'received'));
     $content = $notice . '<div class="toolbar"><div><h2>Nabavni pregled</h2><p>Objedinjene potrebe svih lokacija kojima imate pristup.</p></div><div><a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/procurement/export" target="_blank">Izvezi spisak za nabavku</a> · <a href="/app">Kontrolna tabla</a> · <a href="/requisitions">Trebovanja</a></div></div>' .
-        '<div class="grid"><section class="panel"><strong>' . count($worklist) . '</strong><div class="muted">Aktivne stavke u prikazu</div></section>' .
+        '<div class="grid"><section class="panel"><strong>' . $activeCount . '</strong><div class="muted">Aktivne stavke</div></section>' .
         '<section class="panel"><strong>' . $requestedCount . '</strong><div class="muted">Za poručivanje</div></section>' .
+        '<section class="panel"><strong>' . $draftCount . '</strong><div class="muted">U nacrtu</div></section>' .
         '<section class="panel"><strong>' . $orderedCount . '</strong><div class="muted">Čeka isporuku</div></section>' .
+        '<section class="panel"><strong>' . $partialCount . '</strong><div class="muted">Delimično primljeno</div></section>' .
+        '<section class="panel"><strong>' . $receivedCount . '</strong><div class="muted">Primljeno</div></section>' .
         '<section class="panel"><strong>' . $holdCount . '</strong><div class="muted">Na čekanju</div></section></div>' .
         '<section class="panel"><form method="get" action="/procurement" class="toolbar"><div class="field"><label for="q">Pretraga</label><input id="q" name="q" placeholder="Proizvod, šifra, objekat, trebovanje, dobavljač" value="' . Html::escape($search) . '"></div><div class="field"><label for="status">Status</label><select id="status" name="status">' . $options . '</select></div><button class="inline" type="submit">Filtriraj</button><a href="/procurement">Poništi</a></form></section>' .
         ($cards !== '' ? $cards : '<section class="panel"><p>Nema aktivnih potreba koje odgovaraju filterima.</p></section>');
