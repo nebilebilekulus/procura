@@ -483,6 +483,30 @@ try {
         'product_media_without_image_returns_no_path',
         $media->authorizedImagePath($membershipA, $organizationA, $productId) === null
     );
+
+    // A configured image directory inside the public document root must be rejected.
+    $configValues = new ReflectionProperty(Config::class, 'values');
+    $configValues->setAccessible(true);
+    $originalConfig = $configValues->getValue();
+    $unsafeDirectory = PROCURA_ROOT . '/public/.procura-test-product-images';
+    $configValues->setValue(null, array_merge($originalConfig, [
+        'PRODUCT_IMAGE_STORAGE_PATH' => $unsafeDirectory,
+    ]));
+    $db->prepare(
+        'UPDATE products SET image_path = :image_path WHERE id = :id AND organization_id = :org'
+    )->execute(['image_path' => 'unsafe-test.jpg', 'id' => $productId, 'org' => $organizationA]);
+    $unsafeStorageRejected = false;
+    try {
+        $media->authorizedImagePath($membershipA, $organizationA, $productId);
+    } catch (RuntimeException $exception) {
+        $unsafeStorageRejected = str_contains($exception->getMessage(), 'izvan javnog direktorijuma');
+    } finally {
+        $db->prepare(
+            'UPDATE products SET image_path = NULL WHERE id = :id AND organization_id = :org'
+        )->execute(['id' => $productId, 'org' => $organizationA]);
+        $configValues->setValue(null, $originalConfig);
+    }
+    $assert('product_media_rejects_storage_inside_public_document_root', $unsafeStorageRejected);
     $crossTenantImageDenied = false;
     try {
         $media->authorizedImagePath($membershipB, $organizationB, $productId);
