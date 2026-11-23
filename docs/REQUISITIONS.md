@@ -113,6 +113,23 @@ The procurement worklist is a first-class operational screen, separate from the 
 The initial screen does not yet create purchase orders, choose/replace suppliers in bulk, compare supplier prices, or schedule delivery. Those actions belong to the next procurement workflow increment.
 
 
+## Procurement lifecycle display
+
+The procurement screen presents a derived operational stage without changing the persisted requisition-line state machine. Requisition status and supplier purchase-order status are separate lifecycles and must not be conflated.
+
+| Display stage | Source condition | Meaning |
+|---|---|---|
+| Za poručivanje | `requested` with no active draft allocation | Demand is open and not yet reserved in a draft |
+| U nacrtu porudžbenice | `requested` with an allocation to a draft purchase order | Quantity is reserved in a draft; the supplier has not yet been sent the order |
+| Poručeno – čeka isporuku | `ordered_pending_delivery` with no received quantity | Supplier order was confirmed as sent; receipt is pending |
+| Delimično primljeno | `ordered_pending_delivery` with a positive received quantity | Some, but not all, of the requested quantity has been received |
+| Primljeno | `delivered` | Full requested quantity has been received |
+| Na čekanju | `on_hold` | Demand is paused; the current hold note must be visible in the procurement row |
+
+Draft allocations, sent-order allocations and received allocations must be shown separately. A draft must never be presented as an order sent to the supplier. Partial receipt is a display stage derived from received quantity; it does not create a new persisted requisition status. Fully received lines remain available through the completed-status filter, while the default active view excludes them.
+
+The current hold explanation is stored on the requisition line and shown alongside the `Na čekanju` stage. Every hold/release event remains in append-only `requisition_status_history` and audit records. A future history/detail view may expose the complete event timeline; the procurement list must not imply that the current note is the full history.
+
 ## Purchase-order draft workflow
 
 - Procurement selects one active supplier and one or more open demand lines.
