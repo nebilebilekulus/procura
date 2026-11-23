@@ -724,17 +724,6 @@ try {
         'SELECT status FROM requisition_items WHERE id = :id AND organization_id = :org'
     );
     $demandBeforeFinalDelivery->execute(['id' => $createdRequisition['item_ids'][0], 'org' => $organizationA]);
-    $completedWorklist = $requisitions->listProcurementWorklist($membershipA, $organizationA);
-    $completedWorklistLine = array_values(array_filter(
-        $completedWorklist,
-        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
-    ))[0] ?? null;
-    $assert(
-        'procurement_worklist_retains_fully_received_demand',
-        $completedWorklistLine !== null
-        && $completedWorklistLine['status'] === 'delivered'
-        && (string) $completedWorklistLine['received_quantity'] === '3.7500'
-    );
     $statusAfterPartial = $demandBeforeFinalDelivery->fetchColumn();
     $assert(
         'partial_delivery_keeps_requisition_open_and_po_partially_received',
@@ -774,6 +763,17 @@ try {
         $statusAfterFull === 'delivered'
         && $secondDelivery['purchase_order_status'] === 'received'
         && $poStatusQuery->fetchColumn() === 'received'
+    );
+    $completedWorklist = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $completedWorklistLine = array_values(array_filter(
+        $completedWorklist,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert(
+        'procurement_worklist_retains_fully_received_demand',
+        $completedWorklistLine !== null
+        && $completedWorklistLine['status'] === 'delivered'
+        && (string) $completedWorklistLine['received_quantity'] === '3.7500'
     );
 
     $mappingId = $suppliers->mapProductToSupplier(
