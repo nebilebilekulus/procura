@@ -996,6 +996,55 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered'], true)
     }
 }
 
+// Delivery-note confirmation and completion of delegated stock entry.
+if (in_array($path, ['/deliveries/confirm', '/deliveries/stock-entered'], true)) {
+    if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+        redirectTo('/login');
+    }
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    $activeMembership = null;
+    foreach ($memberships as $membership) {
+        if (hash_equals((string) $membership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $membership['organization_id'], (string) $_SESSION['organization_id'])) {
+            $activeMembership = $membership;
+            break;
+        }
+    }
+    if ($activeMembership === null) { Session::destroy(); redirectTo('/login'); }
+    $membershipId = (string) $activeMembership['membership_id'];
+    $organizationId = (string) $activeMembership['organization_id'];
+    if (!Authorization::allows($membershipId, $organizationId, 'delivery.confirm')) {
+        http_response_code(403);
+        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za potvrdu otpremnica.</p>');
+    }
+    if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+        http_response_code(419);
+        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+    }
+    try {
+        $service = new \\Procura\\Receiving\\DeliveryConfirmationService();
+        $deliveryId = trim((string) ($_POST['delivery_id'] ?? ''));
+        if ($path === '/deliveries/confirm') {
+            $status = (string) ($_POST['stock_entry_status'] ?? '');
+            $service->confirm(
+                $membershipId, $organizationId, $deliveryId,
+                isset($_POST['communication_notified']) && $_POST['communication_notified'] === '1',
+                $status,
+                trim((string) ($_POST['delegated_to_membership_id'] ?? '')) ?: null,
+                trim((string) ($_POST['stock_entry_reference'] ?? '')) ?: null
+            );
+            redirectTo('/deliveries?confirmed=1');
+        }
+        $service->markStockEntered(
+            $membershipId, $organizationId, $deliveryId,
+            trim((string) ($_POST['stock_entry_reference'] ?? '')) ?: null
+        );
+        redirectTo('/deliveries?stock_entered=1');
+    } catch (Throwable $exception) {
+        redirectTo('/deliveries?error=' . rawurlencode($exception->getMessage()));
+    }
+}
+
 // Receiving workflow: record supplier delivery notes against an ordered purchase order.
 if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
@@ -1016,9 +1065,11 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
     }
     $membershipId = (string) $activeMembership['membership_id'];
     $organizationId = (string) $activeMembership['organization_id'];
-    if (!Authorization::allows($membershipId, $organizationId, 'delivery.receive')) {
+    $canReceive = Authorization::allows($membershipId, $organizationId, 'delivery.receive');
+    $canConfirm = Authorization::allows($membershipId, $organizationId, 'delivery.confirm');
+    if (!$canReceive && !$canConfirm) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za prijem robe.</p>');
+        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za prijem ili potvrdu robe.</p>');
     }
 
     $db = Database::connection();
@@ -1032,6 +1083,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
     $receivingLocations = $locationQuery->fetchAll(PDO::FETCH_ASSOC);
 
     if ($path === '/deliveries/receive' && $method === 'POST') {
+        if (!$canReceive) { http_response_code(403); renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za prijem robe.</p>'); }
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
             renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
@@ -1094,11 +1146,14 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
     }
 
     if ($path === '/deliveries' && $method === 'GET') {
-        try {
-            $orders = (new DeliveryService())->listReceivable($membershipId, $organizationId);
-        } catch (Throwable $exception) {
-            http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">Nije moguće učitati porudžbenice za prijem.</p>');
+        $orders = [];
+        if ($canReceive) {
+            try {
+                $orders = (new DeliveryService())->listReceivable($membershipId, $organizationId);
+            } catch (Throwable $exception) {
+                http_response_code(403);
+                renderPage('Nedozvoljen pristup', '<p class="error">Nije moguće učitati porudžbenice za prijem.</p>');
+            }
         }
         $locationOptions = '<option value="">Izaberite mesto prijema</option>';
         foreach ($receivingLocations as $location) {
@@ -1146,11 +1201,79 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
                 '<table><thead><tr><th>Izbor</th><th>Proizvod</th><th>Poručeno</th><th>Već primljeno</th><th>Sada primljeno</th><th>Raspodela po objektima</th><th>Odstupanje</th></tr></thead><tbody>' .
                 $rows . '</tbody></table><button class="inline" type="submit">Evidentiraj prijem</button></form></section>';
         }
+        $confirmationCards = '';
+        if ($canConfirm) {
+            $openQuery = $db->prepare(
+                'SELECT d.id, d.delivery_number, d.received_at, d.stock_entry_status,
+                        d.stock_delegated_to_membership_id, s.name AS supplier_name,
+                        po.order_number, l.name AS location_name,
+                        o.delivery_communication_channel,
+                        assignee.full_name AS delegated_to_name
+                 FROM deliveries d
+                 INNER JOIN purchase_orders po ON po.id = d.purchase_order_id AND po.organization_id = d.organization_id
+                 INNER JOIN suppliers s ON s.id = po.supplier_id AND s.organization_id = po.organization_id
+                 INNER JOIN locations l ON l.id = d.received_at_location_id AND l.organization_id = d.organization_id
+                 INNER JOIN organizations o ON o.id = d.organization_id
+                 INNER JOIN membership_location_access mla
+                   ON mla.location_id = d.received_at_location_id AND mla.organization_id = d.organization_id
+                  AND mla.membership_id = :member
+                 LEFT JOIN memberships am ON am.id = d.stock_delegated_to_membership_id AND am.organization_id = d.organization_id
+                 LEFT JOIN users assignee ON assignee.id = am.user_id
+                 WHERE d.organization_id = :org
+                   AND (d.confirmed_at IS NULL OR d.stock_entry_status = \'delegated\')
+                 ORDER BY d.received_at DESC
+                 LIMIT 100'
+            );
+            $openQuery->execute(['member' => $membershipId, 'org' => $organizationId]);
+            $activeMembers = $db->prepare(
+                'SELECT m.id, u.full_name FROM memberships m
+                 INNER JOIN users u ON u.id = m.user_id
+                 WHERE m.organization_id = :org AND m.status = \'active\' AND u.is_active = 1
+                 ORDER BY u.full_name'
+            );
+            $activeMembers->execute(['org' => $organizationId]);
+            $memberOptions = '<option value="">Izaberite odgovornu osobu</option>';
+            foreach ($activeMembers->fetchAll(PDO::FETCH_ASSOC) as $person) {
+                $memberOptions .= '<option value="' . Html::escape((string) $person['id']) . '">' .
+                    Html::escape((string) $person['full_name']) . '</option>';
+            }
+            foreach ($openQuery->fetchAll(PDO::FETCH_ASSOC) as $delivery) {
+                $deliveryLabel = Html::escape((string) ($delivery['delivery_number'] ?: $delivery['id']));
+                $heading = '<strong>Otpremnica ' . $deliveryLabel . '</strong> · ' .
+                    Html::escape((string) $delivery['supplier_name']) . ' · ' .
+                    Html::escape((string) $delivery['location_name']) .
+                    '<div class="muted">Porudžbenica ' . Html::escape((string) $delivery['order_number']) .
+                    ' · Prijem ' . Html::escape((string) $delivery['received_at']) .
+                    ' · Kanal obaveštavanja: ' . Html::escape((string) $delivery['delivery_communication_channel']) . '</div>';
+                if ($delivery['confirmed_at'] === null) {
+                    $confirmationCards .= '<section class="panel">' . $heading .
+                        '<form method="post" action="/deliveries/confirm">' .
+                        '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
+                        '<input type="hidden" name="delivery_id" value="' . Html::escape((string) $delivery['id']) . '">' .
+                        '<div class="field"><label><input type="checkbox" name="communication_notified" value="1" required> Obaveštenje poslato na navedeni kanal</label></div>' .
+                        '<div class="grid"><div class="field"><label>Status robnog unosa</label><select name="stock_entry_status" required><option value="">Izaberite</option><option value="entered">Otpremnica uneta</option><option value="delegated">Delegirano</option></select></div>' .
+                        '<div class="field"><label>Odgovorna osoba (samo za delegiranje)</label><select name="delegated_to_membership_id">' . $memberOptions . '</select></div>' .
+                        '<div class="field"><label>Referenca robnog unosa (opciono)</label><input name="stock_entry_reference" maxlength="120"></div></div>' .
+                        '<button class="inline" type="submit">Potvrdi otpremnicu</button></form></section>';
+                } elseif ($delivery['stock_entry_status'] === 'delegated') {
+                    $confirmationCards .= '<section class="panel">' . $heading .
+                        '<p class="notice">Robni unos je delegiran: ' . Html::escape((string) ($delivery['delegated_to_name'] ?? 'Odgovorna osoba')) . '. Još nije završen.</p>' .
+                        '<form method="post" action="/deliveries/stock-entered">' .
+                        '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
+                        '<input type="hidden" name="delivery_id" value="' . Html::escape((string) $delivery['id']) . '">' .
+                        '<div class="field"><label>Referenca robnog unosa (opciono)</label><input name="stock_entry_reference" maxlength="120"></div>' .
+                        '<button class="inline" type="submit">Potvrdi da je roba uneta</button></form></section>';
+                }
+            }
+        }
         $notice = isset($_GET['received']) ? '<p class="notice">Prijem ' . Html::escape((string) $_GET['received']) .
             ' je evidentiran. Status porudžbenice: ' . Html::escape((string) ($_GET['status'] ?? '')) . '.</p>' : '';
+        if (isset($_GET['confirmed'])) { $notice = '<p class="notice">Potvrda otpremnice je evidentirana.</p>'; }
+        if (isset($_GET['stock_entered'])) { $notice = '<p class="notice">Robni unos je potvrđen.</p>'; }
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Prijem robe</h2><p>Evidentiranje otpremnica i raspodele primljene robe po objektima.</p></div><div><a href="/purchase-orders">Porudžbenice</a> · <a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
-            $notice . ($orderCards !== '' ? $orderCards : '<section class="panel">Nema porudžbenica sa količinom koja čeka prijem.</section>');
+            $notice . ($canConfirm ? '<h2>Potvrda otpremnica / robni unos</h2>' . ($confirmationCards !== '' ? $confirmationCards : '<section class="panel">Nema otpremnica koje čekaju potvrdu ili završetak robnog unosa.</section>') : '') .
+            ($canReceive ? ($orderCards !== '' ? $orderCards : '<section class="panel">Nema porudžbenica sa količinom koja čeka prijem.</section>') : '');
         renderPage('Prijem robe', $content, true);
     }
 }
