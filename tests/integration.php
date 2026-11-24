@@ -45,6 +45,39 @@ $assert = static function (string $name, bool $passed) use (&$checks): void {
     $checks[$name] = $passed;
 };
 
+$schemaTables = [
+    'supplier_invoices',
+    'supplier_invoice_deliveries',
+    'supplier_invoice_items',
+    'supplier_invoice_item_deliveries',
+    'supplier_invoice_postings',
+    'supplier_invoice_payments',
+    'integration_connections',
+    'integration_entity_mappings',
+    'integration_sync_runs',
+];
+foreach ($schemaTables as $tableName) {
+    $tableCheck = $db->prepare(
+        'SELECT COUNT(*) FROM information_schema.tables
+         WHERE table_schema = DATABASE() AND table_name = :table_name'
+    );
+    $tableCheck->execute(['table_name' => $tableName]);
+    $assert('schema_table_' . $tableName . '_exists', (int) $tableCheck->fetchColumn() === 1);
+}
+$deliveryColumns = $db->query('SHOW COLUMNS FROM deliveries')->fetchAll(PDO::FETCH_COLUMN);
+$assert(
+    'delivery_stock_entry_confirmation_schema',
+    in_array('stock_entry_status', $deliveryColumns, true)
+    && in_array('stock_entered_at', $deliveryColumns, true)
+    && in_array('stock_entered_by_membership_id', $deliveryColumns, true)
+);
+$assert(
+    'delivery_confirmation_communication_schema',
+    in_array('communication_notified', $deliveryColumns, true)
+    && in_array('confirmed_by_membership_id', $deliveryColumns, true)
+    && in_array('confirmed_at', $deliveryColumns, true)
+);
+
 $uuid = static function (): string {
     $bytes = random_bytes(16);
     $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
