@@ -132,3 +132,14 @@ The user-facing scope was brought forward for the current pilot: organization ad
 - [x] Supplier resolution in the procurement worklist: an explicit supplier selected on the requisition takes precedence; otherwise a single active product-supplier mapping is selected even if it is not marked preferred; when multiple active mappings exist, the preferred mapping is selected; multiple active mappings without a preferred mapping remain unresolved and are explicitly labelled as requiring a choice. No supplier mapping is not conflated with an ambiguous mapping.
 - [x] Duplicate product-supplier mapping response: the service rejects an already-active duplicate with a clear “već povezan” message; the supplier screen displays the error and retains the existing mapping in the list with an edit action, rather than creating a second link.
 - [x] Procurement overview and export distinguish an ambiguous supplier choice (“Više povezanih dobavljača — potreban izbor”) from a product with no active supplier mapping (“Dobavljač nije povezan”).
+
+
+## Individual financial privileges — implementation in progress (2026-11-25)
+
+- [x] Add organization-scoped individual grants keyed by membership and permission; the granting administrator is recorded on each current grant.
+- [x] Extend server-side authorization to accept either role permissions or individual membership grants while still validating active membership, user and organization.
+- [x] Restrict grant administration to an active organization administrator and whitelist the four financial capabilities; do not expose user, role, organization or platform administration permissions as individual grants.
+- [x] Add Admin panel controls to grant/revoke financial review, invoice, posting and payment capabilities per membership.
+- [x] Record every effective grant-set change in the organization audit log with before/after permission codes.
+- [ ] Validate migration, grant/revoke behavior, audit and tenant isolation in CI on PHP 8.4 and 8.5.
+- [ ] Enforce the distinct financial write permissions in the invoice, posting and payment services as those workflows are implemented; UI controls do not substitute for service-level authorization.
