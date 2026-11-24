@@ -68,3 +68,13 @@ This file records material repository, release, product-scope and pilot mileston
 - Expanded integration coverage for the single non-preferred mapping, ambiguous multiple mappings, preferred mapping resolution and duplicate mapping rejection.
 - The supplier administration route already surfaces the duplicate-link validation message and leaves the existing mapping available for editing; no duplicate row is created.
 - Changes are on the open draft PR #7. CI and production acceptance are pending for this increment.
+
+
+## 2026-11-25 — Individual financial privileges (implementation in progress)
+
+- Added migration 0012 with organization-scoped individual membership grants for financial review, invoice management, posting and payment management.
+- Extended authorization to resolve permissions from either the membership's assigned role or an individual grant, while retaining active-account and tenant checks.
+- Added organization-admin-only grant/revoke methods and an Admin panel control for each membership.
+- Grant-set changes are audited with before/after permission codes; current grant rows retain who granted each privilege and when.
+- Added integration coverage for grant, revocation, granting administrator attribution and cross-organization isolation.
+- CI validation pending. Financial invoice, posting and payment services must enforce their respective write permissions when implemented.
