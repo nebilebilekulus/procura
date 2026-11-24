@@ -1181,7 +1181,7 @@ try {
     $assert('procurement_worklist_does_not_guess_between_multiple_nonpreferred_suppliers',
         $ambiguousLine !== null
         && $ambiguousLine['selected_supplier_id'] === null
-        && $ambiguousLine['supplier_selection_source'] === 'unassigned');
+        && $ambiguousLine['supplier_selection_source'] === 'ambiguous');
 
     // A preferred mapping resolves the ambiguity without changing an explicit requisition choice.
     $suppliers->updateProductMapping(
