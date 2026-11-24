@@ -11,7 +11,7 @@ A modular, multi-tenant procurement platform managing demand from locations and 
 
 The immediate goal is a reliable first operational release, deployed early enough to validate real workflows and expose operational friction. Prefer completing the core flow and fixing observed defects over adding advanced administration or speculative modules.
 
-Architecture should preserve clear extension points for future user/role administration, organizational scopes and catalog media, without building the future administration UI as an MVP dependency.
+Architecture should preserve clear extension points for platform-level user/role administration, organizational scopes and catalog media. The pilot Admin UI may expose narrowly approved organization-level controls where operationally required; this does not imply a general role builder.
 
 ## Pilot organization
 
@@ -87,9 +87,9 @@ The authorization model separates:
 
 The pilot role concepts are employee, café/location manager, functional/system manager, procurement and organization administrator. A platform-level Master Admin is separate from tenant-level roles.
 
-The exact functional/system-manager visibility scope remains an open business decision: it must be explicitly decided whether that role sees only its own functional unit or all organizational requisitions. Do not grant broader visibility by assumption.
+The exact functional/system-manager visibility scope remains an open business decision: it must be explicitly decided whether that role sees only its own functional unit or all organizational requisitions. Do not grant broader visibility by assumption. Separately, PR #7 introduces individual financial grants on a membership within one organization: `financial.view`, `financial.invoice.manage`, `financial.posting.manage` and `financial.payment.manage`. These are independent capabilities, administered by an organization administrator and audited; financial visibility does not imply write access. The grants do not resolve or replace the separate functional-unit/requisition visibility decision.
 
-Master Admin user overview, role assignment and configurable role-builder screens are later-release features. The underlying model should remain extensible, but the first operational release needs only the minimum user/role/scope administration required to operate securely. A role builder may combine existing application permissions; adding a permission that represents new application behavior still requires code and tests.
+The platform Master Admin user overview, global role assignment and configurable role-builder screens are later-release features. The current organization Admin panel includes basic membership administration and the limited financial grant controls described above. The underlying model should remain extensible, but the first operational release needs only the minimum user/role/scope administration required to operate securely. A role builder may combine existing application permissions; adding a permission that represents new application behavior still requires code and tests.
 
 ## Supplier and delivery complexity
 
