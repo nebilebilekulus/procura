@@ -1225,7 +1225,10 @@ try {
 
     $suppliers->deactivateSupplier($membershipA, $organizationA, $secondSupplierId);
     $activeSuppliers = $suppliers->listSuppliers($membershipA, $organizationA);
-    $assert('supplier_deactivation_removes_from_active_list', count($activeSuppliers) === 1);
+    $assert(
+        'supplier_deactivation_removes_from_active_list',
+        !in_array($secondSupplierId, array_column($activeSuppliers, 'id'), true)
+    );
     $assert(
         'supplier_deactivation_disables_its_product_mapping',
         count(array_filter(
