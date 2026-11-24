@@ -205,6 +205,7 @@ final class RequisitionService
                     s.name AS selected_supplier_name,
                     CASE WHEN ri.selected_supplier_id IS NOT NULL THEN \'explicit\'
                          WHEN mapped.supplier_id IS NOT NULL THEN \'product_mapping\'
+                         WHEN COALESCE(mapped.active_mapping_count, 0) > 1 THEN \'ambiguous\'
                          ELSE \'unassigned\' END AS supplier_selection_source,
                     ri.status, ri.hold_reason_code, ri.hold_note, ri.note AS item_note,
                     COALESCE(alloc.draft_quantity, 0) AS draft_quantity,
@@ -220,7 +221,7 @@ final class RequisitionService
                ON p.id = ri.product_id AND p.organization_id = ri.organization_id
              INNER JOIN units_of_measure u ON u.id = ri.unit_id
              LEFT JOIN (
-                 SELECT ps.product_id, ps.organization_id,
+                 SELECT ps.product_id, ps.organization_id, COUNT(*) AS active_mapping_count,
                         CASE
                           WHEN SUM(CASE WHEN ps.is_preferred = 1 THEN 1 ELSE 0 END) = 1
                             THEN MAX(CASE WHEN ps.is_preferred = 1 THEN ps.supplier_id ELSE NULL END)
