@@ -922,6 +922,49 @@ try {
         && (string) $completedWorklistLine['received_quantity'] === '3.7500'
     );
 
+    // Delivery-note confirmation is independent from physical receiving.
+    $deliveryConfirmation = new \\Procura\\Receiving\\DeliveryConfirmationService();
+    $notificationRequired = false;
+    try {
+        $deliveryConfirmation->confirm(
+            $membershipA, $organizationA, $firstDelivery['delivery_id'],
+            false, 'delegated', $membershipA
+        );
+    } catch (InvalidArgumentException) {
+        $notificationRequired = true;
+    }
+    $deliveryConfirmation->confirm(
+        $membershipA, $organizationA, $firstDelivery['delivery_id'],
+        true, 'delegated', $membershipA, 'ROB-OT-001'
+    );
+    $confirmationQuery = $db->prepare(
+        'SELECT communication_notified, confirmed_at, stock_entry_status,
+                stock_entered_at, stock_delegated_to_membership_id
+         FROM deliveries WHERE id = :id AND organization_id = :org'
+    );
+    $confirmationQuery->execute(['id' => $firstDelivery['delivery_id'], 'org' => $organizationA]);
+    $delegatedConfirmation = $confirmationQuery->fetch(PDO::FETCH_ASSOC);
+    $assert(
+        'delivery_confirmation_requires_channel_notification_and_keeps_delegated_entry_open',
+        $notificationRequired
+        && (int) $delegatedConfirmation['communication_notified'] === 1
+        && $delegatedConfirmation['confirmed_at'] !== null
+        && $delegatedConfirmation['stock_entry_status'] === 'delegated'
+        && $delegatedConfirmation['stock_entered_at'] === null
+        && $delegatedConfirmation['stock_delegated_to_membership_id'] === $membershipA
+    );
+    $deliveryConfirmation->markStockEntered(
+        $membershipA, $organizationA, $firstDelivery['delivery_id'], 'ROB-OT-001'
+    );
+    $confirmationQuery->execute(['id' => $firstDelivery['delivery_id'], 'org' => $organizationA]);
+    $completedConfirmation = $confirmationQuery->fetch(PDO::FETCH_ASSOC);
+    $assert(
+        'delegated_stock_entry_requires_separate_completion_event',
+        $completedConfirmation['stock_entry_status'] === 'entered'
+        && $completedConfirmation['stock_entered_at'] !== null
+        && $completedConfirmation['stock_delegated_to_membership_id'] === null
+    );
+
     $mappingId = $suppliers->mapProductToSupplier(
         $membershipA, $organizationA, $productId, $supplierId, $unitId, '12', 'SUP-SKU-1', 'Test pakovanje', true
     );
