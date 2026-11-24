@@ -1126,6 +1126,20 @@ try {
     $preferredCount = count(array_filter($mappings, static fn (array $row): bool => (int) $row['is_preferred'] === 1));
     $assert('preferred_supplier_replacement_keeps_exactly_one_preferred', $preferredCount === 1);
     $assert('preferred_supplier_replacement_creates_new_mapping', $secondMappingId !== $mappingId);
+    $worklistWithExplicitSupplier = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $explicitWorklistLine = array_values(array_filter(
+        $worklistWithExplicitSupplier,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert('procurement_worklist_preserves_explicit_supplier_selection',
+        $explicitWorklistLine !== null
+        && $explicitWorklistLine['selected_supplier_id'] === $supplierId
+        && $explicitWorklistLine['supplier_selection_source'] === 'explicit');
+
+    $db->prepare(
+        'UPDATE requisition_items SET selected_supplier_id = NULL WHERE id = :id AND organization_id = :org'
+    )->execute(['id' => $createdRequisition['item_ids'][0], 'org' => $organizationA]);
+
     $worklistWithMappedSupplier = $requisitions->listProcurementWorklist($membershipA, $organizationA);
     $mappedWorklistLine = array_values(array_filter(
         $worklistWithMappedSupplier,
