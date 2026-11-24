@@ -78,3 +78,13 @@ This file records material repository, release, product-scope and pilot mileston
 - Grant-set changes are audited with before/after permission codes; current grant rows retain who granted each privilege and when.
 - Added integration coverage for grant, revocation, granting administrator attribution and cross-organization isolation.
 - CI validation pending. Financial invoice, posting and payment services must enforce their respective write permissions when implemented.
+
+
+## 2026-11-25 — Documentation alignment for individual financial privileges
+
+- Updated `docs/ADMIN.md` to define the four organization-scoped financial grants, the organization-admin-only grant boundary and the distinction between view and write capabilities.
+- Updated `docs/ORGANIZATION_AND_ACCESS.md` and `docs/ARCHITECTURE.md` to distinguish role-derived permissions from individual membership grants and to preserve tenant isolation.
+- Updated `docs/AUDIT.md` with the `admin.membership_permissions.updated` event and grant attribution semantics.
+- Updated `docs/TESTING.md` with migration, grant/revoke, inactive-context, cross-tenant, audit-atomicity and permission-separation checks.
+- Updated `docs/PAD.md` and `docs/ROADMAP.md` to distinguish the financial grants from the still-unimplemented `requisition.view_organization` privilege and the deferred platform Master Admin/role builder.
+- Updated README documentation links. These are documentation changes only; they do not indicate CI verification, merge or deployment.
