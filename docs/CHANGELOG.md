@@ -48,3 +48,15 @@ This file records material repository, release, product-scope and pilot mileston
 - Added permission-checked and audited alias create/list/delete operations.
 - Added integration assertions for Latin diacritics, Cyrillic transliteration and whitespace/punctuation normalization.
 - CI validation pending for this commit.
+
+
+## 2026-11-25 — Basic organization Admin panel
+
+- Added `AdminService` for organization-scoped member listing, role selection, location assignment, account attachment/creation and membership activation/deactivation.
+- Added `/admin` UI for user management and dashboard navigation gated by `users.manage`.
+- Existing global user accounts can be attached to another organization without changing their global account or other memberships.
+- Deactivation affects only the selected organization membership; it never disables the global user account.
+- Only an existing `org_admin` can grant or modify an `org_admin` membership. The last active organization administrator cannot be removed or demoted.
+- Added integration coverage for membership creation, role/location assignment, deactivation/reactivation and cross-tenant denial.
+- Platform Master Admin, generic role builder and additional privilege UI remain outside this basic Admin scope.
+- CI validation pending for the current branch head.

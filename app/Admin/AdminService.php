@@ -213,6 +213,9 @@ final class AdminService
             $validLocations = $this->validateLocations($db, $organizationId, $locationIds);
 
             $previousRoleCode = $this->currentRoleCode($db, $organizationId, $membershipId);
+            if ($previousRoleCode === 'org_admin' && !$this->isOrgAdmin($actorMembershipId, $organizationId)) {
+                throw new InvalidArgumentException('Samo administrator organizacije može menjati članstvo drugog administratora.');
+            }
             if ((!$active || $roleCode !== 'org_admin') && $previousRoleCode === 'org_admin') {
                 $count = $db->prepare(
                     'SELECT COUNT(DISTINCT m.id)

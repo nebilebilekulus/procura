@@ -1,0 +1,44 @@
+# Basic organization Admin panel
+
+## Scope
+
+The first Admin screen is for organization-level membership administration, not platform identity administration.
+
+Authorized members with `users.manage` can:
+- list members of the active organization;
+- create a new global user account and organization membership;
+- attach an already existing global user account to this organization;
+- assign one existing organization role from the pilot role catalog;
+- assign one or more active locations;
+- activate or deactivate the membership within this organization.
+
+## Identity and tenant boundaries
+
+- Email is globally unique in `users`; one user can have memberships in multiple organizations.
+- Adding an existing email creates a new membership only. It does not overwrite the global name, password or account status.
+- Deactivation changes `memberships.status` for the selected organization only. It never changes `users.is_active`.
+- Every role and location is validated against the active organization on the server.
+- Mutations are transactional and written to the organization audit log.
+- CSRF protection applies to all form submissions.
+
+## Role safeguards
+
+- The UI offers existing roles only; this is not a role/permission builder.
+- The `org_admin` role can be granted or modified only by an existing active `org_admin`.
+- A non-admin user-manager cannot modify an existing `org_admin` membership.
+- The last active `org_admin` cannot be deactivated or demoted.
+- A member cannot deactivate their own membership from this screen.
+
+## Account creation
+
+For a new email, an initial password of at least 14 characters is required. The current first version does not send invitations or password setup links. For an email that already exists, leave the initial password blank; the existing credentials remain unchanged.
+
+## Explicitly excluded
+
+- Platform-level Master Admin interface.
+- Configurable roles and permission builder.
+- Password reset and invitation email delivery.
+- Additional privilege grant/revocation UI, including `requisition.view_organization`.
+- Functional organizational units and their scope administration.
+
+These remain separate follow-up work and are not implied by the basic Admin screen.

@@ -120,3 +120,8 @@ Suggested permission key for the future narrow privilege: `requisition.view_orga
 ## Release gate
 
 The first operational release is ready only when the critical workflow can be completed by the intended roles, tenant/location/functional scopes are enforced server-side, no critical security or data-integrity issue remains, and the workflow has been exercised in production with pilot users. CI success alone is not a release.
+
+
+## Basic organization Admin panel (PR #7)
+
+The user-facing scope was brought forward for the current pilot: organization administrators with `users.manage` can create or attach a user membership, assign one existing pilot role, assign one or more active locations, and activate/deactivate the membership. This does not include platform Master Admin, generic role/permission builder, password reset, invitations/email delivery or the additional organization-wide requisition visibility privilege.
