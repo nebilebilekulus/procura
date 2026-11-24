@@ -1,13 +1,13 @@
 -- Individual, organization-scoped financial privileges.
 -- The grant table stores current grants; every grant/revoke is also recorded in audit_logs.
-INSERT INTO permissions (id, code, name, description)
+INSERT INTO permissions (id, code, description)
 VALUES
-(UUID(), 'financial.view', 'Financial review', 'View organization goods and financial review'),
-(UUID(), 'financial.invoice.manage', 'Manage supplier invoices', 'Create and edit supplier invoices and delivery matching'),
-(UUID(), 'financial.posting.manage', 'Manage invoice postings', 'Create and manage invoice posting attempts'),
-(UUID(), 'financial.payment.manage', 'Manage supplier payments', 'Record and manage supplier invoice payments')
+(UUID(), 'financial.view', 'View organization goods and financial review'),
+(UUID(), 'financial.invoice.manage', 'Create and edit supplier invoices and delivery matching'),
+(UUID(), 'financial.posting.manage', 'Create and manage invoice posting attempts'),
+(UUID(), 'financial.payment.manage', 'Record and manage supplier invoice payments')
 ON DUPLICATE KEY UPDATE
- name = VALUES(name), description = VALUES(description);
+ description = VALUES(description);
 
 CREATE TABLE membership_permissions (
     organization_id CHAR(36) NOT NULL,
