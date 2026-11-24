@@ -279,6 +279,151 @@ final class AdminService
         }
     }
 
+    private const INDIVIDUAL_PERMISSION_CODES = [
+        'financial.view',
+        'financial.invoice.manage',
+        'financial.posting.manage',
+        'financial.payment.manage',
+    ];
+
+    public function listMembershipPermissions(
+        string $actorMembershipId,
+        string $organizationId,
+        string $targetMembershipId
+    ): array {
+        $this->authorizePrivilegeAdministration($actorMembershipId, $organizationId);
+        $this->assertMembershipInOrganization($organizationId, $targetMembershipId);
+
+        $query = Database::connection()->prepare(
+            'SELECT p.code, p.name, mp.granted_at, mp.granted_by_membership_id,
+                    grantor.full_name AS granted_by_name
+             FROM membership_permissions mp
+             INNER JOIN permissions p ON p.id = mp.permission_id
+             INNER JOIN memberships grantor_membership
+               ON grantor_membership.id = mp.granted_by_membership_id
+              AND grantor_membership.organization_id = mp.organization_id
+             INNER JOIN users grantor ON grantor.id = grantor_membership.user_id
+             WHERE mp.organization_id = :organization_id
+               AND mp.membership_id = :membership_id
+             ORDER BY p.code'
+        );
+        $query->execute([
+            'organization_id' => $organizationId,
+            'membership_id' => $targetMembershipId,
+        ]);
+        return $query->fetchAll();
+    }
+
+    public function setMembershipPermissions(
+        string $actorMembershipId,
+        string $organizationId,
+        string $targetMembershipId,
+        array $permissionCodes
+    ): void {
+        $this->authorizePrivilegeAdministration($actorMembershipId, $organizationId);
+        $this->assertMembershipInOrganization($organizationId, $targetMembershipId);
+
+        $codes = array_values(array_unique(array_map(
+            static fn ($code): string => trim((string) $code),
+            $permissionCodes
+        )));
+        foreach ($codes as $code) {
+            if (!in_array($code, self::INDIVIDUAL_PERMISSION_CODES, true)) {
+                throw new InvalidArgumentException('Izabrana privilegija ne može se dodeliti individualno.');
+            }
+        }
+
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $currentQuery = $db->prepare(
+                'SELECT p.code FROM membership_permissions mp
+                 INNER JOIN permissions p ON p.id = mp.permission_id
+                 WHERE mp.organization_id = :organization_id
+                   AND mp.membership_id = :membership_id
+                 ORDER BY p.code FOR UPDATE'
+            );
+            $currentQuery->execute([
+                'organization_id' => $organizationId,
+                'membership_id' => $targetMembershipId,
+            ]);
+            $before = $currentQuery->fetchAll(PDO::FETCH_COLUMN);
+            sort($before);
+            sort($codes);
+
+            if ($before !== $codes) {
+                $db->prepare(
+                    'DELETE FROM membership_permissions
+                     WHERE organization_id = :organization_id AND membership_id = :membership_id'
+                )->execute([
+                    'organization_id' => $organizationId,
+                    'membership_id' => $targetMembershipId,
+                ]);
+
+                $findPermission = $db->prepare(
+                    'SELECT id FROM permissions WHERE code = :code LIMIT 1'
+                );
+                $insert = $db->prepare(
+                    'INSERT INTO membership_permissions
+                     (organization_id, membership_id, permission_id, granted_by_membership_id, granted_at)
+                     VALUES (:organization_id, :membership_id, :permission_id, :actor_membership_id, UTC_TIMESTAMP())'
+                );
+                foreach ($codes as $code) {
+                    $findPermission->execute(['code' => $code]);
+                    $permissionId = $findPermission->fetchColumn();
+                    if ($permissionId === false) {
+                        throw new RuntimeException('Nedostaje definicija privilegije: ' . $code);
+                    }
+                    $insert->execute([
+                        'organization_id' => $organizationId,
+                        'membership_id' => $targetMembershipId,
+                        'permission_id' => $permissionId,
+                        'actor_membership_id' => $actorMembershipId,
+                    ]);
+                }
+
+                AuditLogger::record(
+                    $organizationId,
+                    $actorMembershipId,
+                    'admin.membership_permissions.updated',
+                    'membership',
+                    $targetMembershipId,
+                    ['permissions' => $before],
+                    ['permissions' => $codes]
+                );
+            }
+            $db->commit();
+        } catch (\\Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    private function authorizePrivilegeAdministration(string $actorMembershipId, string $organizationId): void
+    {
+        $this->authorize($actorMembershipId, $organizationId);
+        if (!$this->isOrgAdmin($actorMembershipId, $organizationId)) {
+            throw new RuntimeException('Samo administrator organizacije može dodeljivati finansijske privilegije.');
+        }
+    }
+
+    private function assertMembershipInOrganization(string $organizationId, string $membershipId): void
+    {
+        $query = Database::connection()->prepare(
+            'SELECT 1 FROM memberships
+             WHERE id = :membership_id AND organization_id = :organization_id LIMIT 1'
+        );
+        $query->execute([
+            'membership_id' => $membershipId,
+            'organization_id' => $organizationId,
+        ]);
+        if ($query->fetchColumn() === false) {
+            throw new InvalidArgumentException('Članstvo nije pronađeno u ovoj organizaciji.');
+        }
+    }
+
     private function authorize(string $actorMembershipId, string $organizationId): void
     {
         if (!Authorization::allows($actorMembershipId, $organizationId, 'users.manage')) {
