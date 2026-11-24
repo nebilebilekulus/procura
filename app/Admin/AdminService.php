@@ -393,7 +393,7 @@ final class AdminService
                 );
             }
             $db->commit();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
