@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Procura\\Auth;
+namespace Procura\Auth;
 
-use Procura\\Core\\Database;
+use Procura\Core\Database;
 
 final class Authorization
 {
