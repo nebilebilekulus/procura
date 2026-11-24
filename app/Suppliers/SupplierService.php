@@ -210,7 +210,7 @@ final class SupplierService
                 'product_id' => $productId,
                 'supplier_id' => $supplierId,
             ]);
-            $existingMappingRow = $existingMapping->fetch(\\PDO::FETCH_ASSOC);
+            $existingMappingRow = $existingMapping->fetch(\PDO::FETCH_ASSOC);
             if ($existingMappingRow && (int) $existingMappingRow['is_active'] === 1) {
                 throw new InvalidArgumentException('Ovaj dobavljač je već povezan sa izabranim proizvodom. Izmenite postojeću vezu u listi ispod.');
             }
