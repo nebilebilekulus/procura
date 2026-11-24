@@ -210,6 +210,22 @@ try {
         'permission_id' => $permissionId,
     ]);
 
+    // This fixture uses a custom role, so grant the exact permission required
+    // by the delivery-confirmation integration scenario.
+    $deliveryConfirmPermission = $db->prepare(
+        'SELECT id FROM permissions WHERE code = :code LIMIT 1'
+    );
+    $deliveryConfirmPermission->execute(['code' => 'delivery.confirm']);
+    $deliveryConfirmPermissionId = $deliveryConfirmPermission->fetchColumn();
+    if ($deliveryConfirmPermissionId === false) {
+        throw new RuntimeException('Missing delivery.confirm permission seed.');
+    }
+    $insertRolePermission->execute([
+        'organization_id' => $organizationA,
+        'role_id' => $roleA,
+        'permission_id' => $deliveryConfirmPermissionId,
+    ]);
+
     $insertMembershipRole = $db->prepare(
         'INSERT INTO membership_roles (organization_id, membership_id, role_id)
          VALUES (:organization_id, :membership_id, :role_id)'
