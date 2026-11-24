@@ -675,7 +675,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
 }
 
 // Product catalog administration.
-if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catalog/image'], true)) {
+if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catalog/image', '/catalog/alias/add', '/catalog/alias/delete'], true)) {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
     }
@@ -799,6 +799,30 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
         }
     }
 
+    if ($path === '/catalog/alias/add' && $method === 'POST') {
+        $productId = trim((string) ($_POST['product_id'] ?? ''));
+        try {
+            (new ProductSearchService())->addAlias(
+                $membershipId, $organizationId, $productId, (string) ($_POST['alias'] ?? '')
+            );
+            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&alias_saved=1');
+        } catch (Throwable $exception) {
+            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
+    if ($path === '/catalog/alias/delete' && $method === 'POST') {
+        $productId = trim((string) ($_POST['product_id'] ?? ''));
+        try {
+            (new ProductSearchService())->deleteAlias(
+                $membershipId, $organizationId, (string) ($_POST['alias_id'] ?? '')
+            );
+            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&alias_saved=1');
+        } catch (Throwable $exception) {
+            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
     if ($path === '/catalog' && $method === 'GET') {
         if (!Procura\Auth\Authorization::allows($membershipId, $organizationId, 'catalog.view')) {
             http_response_code(403);
@@ -877,12 +901,25 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
                 </form></section>';
         }
 
+
+        $aliasManager = '';
+        if ($editing !== null && $canManage) {
+            $searchService = new ProductSearchService();
+            $aliases = $searchService->listAliases($membershipId, $organizationId, (string) $editing['id']);
+            $aliasRows = '';
+            foreach ($aliases as $alias) {
+                $aliasRows .= '<tr><td>' . Html::escape((string) $alias['alias']) . '</td><td><form method="post" action="/catalog/alias/delete"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="product_id" value="' . Html::escape((string) $editing['id']) . '"><input type="hidden" name="alias_id" value="' . Html::escape((string) $alias['id']) . '"><button class="inline danger" type="submit">Ukloni</button></form></td></tr>';
+            }
+            $aliasManager = '<section class="panel"><h2>Alternativni nazivi za pretragu</h2><p class="muted">Dodajte nazive dobavljača, skraćenice ili drugi način pisanja. Alijasi su vidljivi samo unutar ove organizacije.</p><form method="post" action="/catalog/alias/add" class="actions"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="product_id" value="' . Html::escape((string) $editing['id']) . '"><input name="alias" maxlength="190" placeholder="Alternativni naziv" required><button class="inline" type="submit">Dodaj alias</button></form><table><thead><tr><th>Alias</th><th>Akcija</th></tr></thead><tbody>' . ($aliasRows ?: '<tr><td colspan="2">Još nema alternativnih naziva.</td></tr>') . '</tbody></table></section>';
+        }
+
         $notice = '';
         if (isset($_GET['saved'])) { $notice = '<p class="notice">Promene su sačuvane.</p>'; }
         if (isset($_GET['deactivated'])) { $notice = '<p class="notice">Proizvod je deaktiviran. Istorija je sačuvana.</p>'; }
+        if (isset($_GET['alias_saved'])) { $notice = '<p class="notice">Alternativni naziv je sačuvan.</p>'; }
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
 
-        $content = '<div class="toolbar"><div><h2>Šifarnik proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a> · <form method="post" action="/logout" style="display:inline"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">Odjava</button></form></div></div>' . $notice . $editForm .
+        $content = '<div class="toolbar"><div><h2>Šifarnik proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a> · <form method="post" action="/logout" style="display:inline"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">Odjava</button></form></div></div>' . $notice . $editForm . $aliasManager .
             '<section class="panel"><div class="toolbar"><h2>Aktivni proizvodi (' . count($allProducts) . ')</h2><form method="get" action="/catalog" class="actions"><input name="q" placeholder="Pretraga: šifra, naziv, kategorija, barkod" value="' . Html::escape($search) . '" style="min-width:280px"><button class="inline secondary" type="submit">Pretraži</button>' . ($search !== '' ? '<a class="link" href="/catalog">Poništi</a>' : '') . '</form></div><table><thead><tr><th>Šifra</th><th>Proizvod</th><th>Kategorija</th><th>JM</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . $rows . '</tbody></table></section>' .
             '<section class="panel"><h2>Neaktivni proizvodi (' . count($inactiveProducts) . ')</h2><table><thead><tr><th>Šifra</th><th>Proizvod</th><th>JM</th><th>Status</th></tr></thead><tbody>' . ($inactiveRows ?: '<tr><td colspan="4">Nema neaktivnih proizvoda.</td></tr>') . '</tbody></table></section>';
         renderPage('Šifarnik proizvoda', $content, true);
