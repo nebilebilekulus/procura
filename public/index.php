@@ -1022,7 +1022,7 @@ if (in_array($path, ['/deliveries/confirm', '/deliveries/stock-entered'], true))
         renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
     }
     try {
-        $service = new \\Procura\\Receiving\\DeliveryConfirmationService();
+        $service = new \Procura\Receiving\DeliveryConfirmationService();
         $deliveryId = trim((string) ($_POST['delivery_id'] ?? ''));
         if ($path === '/deliveries/confirm') {
             $status = (string) ($_POST['stock_entry_status'] ?? '');
@@ -1204,7 +1204,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
         $confirmationCards = '';
         if ($canConfirm) {
             $openQuery = $db->prepare(
-                'SELECT d.id, d.delivery_number, d.received_at, d.stock_entry_status,
+                'SELECT d.id, d.delivery_number, d.received_at, d.confirmed_at, d.stock_entry_status,
                         d.stock_delegated_to_membership_id, s.name AS supplier_name,
                         po.order_number, l.name AS location_name,
                         o.delivery_communication_channel,
