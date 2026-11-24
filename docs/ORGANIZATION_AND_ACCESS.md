@@ -51,6 +51,19 @@ Every requisition line/work item must preserve, as applicable:
 
 The location and functional unit are distinct dimensions. Do not infer one from the other, and do not merge allocations across locations in a way that hides their destination. Functional managers can therefore follow their unit's demand across locations while location-based operations retain traceability.
 
+## Individual financial privileges
+
+The current PR #7 implementation introduces a separate, organization-scoped grant model for four financial capabilities:
+
+- `financial.view` — view goods/financial review data.
+- `financial.invoice.manage` — create and manage supplier invoices.
+- `financial.posting.manage` — manage accounting posting actions.
+- `financial.payment.manage` — record and manage payments.
+
+Grants attach to a specific membership in a specific organization, not to the global user or job title. They do not transfer to another organization membership. Only an active organization administrator may grant or revoke these whitelisted capabilities. Current grant rows retain grantor membership and timestamp; changes to the grant set are audited with before/after permission codes.
+
+These grants are independent of role permissions and are evaluated server-side alongside role permissions. `financial.view` does not imply any write permission, and invoice, posting and payment permissions remain distinct. The Admin controls and grant-management service are being implemented in PR #7; CI verification is pending. The corresponding financial business services must enforce each write permission before those operations are considered complete.
+
 ## Additional organization-wide visibility
 
 Proposed narrow permission identifier: `requisition.view_organization`.
@@ -64,7 +77,7 @@ This permission is a design proposal until implemented. It must:
 - never imply any write/manage permission;
 - remain tenant-bound and never bypass tenant isolation.
 
-The future Admin panel should expose this as an explicit additional privilege, not as a job-title field or an automatic role side effect.
+The Admin panel does not yet expose this proposed requisition visibility privilege. The financial grant controls are a separate allowlist and must not be used to grant `requisition.view_organization`.
 
 ## Authorization implementation requirements
 
