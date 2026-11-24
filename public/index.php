@@ -1852,6 +1852,125 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
     }
 }
 
+
+if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update'], true)) {
+    if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+        redirectTo('/login');
+    }
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    $activeMembership = null;
+    foreach ($memberships as $membership) {
+        if (hash_equals((string) $membership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $membership['organization_id'], (string) $_SESSION['organization_id'])) {
+            $activeMembership = $membership;
+            break;
+        }
+    }
+    if ($activeMembership === null) {
+        Session::destroy();
+        redirectTo('/login');
+    }
+
+    $membershipId = (string) $activeMembership['membership_id'];
+    $organizationId = (string) $activeMembership['organization_id'];
+    $admin = new AdminService();
+
+    if ($path !== '/admin' && $method === 'POST') {
+        if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p><p><a href="/admin">Nazad na administraciju</a></p>');
+        }
+        try {
+            if ($path === '/admin/users/create') {
+                $locations = $_POST['location_ids'] ?? [];
+                if (!is_array($locations)) { throw new RuntimeException('Neispravan izbor lokacija.'); }
+                $admin->createMembership(
+                    $membershipId, $organizationId,
+                    (string) ($_POST['email'] ?? ''),
+                    (string) ($_POST['full_name'] ?? ''),
+                    (string) ($_POST['initial_password'] ?? ''),
+                    (string) ($_POST['role_code'] ?? ''),
+                    $locations
+                );
+                redirectTo('/admin?created=1');
+            }
+
+            $locations = $_POST['location_ids'] ?? [];
+            if (!is_array($locations)) { throw new RuntimeException('Neispravan izbor lokacija.'); }
+            $admin->updateMembership(
+                $membershipId, $organizationId,
+                (string) ($_POST['membership_id'] ?? ''),
+                (string) ($_POST['role_code'] ?? ''),
+                $locations,
+                isset($_POST['active']) && $_POST['active'] === '1'
+            );
+            redirectTo('/admin?updated=1');
+        } catch (Throwable $exception) {
+            redirectTo('/admin?error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
+    if ($path === '/admin' && $method === 'GET') {
+        try {
+            $users = $admin->listUsers($membershipId, $organizationId);
+            $roles = $admin->listRoles($membershipId, $organizationId);
+            $locations = $admin->listLocations($membershipId, $organizationId);
+        } catch (Throwable $exception) {
+            http_response_code(403);
+            renderPage('Nedozvoljen pristup', '<p class="error">' . Html::escape($exception->getMessage()) . '</p><p><a href="/app">Kontrolna tabla</a></p>');
+        }
+
+        $roleOptions = '';
+        foreach ($roles as $role) {
+            $roleOptions .= '<option value="' . Html::escape((string) $role['code']) . '">' . Html::escape((string) $role['name']) . '</option>';
+        }
+        $locationChecks = '';
+        foreach ($locations as $location) {
+            $locationChecks .= '<label style="display:inline-flex;gap:6px;align-items:center;margin:5px 12px 5px 0"><input type="checkbox" name="location_ids[]" value="' . Html::escape((string) $location['id']) . '"> ' . Html::escape((string) $location['name']) . '</label>';
+        }
+
+        $rows = '';
+        foreach ($users as $user) {
+            $userLocationIds = [];
+            $locationQuery = Database::connection()->prepare(
+                'SELECT location_id FROM membership_location_access WHERE organization_id = :organization_id AND membership_id = :membership_id'
+            );
+            $locationQuery->execute(['organization_id' => $organizationId, 'membership_id' => $user['membership_id']]);
+            $userLocationIds = $locationQuery->fetchAll(PDO::FETCH_COLUMN);
+            $userRoleCode = trim((string) ($user['role_codes'] ?? ''));
+            $canEditRole = in_array($userRoleCode, array_column($roles, 'code'), true);
+            $rowRoleOptions = '';
+            foreach ($roles as $role) {
+                $selected = $userRoleCode === $role['code'] ? ' selected' : '';
+                $rowRoleOptions .= '<option value="' . Html::escape((string) $role['code']) . '"' . $selected . '>' . Html::escape((string) $role['name']) . '</option>';
+            }
+            $rowLocations = '';
+            foreach ($locations as $location) {
+                $checked = in_array((string) $location['id'], $userLocationIds, true) ? ' checked' : '';
+                $rowLocations .= '<label style="display:inline-flex;gap:5px;align-items:center;margin:3px 10px 3px 0"><input type="checkbox" name="location_ids[]" value="' . Html::escape((string) $location['id']) . '"' . $checked . '> ' . Html::escape((string) $location['name']) . '</label>';
+            }
+            $active = $user['membership_status'] === 'active';
+            $status = $active ? '<span class="status">Aktivan</span>' : '<span class="status inactive">Neaktivan</span>';
+            $roleCell = $canEditRole
+                ? '<select name="role_code" required>' . $rowRoleOptions . '</select>'
+                : '<strong>' . Html::escape($userRoleCode !== '' ? $userRoleCode : 'Bez uloge') . '</strong><div class="muted">Samo administrator organizacije može menjati ovu ulogu.</div>';
+            $editForm = $canEditRole
+                ? '<form method="post" action="/admin/users/update"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="membership_id" value="' . Html::escape((string) $user['membership_id']) . '">' . $roleCell . '<div style="margin:7px 0">' . $rowLocations . '</div><label><input type="checkbox" name="active" value="1"' . ($active ? ' checked' : '') . '> Članstvo aktivno</label><div><button class="inline secondary" type="submit">Sačuvaj</button></div></form>'
+                : $status . '<div class="muted">Upravljanje ovom ulogom je ograničeno.</div>';
+            $rows .= '<tr><td><strong>' . Html::escape((string) $user['full_name']) . '</strong><div class="muted">' . Html::escape((string) $user['email']) . '</div></td><td>' . $status . '</td><td>' . $editForm . '</td><td>' . Html::escape((string) ($user['location_names'] ?? '—')) . '</td></tr>';
+        }
+
+        $notice = '';
+        if (isset($_GET['created'])) { $notice = '<p class="notice">Članstvo je kreirano.</p>'; }
+        if (isset($_GET['updated'])) { $notice = '<p class="notice">Izmene su sačuvane.</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        $createForm = '<section class="panel"><h2>Dodaj korisnika</h2><p class="muted">Ako email već postoji u PROCURA sistemu, dodaće se članstvo u ovu organizaciju. Postojeći globalni nalog i pristup drugim organizacijama se ne menjaju.</p><form method="post" action="/admin/users/create"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><div class="grid"><div class="field"><label for="admin-name">Ime i prezime</label><input id="admin-name" name="full_name" maxlength="190" required></div><div class="field"><label for="admin-email">Email</label><input id="admin-email" name="email" type="email" maxlength="190" required></div><div class="field"><label for="admin-password">Početna lozinka (samo za novi nalog)</label><input id="admin-password" name="initial_password" type="password" minlength="14" autocomplete="new-password"><small>Najmanje 14 karaktera. Za postojeći nalog ostavite prazno.</small></div><div class="field"><label for="admin-role">Uloga</label><select id="admin-role" name="role_code" required>' . $roleOptions . '</select></div></div><div class="field"><label>Lokacije (izaberite jednu ili više)</label><div>' . $locationChecks . '</div></div><button type="submit">Kreiraj članstvo</button></form></section>';
+        $content = '<div class="toolbar"><div><h2>Administracija korisnika</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' . $notice . $createForm .
+            '<section class="panel"><h2>Članovi organizacije (' . count($users) . ')</h2><table><thead><tr><th>Korisnik</th><th>Status</th><th>Uloga i dodela lokacija</th><th>Trenutne lokacije</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">Nema članova organizacije.</td></tr>') . '</tbody></table></section>';
+        renderPage('Administracija korisnika', $content, true);
+    }
+}
+
 if ($path === '/app' && $method === 'GET') {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
@@ -1891,7 +2010,7 @@ if ($path === '/app' && $method === 'GET') {
         <h2>Dobro došli, ' . $name . '</h2>
         <p>Aktivna organizacija: <strong>' . $organization . '</strong></p>
         <p>Identitet i organizacioni kontekst su aktivni.</p>
-        <p><a href="/procurement">Nabavni pregled</a> · <a href="/deliveries">Prijem robe</a> · <a href="/requisitions">Trebovanja</a> · <a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a> · <a href="/suppliers">Dobavljači</a> · <a href="/catalog-import">Uvoz kataloga</a></p>
+        <p><a href="/procurement">Nabavni pregled</a> · <a href="/deliveries">Prijem robe</a> · <a href="/requisitions">Trebovanja</a> · <a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a> · <a href="/suppliers">Dobavljači</a> · <a href="/catalog-import">Uvoz kataloga</a>' . (Authorization::allows((string) $_SESSION['membership_id'], (string) $_SESSION['organization_id'], 'users.manage') ? ' · <a href="/admin">Administracija korisnika</a>' : '') . '</p>
         <form method="post" action="/logout">
             <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
             <button type="submit">Odjavi se</button>

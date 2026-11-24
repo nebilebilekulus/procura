@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use Procura\Audit\AuditLogger;
+use Procura\Admin\AdminService;
 use Procura\Auth\AuthService;
 use Procura\Auth\Authorization;
 use Procura\Core\Config;
@@ -213,6 +214,18 @@ try {
         'role_id' => $roleA,
         'permission_id' => $permissionId,
     ]);
+
+    $usersManageQuery = $db->prepare('SELECT id FROM permissions WHERE code = :code LIMIT 1');
+    $usersManageQuery->execute(['code' => 'users.manage']);
+    $usersManagePermissionId = $usersManageQuery->fetchColumn();
+    if ($usersManagePermissionId === false) {
+        throw new RuntimeException('Missing users.manage permission seed.');
+    }
+    $insertRolePermission->execute([
+        'organization_id' => $organizationA,
+        'role_id' => $roleA,
+        'permission_id' => $usersManagePermissionId,
+    ]);
     $insertRolePermission->execute([
         'organization_id' => $organizationB,
         'role_id' => $roleB,
@@ -264,6 +277,43 @@ try {
         'membership_id' => $membershipB,
         'location_id' => $locationB,
     ]);
+
+    $adminService = new AdminService();
+    $newMemberEmail = 'new-member-' . bin2hex(random_bytes(5)) . '@procura.test';
+    $newMemberId = $adminService->createMembership(
+        $membershipA, $organizationA, $newMemberEmail, 'Novi Član',
+        'Initial-Password-Only-For-Test-2026', 'integration_a', [$locationA]
+    );
+    $newMemberRow = $db->prepare(
+        'SELECT m.status, u.is_active, u.email
+         FROM memberships m INNER JOIN users u ON u.id = m.user_id
+         WHERE m.id = :membership_id AND m.organization_id = :organization_id'
+    );
+    $newMemberRow->execute(['membership_id' => $newMemberId, 'organization_id' => $organizationA]);
+    $newMemberData = $newMemberRow->fetch();
+    $assert('admin_creates_organization_membership', $newMemberData && $newMemberData['email'] === $newMemberEmail);
+    $assert('admin_assigns_active_membership_and_location', $newMemberData && $newMemberData['status'] === 'active'
+        && count($adminService->listUsers($membershipA, $organizationA)) >= 1);
+
+    $adminService->updateMembership($membershipA, $organizationA, $newMemberId, 'integration_a', [$locationA], false);
+    $newMemberRow->execute(['membership_id' => $newMemberId, 'organization_id' => $organizationA]);
+    $inactiveMemberData = $newMemberRow->fetch();
+    $assert('admin_deactivates_membership_not_global_user', $inactiveMemberData
+        && $inactiveMemberData['status'] === 'inactive' && (int) $inactiveMemberData['is_active'] === 1);
+    $adminService->updateMembership($membershipA, $organizationA, $newMemberId, 'integration_a', [$locationA], true);
+    $newMemberRow->execute(['membership_id' => $newMemberId, 'organization_id' => $organizationA]);
+    $assert('admin_reactivates_organization_membership', $newMemberRow->fetch()['status'] === 'active');
+
+    try {
+        $adminService->createMembership(
+            $membershipA, $organizationB, 'cross-tenant-admin-' . bin2hex(random_bytes(4)) . '@procura.test',
+            'Cross Tenant', 'Initial-Password-Only-For-Test-2026', 'integration_b', [$locationB]
+        );
+        $adminTenantDenied = false;
+    } catch (RuntimeException $exception) {
+        $adminTenantDenied = true;
+    }
+    $assert('admin_denies_cross_tenant_membership_creation', $adminTenantDenied);
 
     $auth = new AuthService();
     $authenticated = $auth->authenticate($email, $password);

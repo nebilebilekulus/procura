@@ -1,0 +1,396 @@
+<?php
+declare(strict_types=1);
+
+namespace Procura\Admin;
+
+use InvalidArgumentException;
+use PDO;
+use Procura\Audit\AuditLogger;
+use Procura\Auth\Authorization;
+use Procura\Core\Database;
+use RuntimeException;
+
+/**
+ * Organization-scoped membership administration.
+ *
+ * A membership is activated/deactivated within one organization. The global
+ * user record is never disabled by this service because the same account may
+ * belong to other organizations.
+ */
+final class AdminService
+{
+    public function listUsers(string $actorMembershipId, string $organizationId): array
+    {
+        $this->authorize($actorMembershipId, $organizationId);
+        $query = Database::connection()->prepare(
+            'SELECT m.id AS membership_id, m.status AS membership_status,
+                    u.id AS user_id, u.email, u.full_name, u.is_active AS user_is_active,
+                    GROUP_CONCAT(DISTINCT r.name ORDER BY r.name SEPARATOR ", ") AS role_names,
+                    GROUP_CONCAT(DISTINCT r.code ORDER BY r.code SEPARATOR ",") AS role_codes,
+                    GROUP_CONCAT(DISTINCT l.name ORDER BY l.name SEPARATOR ", ") AS location_names,
+                    COUNT(DISTINCT mla.location_id) AS location_count
+             FROM memberships m
+             INNER JOIN users u ON u.id = m.user_id
+             LEFT JOIN membership_roles mr
+               ON mr.membership_id = m.id AND mr.organization_id = m.organization_id
+             LEFT JOIN roles r
+               ON r.id = mr.role_id AND r.organization_id = mr.organization_id
+             LEFT JOIN membership_location_access mla
+               ON mla.membership_id = m.id AND mla.organization_id = m.organization_id
+             LEFT JOIN locations l
+               ON l.id = mla.location_id AND l.organization_id = mla.organization_id
+             WHERE m.organization_id = :organization_id
+             GROUP BY m.id, m.status, u.id, u.email, u.full_name, u.is_active
+             ORDER BY u.full_name ASC, u.email ASC'
+        );
+        $query->execute(['organization_id' => $organizationId]);
+        return $query->fetchAll();
+    }
+
+    public function listRoles(string $actorMembershipId, string $organizationId): array
+    {
+        $this->authorize($actorMembershipId, $organizationId);
+        $isOrgAdmin = $this->isOrgAdmin($actorMembershipId, $organizationId);
+        $query = Database::connection()->prepare(
+            'SELECT id, code, name FROM roles
+             WHERE organization_id = :organization_id
+             ORDER BY name ASC'
+        );
+        $query->execute(['organization_id' => $organizationId]);
+        $roles = $query->fetchAll();
+        return array_values(array_filter(
+            $roles,
+            static fn (array $role): bool => $role['code'] !== 'org_admin' || $isOrgAdmin
+        ));
+    }
+
+    public function listLocations(string $actorMembershipId, string $organizationId): array
+    {
+        $this->authorize($actorMembershipId, $organizationId);
+        $query = Database::connection()->prepare(
+            'SELECT id, code, name FROM locations
+             WHERE organization_id = :organization_id AND is_active = 1
+             ORDER BY name ASC'
+        );
+        $query->execute(['organization_id' => $organizationId]);
+        return $query->fetchAll();
+    }
+
+    /**
+     * Create a global account when email is new, or attach an existing account
+     * to this organization. Existing global account data is never overwritten.
+     */
+    public function createMembership(
+        string $actorMembershipId,
+        string $organizationId,
+        string $email,
+        string $fullName,
+        ?string $initialPassword,
+        string $roleCode,
+        array $locationIds
+    ): string {
+        $this->authorize($actorMembershipId, $organizationId);
+        $email = strtolower(trim($email));
+        $fullName = trim($fullName);
+        $initialPassword = $initialPassword ?? '';
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) {
+            throw new InvalidArgumentException('Unesite ispravnu email adresu.');
+        }
+        if (self::length($fullName) < 2 || self::length($fullName) > 190) {
+            throw new InvalidArgumentException('Ime i prezime moraju imati 2 do 190 karaktera.');
+        }
+        if ($initialPassword !== '' && (strlen($initialPassword) < 14 || strlen($initialPassword) > 4096)) {
+            throw new InvalidArgumentException('Početna lozinka mora imati najmanje 14 karaktera.');
+        }
+
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $role = $this->findAssignableRole($db, $actorMembershipId, $organizationId, $roleCode);
+            $validLocations = $this->validateLocations($db, $organizationId, $locationIds);
+            $userQuery = $db->prepare('SELECT id, is_active FROM users WHERE email = :email FOR UPDATE');
+            $userQuery->execute(['email' => $email]);
+            $user = $userQuery->fetch();
+
+            if ($user) {
+                if ((int) $user['is_active'] !== 1) {
+                    throw new InvalidArgumentException('Postojeći korisnički nalog je globalno deaktiviran. Potrebna je platform administracija.');
+                }
+                $userId = (string) $user['id'];
+                $existingMembership = $db->prepare(
+                    'SELECT id FROM memberships WHERE organization_id = :organization_id AND user_id = :user_id'
+                );
+                $existingMembership->execute(['organization_id' => $organizationId, 'user_id' => $userId]);
+                if ($existingMembership->fetchColumn()) {
+                    throw new InvalidArgumentException('Korisnik je već član ove organizacije. Izmenite postojeći nalog.');
+                }
+            } else {
+                if (strlen($initialPassword) < 14) {
+                    throw new InvalidArgumentException('Za novi korisnički nalog unesite početnu lozinku od najmanje 14 karaktera.');
+                }
+                $userId = self::uuid();
+                $insertUser = $db->prepare(
+                    'INSERT INTO users (id, email, password_hash, full_name, is_active, created_at, updated_at)
+                     VALUES (:id, :email, :password_hash, :full_name, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+                );
+                $insertUser->execute([
+                    'id' => $userId,
+                    'email' => $email,
+                    'password_hash' => password_hash($initialPassword, PASSWORD_DEFAULT),
+                    'full_name' => $fullName,
+                ]);
+            }
+
+            $membershipId = self::uuid();
+            $db->prepare(
+                'INSERT INTO memberships (id, organization_id, user_id, status, created_at, updated_at)
+                 VALUES (:id, :organization_id, :user_id, "active", UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+            )->execute([
+                'id' => $membershipId,
+                'organization_id' => $organizationId,
+                'user_id' => $userId,
+            ]);
+            $db->prepare(
+                'INSERT INTO membership_roles (organization_id, membership_id, role_id)
+                 VALUES (:organization_id, :membership_id, :role_id)'
+            )->execute([
+                'organization_id' => $organizationId,
+                'membership_id' => $membershipId,
+                'role_id' => $role['id'],
+            ]);
+            $this->replaceLocations($db, $organizationId, $membershipId, $validLocations);
+
+            AuditLogger::record(
+                $organizationId, $actorMembershipId, 'admin.membership.created',
+                'membership', $membershipId, null,
+                [
+                    'user_id' => $userId,
+                    'email' => $email,
+                    'role' => $roleCode,
+                    'location_ids' => $validLocations,
+                    'existing_global_user' => (bool) $user,
+                ]
+            );
+            $db->commit();
+            return $membershipId;
+        } catch (\Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    public function updateMembership(
+        string $actorMembershipId,
+        string $organizationId,
+        string $membershipId,
+        string $roleCode,
+        array $locationIds,
+        bool $active
+    ): void {
+        $this->authorize($actorMembershipId, $organizationId);
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $memberQuery = $db->prepare(
+                'SELECT m.id, m.status, u.email, u.full_name
+                 FROM memberships m INNER JOIN users u ON u.id = m.user_id
+                 WHERE m.id = :membership_id AND m.organization_id = :organization_id
+                 FOR UPDATE'
+            );
+            $memberQuery->execute(['membership_id' => $membershipId, 'organization_id' => $organizationId]);
+            $member = $memberQuery->fetch();
+            if (!$member) {
+                throw new InvalidArgumentException('Članstvo nije pronađeno u ovoj organizaciji.');
+            }
+            if ($membershipId === $actorMembershipId && !$active) {
+                throw new InvalidArgumentException('Ne možete deaktivirati sopstveno članstvo.');
+            }
+
+            $role = $this->findAssignableRole($db, $actorMembershipId, $organizationId, $roleCode);
+            $validLocations = $this->validateLocations($db, $organizationId, $locationIds);
+
+            $previousRoleCode = $this->currentRoleCode($db, $organizationId, $membershipId);
+            if ((!$active || $roleCode !== 'org_admin') && $previousRoleCode === 'org_admin') {
+                $count = $db->prepare(
+                    'SELECT COUNT(DISTINCT m.id)
+                     FROM memberships m
+                     INNER JOIN membership_roles mr
+                       ON mr.membership_id = m.id AND mr.organization_id = m.organization_id
+                     INNER JOIN roles r
+                       ON r.id = mr.role_id AND r.organization_id = mr.organization_id
+                     WHERE m.organization_id = :organization_id
+                       AND m.status = "active" AND r.code = "org_admin"
+                       AND m.id <> :membership_id'
+                );
+                $count->execute(['organization_id' => $organizationId, 'membership_id' => $membershipId]);
+                if ((int) $count->fetchColumn() === 0) {
+                    throw new InvalidArgumentException('Organizacija mora imati najmanje jednog aktivnog administratora.');
+                }
+            }
+
+            $before = [
+                'status' => (string) $member['status'],
+                'role' => $previousRoleCode,
+                'location_ids' => $this->currentLocationIds($db, $organizationId, $membershipId),
+            ];
+
+            $db->prepare(
+                'UPDATE memberships SET status = :status, updated_at = UTC_TIMESTAMP()
+                 WHERE id = :membership_id AND organization_id = :organization_id'
+            )->execute([
+                'status' => $active ? 'active' : 'inactive',
+                'membership_id' => $membershipId,
+                'organization_id' => $organizationId,
+            ]);
+            $db->prepare(
+                'DELETE FROM membership_roles WHERE membership_id = :membership_id AND organization_id = :organization_id'
+            )->execute(['membership_id' => $membershipId, 'organization_id' => $organizationId]);
+            $db->prepare(
+                'INSERT INTO membership_roles (organization_id, membership_id, role_id)
+                 VALUES (:organization_id, :membership_id, :role_id)'
+            )->execute([
+                'organization_id' => $organizationId,
+                'membership_id' => $membershipId,
+                'role_id' => $role['id'],
+            ]);
+            $this->replaceLocations($db, $organizationId, $membershipId, $validLocations);
+
+            AuditLogger::record(
+                $organizationId, $actorMembershipId, 'admin.membership.updated',
+                'membership', $membershipId, $before,
+                [
+                    'status' => $active ? 'active' : 'inactive',
+                    'role' => $roleCode,
+                    'location_ids' => $validLocations,
+                ]
+            );
+            $db->commit();
+        } catch (\Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    private function authorize(string $actorMembershipId, string $organizationId): void
+    {
+        if (!Authorization::allows($actorMembershipId, $organizationId, 'users.manage')) {
+            throw new RuntimeException('Nemate dozvolu za administraciju korisnika.');
+        }
+    }
+
+    private function isOrgAdmin(string $membershipId, string $organizationId): bool
+    {
+        $query = Database::connection()->prepare(
+            'SELECT 1 FROM membership_roles mr
+             INNER JOIN roles r ON r.id = mr.role_id AND r.organization_id = mr.organization_id
+             INNER JOIN memberships m ON m.id = mr.membership_id AND m.organization_id = mr.organization_id
+             WHERE mr.membership_id = :membership_id AND mr.organization_id = :organization_id
+               AND m.status = "active" AND r.code = "org_admin" LIMIT 1'
+        );
+        $query->execute(['membership_id' => $membershipId, 'organization_id' => $organizationId]);
+        return $query->fetchColumn() !== false;
+    }
+
+    private function findAssignableRole(PDO $db, string $actorMembershipId, string $organizationId, string $roleCode): array
+    {
+        if ($roleCode === 'org_admin' && !$this->isOrgAdmin($actorMembershipId, $organizationId)) {
+            throw new InvalidArgumentException('Samo postojeći administrator organizacije može dodeliti ulogu administratora.');
+        }
+        $query = $db->prepare(
+            'SELECT id, code, name FROM roles
+             WHERE organization_id = :organization_id AND code = :code LIMIT 1'
+        );
+        $query->execute(['organization_id' => $organizationId, 'code' => $roleCode]);
+        $role = $query->fetch();
+        if (!$role) {
+            throw new InvalidArgumentException('Izabrana uloga ne postoji u ovoj organizaciji.');
+        }
+        return $role;
+    }
+
+    private function validateLocations(PDO $db, string $organizationId, array $locationIds): array
+    {
+        $ids = array_values(array_unique(array_filter(
+            array_map(static fn ($id): string => trim((string) $id), $locationIds),
+            static fn (string $id): bool => $id !== ''
+        )));
+        if (!$ids) {
+            throw new InvalidArgumentException('Dodelite najmanje jednu aktivnu lokaciju.');
+        }
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $query = $db->prepare(
+            'SELECT id FROM locations WHERE organization_id = ? AND is_active = 1 AND id IN (' . $placeholders . ')'
+        );
+        $query->execute(array_merge([$organizationId], $ids));
+        $valid = $query->fetchAll(PDO::FETCH_COLUMN);
+        if (count($valid) !== count($ids)) {
+            throw new InvalidArgumentException('Jedna ili više lokacija nisu aktivne ili ne pripadaju ovoj organizaciji.');
+        }
+        sort($valid);
+        return $valid;
+    }
+
+    private function replaceLocations(PDO $db, string $organizationId, string $membershipId, array $locationIds): void
+    {
+        $db->prepare(
+            'DELETE FROM membership_location_access WHERE membership_id = :membership_id AND organization_id = :organization_id'
+        )->execute(['membership_id' => $membershipId, 'organization_id' => $organizationId]);
+        $insert = $db->prepare(
+            'INSERT INTO membership_location_access (organization_id, membership_id, location_id)
+             VALUES (:organization_id, :membership_id, :location_id)'
+        );
+        foreach ($locationIds as $locationId) {
+            $insert->execute([
+                'organization_id' => $organizationId,
+                'membership_id' => $membershipId,
+                'location_id' => $locationId,
+            ]);
+        }
+    }
+
+    private function currentRoleCode(PDO $db, string $organizationId, string $membershipId): ?string
+    {
+        $query = $db->prepare(
+            'SELECT r.code FROM membership_roles mr
+             INNER JOIN roles r ON r.id = mr.role_id AND r.organization_id = mr.organization_id
+             WHERE mr.organization_id = :organization_id AND mr.membership_id = :membership_id LIMIT 1'
+        );
+        $query->execute(['organization_id' => $organizationId, 'membership_id' => $membershipId]);
+        $value = $query->fetchColumn();
+        return $value === false ? null : (string) $value;
+    }
+
+    private function currentLocationIds(PDO $db, string $organizationId, string $membershipId): array
+    {
+        $query = $db->prepare(
+            'SELECT location_id FROM membership_location_access
+             WHERE organization_id = :organization_id AND membership_id = :membership_id ORDER BY location_id'
+        );
+        $query->execute(['organization_id' => $organizationId, 'membership_id' => $membershipId]);
+        return $query->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    private static function length(string $value): int
+    {
+        $length = preg_match_all('/./us', $value, $matches);
+        if ($length === false) {
+            throw new InvalidArgumentException('Tekst mora biti ispravan UTF-8.');
+        }
+        return $length;
+    }
+
+    private static function uuid(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        $hex = bin2hex($bytes);
+        return sprintf('%s-%s-%s-%s-%s', substr($hex, 0, 8), substr($hex, 8, 4),
+            substr($hex, 12, 4), substr($hex, 16, 4), substr($hex, 20, 12));
+    }
+}
