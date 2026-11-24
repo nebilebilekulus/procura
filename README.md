@@ -33,5 +33,10 @@ The repository contains the procurement pilot workflow from catalog and supplier
 - [Deployment](docs/DEPLOYMENT.md)
 - [Testing](docs/TESTING.md)
 - [Catalog import policy](docs/CATALOG_IMPORT.md)
+- [Product search and aliases](docs/PRODUCT_SEARCH.md)
+- [Delivery confirmation](docs/DELIVERY_CONFIRMATION.md)
+- [Goods and financial lifecycle review](docs/FINANCIAL_REVIEW.md)
+- [Accounting integration model](docs/ACCOUNTING_INTEGRATIONS.md)
+- [Organization, roles and access](docs/ORGANIZATION_AND_ACCESS.md)
 
 Never commit passwords, API keys, database dumps, customer data, or real supplier credentials. Use environment configuration for secrets.
