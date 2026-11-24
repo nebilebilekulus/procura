@@ -60,3 +60,11 @@ This file records material repository, release, product-scope and pilot mileston
 - Added integration coverage for membership creation, role/location assignment, deactivation/reactivation and cross-tenant denial.
 - Platform Master Admin, generic role builder and additional privilege UI remain outside this basic Admin scope.
 - CI validation pending for the current branch head.
+
+## 2026-11-25 — Supplier selection and duplicate mapping review
+
+- Confirmed and encoded supplier resolution precedence in the procurement worklist: explicit requisition selection first; otherwise one active product-supplier mapping; otherwise the preferred active mapping when multiple mappings exist.
+- Multiple active mappings without a preferred supplier are treated as ambiguous rather than guessed. The worklist and location-separated export now tell the procurement user that a choice is required; no active mapping is labelled separately.
+- Expanded integration coverage for the single non-preferred mapping, ambiguous multiple mappings, preferred mapping resolution and duplicate mapping rejection.
+- The supplier administration route already surfaces the duplicate-link validation message and leaves the existing mapping available for editing; no duplicate row is created.
+- Changes are on the open draft PR #7. CI and production acceptance are pending for this increment.
