@@ -38,5 +38,8 @@ The repository contains the procurement pilot workflow from catalog and supplier
 - [Goods and financial lifecycle review](docs/FINANCIAL_REVIEW.md)
 - [Accounting integration model](docs/ACCOUNTING_INTEGRATIONS.md)
 - [Organization, roles and access](docs/ORGANIZATION_AND_ACCESS.md)
+- [Organization Admin panel](docs/ADMIN.md)
+- [Audit log](docs/AUDIT.md)
+- [Security review](docs/SECURITY_REVIEW.md)
 
 Never commit passwords, API keys, database dumps, customer data, or real supplier credentials. Use environment configuration for secrets.
