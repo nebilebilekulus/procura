@@ -38,6 +38,39 @@ final class Authorization
             'organization_id' => $organizationId,
             'permission' => $permission,
         ]);
+        if ($query->fetchColumn() !== false) {
+            return true;
+        }
+
+        $individual = $db->prepare(
+            'SELECT 1
+             FROM membership_permissions mp
+             INNER JOIN permissions p ON p.id = mp.permission_id
+             INNER JOIN memberships m
+               ON m.id = mp.membership_id AND m.organization_id = mp.organization_id
+             INNER JOIN users u ON u.id = m.user_id
+             INNER JOIN organizations o ON o.id = m.organization_id
+             WHERE mp.membership_id = :membership_id
+               AND mp.organization_id = :organization_id
+               AND m.status = \'active\'
+               AND u.is_active = 1
+               AND o.status = \'active\'
+               AND p.code = :permission
+             LIMIT 1'
+        );
+        $individual->execute([
+            'membership_id' => $membershipId,
+            'organization_id' => $organizationId,
+            'permission' => $permission,
+        ]);
+
+        return $individual->fetchColumn() !== false;
+        );
+        $query->execute([
+            'membership_id' => $membershipId,
+            'organization_id' => $organizationId,
+            'permission' => $permission,
+        ]);
 
         return $query->fetchColumn() !== false;
     }
