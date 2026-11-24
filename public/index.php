@@ -1853,7 +1853,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
 }
 
 
-if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update'], true)) {
+if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/admin/users/permissions'], true)) {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
     }
@@ -1893,6 +1893,17 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update'], tr
                     $locations
                 );
                 redirectTo('/admin?created=1');
+            }
+
+            if ($path === '/admin/users/permissions') {
+                $permissions = $_POST['permission_codes'] ?? [];
+                if (!is_array($permissions)) { throw new RuntimeException('Neispravan izbor privilegija.'); }
+                $admin->setMembershipPermissions(
+                    $membershipId, $organizationId,
+                    (string) ($_POST['membership_id'] ?? ''),
+                    $permissions
+                );
+                redirectTo('/admin?permissions_updated=1');
             }
 
             $locations = $_POST['location_ids'] ?? [];
@@ -1957,12 +1968,32 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update'], tr
             $editForm = $canEditRole
                 ? '<form method="post" action="/admin/users/update"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="membership_id" value="' . Html::escape((string) $user['membership_id']) . '">' . $roleCell . '<div style="margin:7px 0">' . $rowLocations . '</div><label><input type="checkbox" name="active" value="1"' . ($active ? ' checked' : '') . '> Članstvo aktivno</label><div><button class="inline secondary" type="submit">Sačuvaj</button></div></form>'
                 : $status . '<div class="muted">Upravljanje ovom ulogom je ograničeno.</div>';
-            $rows .= '<tr><td><strong>' . Html::escape((string) $user['full_name']) . '</strong><div class="muted">' . Html::escape((string) $user['email']) . '</div></td><td>' . $status . '</td><td>' . $editForm . '</td><td>' . Html::escape((string) ($user['location_names'] ?? '—')) . '</td></tr>';
+            $permissionForm = '';
+            try {
+                $granted = $admin->listMembershipPermissions($membershipId, $organizationId, (string) $user['membership_id']);
+                $grantedCodes = array_column($granted, 'code');
+                $permissionLabels = [
+                    'financial.view' => 'Pregled robno-finansijskih podataka',
+                    'financial.invoice.manage' => 'Unos i izmena faktura',
+                    'financial.posting.manage' => 'Knjiženja',
+                    'financial.payment.manage' => 'Evidencija plaćanja',
+                ];
+                $permissionChecks = '';
+                foreach ($permissionLabels as $code => $label) {
+                    $checked = in_array($code, $grantedCodes, true) ? ' checked' : '';
+                    $permissionChecks .= '<label style="display:block;margin:4px 0"><input type="checkbox" name="permission_codes[]" value="' . Html::escape($code) . '"' . $checked . '> ' . Html::escape($label) . '</label>';
+                }
+                $permissionForm = '<details style="margin-top:8px"><summary>Posebne finansijske privilegije</summary><form method="post" action="/admin/users/permissions"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="membership_id" value="' . Html::escape((string) $user['membership_id']) . '">' . $permissionChecks . '<button class="inline secondary" type="submit">Sačuvaj privilegije</button></form></details>';
+            } catch (RuntimeException) {
+                $permissionForm = '';
+            }
+            $rows .= '<tr><td><strong>' . Html::escape((string) $user['full_name']) . '</strong><div class="muted">' . Html::escape((string) $user['email']) . '</div>' . $permissionForm . '</td><td>' . $status . '</td><td>' . $editForm . '</td><td>' . Html::escape((string) ($user['location_names'] ?? '—')) . '</td></tr>';
         }
 
         $notice = '';
         if (isset($_GET['created'])) { $notice = '<p class="notice">Članstvo je kreirano.</p>'; }
         if (isset($_GET['updated'])) { $notice = '<p class="notice">Izmene su sačuvane.</p>'; }
+        if (isset($_GET['permissions_updated'])) { $notice = '<p class="notice">Finansijske privilegije su ažurirane.</p>'; }
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
         $createForm = '<section class="panel"><h2>Dodaj korisnika</h2><p class="muted">Ako email već postoji u PROCURA sistemu, dodaće se članstvo u ovu organizaciju. Postojeći globalni nalog i pristup drugim organizacijama se ne menjaju.</p><form method="post" action="/admin/users/create"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><div class="grid"><div class="field"><label for="admin-name">Ime i prezime</label><input id="admin-name" name="full_name" maxlength="190" required></div><div class="field"><label for="admin-email">Email</label><input id="admin-email" name="email" type="email" maxlength="190" required></div><div class="field"><label for="admin-password">Početna lozinka (samo za novi nalog)</label><input id="admin-password" name="initial_password" type="password" minlength="14" autocomplete="new-password"><small>Najmanje 14 karaktera. Za postojeći nalog ostavite prazno.</small></div><div class="field"><label for="admin-role">Uloga</label><select id="admin-role" name="role_code" required>' . $roleOptions . '</select></div></div><div class="field"><label>Lokacije (izaberite jednu ili više)</label><div>' . $locationChecks . '</div></div><button type="submit">Kreiraj članstvo</button></form></section>';
         $content = '<div class="toolbar"><div><h2>Administracija korisnika</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' . $notice . $createForm .
