@@ -203,9 +203,9 @@ final class RequisitionService
                     ri.requested_quantity, ri.unit_id, u.symbol AS unit_symbol,
                     COALESCE(ri.selected_supplier_id, mapped.supplier_id) AS selected_supplier_id,
                     s.name AS selected_supplier_name,
-                    CASE WHEN ri.selected_supplier_id IS NOT NULL THEN 'explicit'
-                         WHEN mapped.supplier_id IS NOT NULL THEN 'product_mapping'
-                         ELSE 'unassigned' END AS supplier_selection_source,
+                    CASE WHEN ri.selected_supplier_id IS NOT NULL THEN \'explicit\'
+                         WHEN mapped.supplier_id IS NOT NULL THEN \'product_mapping\'
+                         ELSE \'unassigned\' END AS supplier_selection_source,
                     ri.status, ri.hold_reason_code, ri.hold_note, ri.note AS item_note,
                     COALESCE(alloc.draft_quantity, 0) AS draft_quantity,
                     COALESCE(alloc.ordered_quantity, 0) AS ordered_quantity,
