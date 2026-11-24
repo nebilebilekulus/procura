@@ -923,7 +923,7 @@ try {
     );
 
     // Delivery-note confirmation is independent from physical receiving.
-    $deliveryConfirmation = new \\Procura\\Receiving\\DeliveryConfirmationService();
+    $deliveryConfirmation = new \Procura\Receiving\DeliveryConfirmationService();
     $notificationRequired = false;
     try {
         $deliveryConfirmation->confirm(
