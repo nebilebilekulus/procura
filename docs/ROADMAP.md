@@ -125,3 +125,10 @@ The first operational release is ready only when the critical workflow can be co
 ## Basic organization Admin panel (PR #7)
 
 The user-facing scope was brought forward for the current pilot: organization administrators with `users.manage` can create or attach a user membership, assign one existing pilot role, assign one or more active locations, and activate/deactivate the membership. This does not include platform Master Admin, generic role/permission builder, password reset, invitations/email delivery or the additional organization-wide requisition visibility privilege.
+
+
+## Pilot review findings — procurement and suppliers (2026-11-25)
+
+- [ ] Verify supplier selection in the procurement worklist: active product-supplier mappings must be distinguished from the preferred mapping. Confirm the intended fallback when a product has one active non-preferred supplier, multiple active suppliers with no preferred supplier, or no active mapping. The current UI showed “Nije izabran” for products that had active mappings; screenshots showed the mapped suppliers were not marked preferred, so the expected selection rule must be confirmed before changing behavior.
+- [ ] Review the duplicate product-supplier mapping response in the supplier administration screen. The service/integration test already expects duplicate mappings to be rejected with a clear “već povezan” message; verify the exact user-facing message, placement and recovery path in the UI.
+- [ ] Verify that the procurement overview displays the resolved supplier consistently with the supplier-selection source (explicit, product_mapping, or unassigned) and does not imply that an active non-preferred mapping is automatically selected unless that is the approved business rule.
