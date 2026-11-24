@@ -1,78 +1,61 @@
 <?php
 declare(strict_types=1);
 
-namespace Procura\Auth;
+namespace Procura\\Auth;
 
-use Procura\Core\Database;
+use Procura\\Core\\Database;
 
 final class Authorization
 {
     public static function allows(string $membershipId, string $organizationId, string $permission): bool
     {
         $db = Database::connection();
-        $query = $db->prepare(
+        $activeContext = 'EXISTS (
+            SELECT 1 FROM memberships m
+            INNER JOIN users u ON u.id = m.user_id
+            INNER JOIN organizations o ON o.id = m.organization_id
+            WHERE m.id = :membership_id AND m.organization_id = :organization_id
+              AND m.status = \'active\' AND u.is_active = 1 AND o.status = \'active\'
+        )';
+
+        $roleQuery = $db->prepare(
             'SELECT 1
              FROM membership_roles mr
              INNER JOIN role_permissions rp
-               ON rp.role_id = mr.role_id
-              AND rp.organization_id = mr.organization_id
+               ON rp.role_id = mr.role_id AND rp.organization_id = mr.organization_id
              INNER JOIN permissions p ON p.id = rp.permission_id
-             INNER JOIN memberships m
-               ON m.id = mr.membership_id
-              AND m.organization_id = mr.organization_id
-             INNER JOIN users u ON u.id = m.user_id
-             INNER JOIN organizations o ON o.id = m.organization_id
-             INNER JOIN roles r
-               ON r.id = mr.role_id
-              AND r.organization_id = mr.organization_id
              WHERE mr.membership_id = :membership_id
                AND mr.organization_id = :organization_id
-               AND m.status = \'active\'
-               AND u.is_active = 1
-               AND o.status = \'active\'
                AND p.code = :permission
+               AND ' . $activeContext . '
              LIMIT 1'
         );
-        $query->execute([
+        $roleQuery->execute([
             'membership_id' => $membershipId,
             'organization_id' => $organizationId,
             'permission' => $permission,
         ]);
-        if ($query->fetchColumn() !== false) {
+        if ($roleQuery->fetchColumn() !== false) {
             return true;
         }
 
-        $individual = $db->prepare(
+        $grantQuery = $db->prepare(
             'SELECT 1
              FROM membership_permissions mp
              INNER JOIN permissions p ON p.id = mp.permission_id
-             INNER JOIN memberships m
-               ON m.id = mp.membership_id AND m.organization_id = mp.organization_id
-             INNER JOIN users u ON u.id = m.user_id
-             INNER JOIN organizations o ON o.id = m.organization_id
              WHERE mp.membership_id = :membership_id
                AND mp.organization_id = :organization_id
-               AND m.status = \'active\'
-               AND u.is_active = 1
-               AND o.status = \'active\'
                AND p.code = :permission
+               AND ' . $activeContext . '
              LIMIT 1'
         );
-        $individual->execute([
+        $grantQuery->execute([
             'membership_id' => $membershipId,
             'organization_id' => $organizationId,
             'permission' => $permission,
         ]);
 
-        return $individual->fetchColumn() !== false;
-        );
-        $query->execute([
-            'membership_id' => $membershipId,
-            'organization_id' => $organizationId,
-            'permission' => $permission,
-        ]);
-
-        return $query->fetchColumn() !== false;
+        return $grantQuery->fetchColumn() !== false;
     }
 
     public static function canAccessLocation(
