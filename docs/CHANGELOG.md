@@ -39,3 +39,12 @@ This file records material repository, release, product-scope and pilot mileston
 - Production deployment is recorded only after files have actually been installed on the hosting account.
 - Functional acceptance is recorded only after the corresponding live workflow has been exercised.
 - Do not mark roadmap items complete solely because code has been written.
+
+
+## 2026-11-25 — Product search implementation
+
+- Added `ProductSearchService` for Serbian Latin/Cyrillic normalization, diacritic and punctuation handling, SKU/barcode matching, and organization-maintained aliases.
+- Connected the normalized search to the catalog and procurement worklist while preserving organization scoping and non-product worklist terms.
+- Added permission-checked and audited alias create/list/delete operations.
+- Added integration assertions for Latin diacritics, Cyrillic transliteration and whitespace/punctuation normalization.
+- CI validation pending for this commit.

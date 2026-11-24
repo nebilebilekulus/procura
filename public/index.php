@@ -11,6 +11,7 @@ use Procura\Core\Session;
 use Procura\Catalog\CatalogService;
 use Procura\Catalog\CatalogImportService;
 use Procura\Catalog\ProductMediaService;
+use Procura\Catalog\ProductSearchService;
 use Procura\Suppliers\SupplierService;
 use Procura\Requisitions\RequisitionService;
 use Procura\Purchasing\PurchaseOrderService;
@@ -807,14 +808,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
         $allProducts = $catalog->listProducts($membershipId, $organizationId, true);
         $search = trim((string) ($_GET['q'] ?? ''));
         if ($search !== '') {
-            $needle = function_exists('mb_strtolower') ? mb_strtolower($search, 'UTF-8') : strtolower($search);
-            $allProducts = array_values(array_filter($allProducts, static function (array $product) use ($needle): bool {
-                $rawHaystack = (string) ($product['sku'] ?? '') . ' ' . $product['name'] . ' '
-                    . (string) ($product['category_name'] ?? '') . ' '
-                    . (string) ($product['barcode'] ?? '');
-                $haystack = function_exists('mb_strtolower') ? mb_strtolower($rawHaystack, 'UTF-8') : strtolower($rawHaystack);
-                return str_contains($haystack, $needle);
-            }));
+            $allProducts = (new ProductSearchService())->filterRows($organizationId, $allProducts, $search);
         }
         $inactiveProducts = $catalog->listProducts($membershipId, $organizationId, false);
         $inactiveProducts = array_values(array_filter($inactiveProducts, static fn (array $p): bool => (int) $p['is_active'] === 0));
@@ -1549,17 +1543,14 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
     $allowedStatuses = ['active', 'requested', 'draft', 'ordered_pending_delivery', 'partially_received', 'received', 'on_hold'];
     if (!in_array($statusFilter, $allowedStatuses, true)) { $statusFilter = 'active'; }
     $search = trim((string) ($_GET['q'] ?? ''));
-    $needle = function_exists('mb_strtolower') ? mb_strtolower($search, 'UTF-8') : strtolower($search);
-    $worklist = array_values(array_filter($worklist, static function (array $row) use ($statusFilter, $needle): bool {
+    $worklist = array_values(array_filter($worklist, static function (array $row) use ($statusFilter): bool {
         if ($statusFilter === 'active' && $row['procurement_stage'] === 'received') { return false; }
         if ($statusFilter !== 'active' && $row['procurement_stage'] !== $statusFilter) { return false; }
-        if ($needle === '') { return true; }
-        $haystack = (string) $row['product_name'] . ' ' . (string) ($row['sku'] ?? '') . ' '
-            . (string) $row['location_name'] . ' ' . (string) $row['request_number'] . ' '
-            . (string) ($row['selected_supplier_name'] ?? '');
-        $haystack = function_exists('mb_strtolower') ? mb_strtolower($haystack, 'UTF-8') : strtolower($haystack);
-        return str_contains($haystack, $needle);
+        return true;
     }));
+    if ($search !== '') {
+        $worklist = (new ProductSearchService())->filterRows($organizationId, $worklist, $search);
+    }
 
     $groups = [];
     foreach ($worklist as $row) {

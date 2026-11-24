@@ -8,6 +8,7 @@ use Procura\Core\Config;
 use Procura\Core\Database;
 use Procura\Catalog\CatalogService;
 use Procura\Catalog\CatalogImportService;
+use Procura\Catalog\ProductSearchService;
 use Procura\Catalog\ProductMediaService;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -44,6 +45,14 @@ $checks = [];
 $assert = static function (string $name, bool $passed) use (&$checks): void {
     $checks[$name] = $passed;
 };
+
+$assert('product_search_normalizes_latin_diacritics', ProductSearchService::normalize('ČOKOLADA ŠEĆER ŽITO') === 'cokolada secer zito');
+$assert('product_search_normalizes_serbian_cyrillic', ProductSearchService::normalize('ЏЕМ ЉУТИ НЊ') === 'dzem ljuti nnj');
+$assert('product_search_normalizes_spacing_and_punctuation', ProductSearchService::normalize('  Coca   Cola-2L  ') === 'coca cola 2l');
+
+$assert('product_search_normalizes_latin_diacritics', ProductSearchService::normalize('ČOKOLADA ŠEĆER ŽITO') === 'cokolada secer zito');
+$assert('product_search_normalizes_serbian_cyrillic', ProductSearchService::normalize('ЏЕМ ЉУТИ НЊ') === 'dzem ljuti nnj');
+$assert('product_search_normalizes_spacing_and_punctuation', ProductSearchService::normalize('  Coca   Cola-2L  ') === 'coca cola 2l');
 
 $schemaTables = [
     'supplier_invoices',
