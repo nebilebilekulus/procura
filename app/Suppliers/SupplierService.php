@@ -198,6 +198,23 @@ final class SupplierService
                 throw new InvalidArgumentException('Unknown order unit of measure.');
             }
 
+            $existingMapping = $db->prepare(
+                'SELECT id, is_active FROM product_suppliers
+                 WHERE organization_id = :organization_id
+                   AND product_id = :product_id
+                   AND supplier_id = :supplier_id
+                 FOR UPDATE'
+            );
+            $existingMapping->execute([
+                'organization_id' => $organizationId,
+                'product_id' => $productId,
+                'supplier_id' => $supplierId,
+            ]);
+            $existingMappingRow = $existingMapping->fetch(\\PDO::FETCH_ASSOC);
+            if ($existingMappingRow && (int) $existingMappingRow['is_active'] === 1) {
+                throw new InvalidArgumentException('Ovaj dobavljač je već povezan sa izabranim proizvodom. Izmenite postojeću vezu u listi ispod.');
+            }
+
             if ($preferred) {
                 $existingPreferred = $db->prepare(
                     'SELECT id FROM product_suppliers
@@ -236,6 +253,38 @@ final class SupplierService
                         ['preferred_mapping_ids' => []]
                     );
                 }
+            }
+
+            if ($existingMappingRow) {
+                $reactivate = $db->prepare(
+                    'UPDATE product_suppliers
+                     SET supplier_sku = :supplier_sku,
+                         order_unit_id = :order_unit_id,
+                         units_per_order_unit = :units_per_order_unit,
+                         supplier_product_name = :supplier_product_name,
+                         is_preferred = :is_preferred,
+                         is_active = 1,
+                         updated_at = UTC_TIMESTAMP()
+                     WHERE id = :id AND organization_id = :organization_id'
+                );
+                $reactivate->execute([
+                    'supplier_sku' => $supplierSku,
+                    'order_unit_id' => $orderUnitId,
+                    'units_per_order_unit' => $factor,
+                    'supplier_product_name' => $supplierProductName,
+                    'is_preferred' => $preferred ? 1 : 0,
+                    'id' => $existingMappingRow['id'],
+                    'organization_id' => $organizationId,
+                ]);
+                $id = (string) $existingMappingRow['id'];
+                AuditLogger::record(
+                    $organizationId, $membershipId, 'supplier.product_mapping.reactivated',
+                    'product_supplier', $id,
+                    ['is_active' => 0],
+                    ['product_id' => $productId, 'supplier_id' => $supplierId, 'is_active' => 1, 'is_preferred' => $preferred]
+                );
+                $db->commit();
+                return $id;
             }
 
             $insert = $db->prepare(

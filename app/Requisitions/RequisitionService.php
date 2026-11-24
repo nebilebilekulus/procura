@@ -201,7 +201,11 @@ final class RequisitionService
                     l.id AS location_id, l.name AS location_name,
                     p.id AS product_id, p.sku, p.name AS product_name,
                     ri.requested_quantity, ri.unit_id, u.symbol AS unit_symbol,
-                    ri.selected_supplier_id, s.name AS selected_supplier_name,
+                    COALESCE(ri.selected_supplier_id, mapped.supplier_id) AS selected_supplier_id,
+                    s.name AS selected_supplier_name,
+                    CASE WHEN ri.selected_supplier_id IS NOT NULL THEN 'explicit'
+                         WHEN mapped.supplier_id IS NOT NULL THEN 'product_mapping'
+                         ELSE 'unassigned' END AS supplier_selection_source,
                     ri.status, ri.hold_reason_code, ri.hold_note, ri.note AS item_note,
                     COALESCE(alloc.draft_quantity, 0) AS draft_quantity,
                     COALESCE(alloc.ordered_quantity, 0) AS ordered_quantity,
@@ -215,8 +219,27 @@ final class RequisitionService
              INNER JOIN products p
                ON p.id = ri.product_id AND p.organization_id = ri.organization_id
              INNER JOIN units_of_measure u ON u.id = ri.unit_id
+             LEFT JOIN (
+                 SELECT ps.product_id, ps.organization_id,
+                        CASE
+                          WHEN SUM(CASE WHEN ps.is_preferred = 1 THEN 1 ELSE 0 END) = 1
+                            THEN MAX(CASE WHEN ps.is_preferred = 1 THEN ps.supplier_id ELSE NULL END)
+                          WHEN COUNT(*) = 1 THEN MAX(ps.supplier_id)
+                          ELSE NULL
+                        END AS supplier_id
+                 FROM product_suppliers ps
+                 INNER JOIN suppliers active_supplier
+                   ON active_supplier.id = ps.supplier_id
+                  AND active_supplier.organization_id = ps.organization_id
+                  AND active_supplier.is_active = 1
+                 WHERE ps.is_active = 1
+                 GROUP BY ps.organization_id, ps.product_id
+             ) mapped
+               ON mapped.product_id = ri.product_id
+              AND mapped.organization_id = ri.organization_id
              LEFT JOIN suppliers s
-               ON s.id = ri.selected_supplier_id AND s.organization_id = ri.organization_id
+               ON s.id = COALESCE(ri.selected_supplier_id, mapped.supplier_id)
+              AND s.organization_id = ri.organization_id
              LEFT JOIN (
                  SELECT poa.requisition_item_id, poa.organization_id,
                         SUM(CASE WHEN po.status = \'draft\' THEN poa.allocated_quantity ELSE 0 END) AS draft_quantity,

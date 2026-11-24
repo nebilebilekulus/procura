@@ -1043,6 +1043,15 @@ try {
     $mappingId = $suppliers->mapProductToSupplier(
         $membershipA, $organizationA, $productId, $supplierId, $unitId, '12', 'SUP-SKU-1', 'Test pakovanje', true
     );
+    try {
+        $suppliers->mapProductToSupplier(
+            $membershipA, $organizationA, $productId, $supplierId, $unitId, '12'
+        );
+        $duplicateMappingRejected = false;
+    } catch (InvalidArgumentException $exception) {
+        $duplicateMappingRejected = str_contains($exception->getMessage(), 'već povezan');
+    }
+    $assert('duplicate_product_supplier_mapping_has_clear_message', $duplicateMappingRejected);
 
     $assert('catalog_category_created', $categoryId !== '');
     $assert('catalog_product_created', $productId !== '');
@@ -1117,6 +1126,16 @@ try {
     $preferredCount = count(array_filter($mappings, static fn (array $row): bool => (int) $row['is_preferred'] === 1));
     $assert('preferred_supplier_replacement_keeps_exactly_one_preferred', $preferredCount === 1);
     $assert('preferred_supplier_replacement_creates_new_mapping', $secondMappingId !== $mappingId);
+    $worklistWithMappedSupplier = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $mappedWorklistLine = array_values(array_filter(
+        $worklistWithMappedSupplier,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert('procurement_worklist_uses_preferred_product_supplier_mapping',
+        $mappedWorklistLine !== null
+        && $mappedWorklistLine['selected_supplier_id'] === $secondSupplierId
+        && $mappedWorklistLine['selected_supplier_name'] === 'Drugi dobavljač'
+        && $mappedWorklistLine['supplier_selection_source'] === 'product_mapping');
     $suppliers->deactivateProductMapping($membershipA, $organizationA, $mappingId);
     $deactivatedMapping = array_values(array_filter(
         $suppliers->listProductMappings($membershipA, $organizationA, $productId),
