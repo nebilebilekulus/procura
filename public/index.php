@@ -1022,7 +1022,7 @@ if (in_array($path, ['/deliveries/confirm', '/deliveries/stock-entered'], true))
         renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
     }
     try {
-        $service = new \\Procura\\Receiving\\DeliveryConfirmationService();
+        $service = new \Procura\Receiving\DeliveryConfirmationService();
         $deliveryId = trim((string) ($_POST['delivery_id'] ?? ''));
         if ($path === '/deliveries/confirm') {
             $status = (string) ($_POST['stock_entry_status'] ?? '');
