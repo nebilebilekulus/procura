@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
 
-namespace Procura\\Receiving;
+namespace Procura\Receiving;
 
 use InvalidArgumentException;
 use PDO;
-use Procura\\Audit\\AuditLogger;
-use Procura\\Auth\\Authorization;
-use Procura\\Core\\Database;
+use Procura\Audit\AuditLogger;
+use Procura\Auth\Authorization;
+use Procura\Core\Database;
 use RuntimeException;
 use Throwable;
 
