@@ -295,6 +295,38 @@ try {
     $assert('admin_assigns_active_membership_and_location', $newMemberData && $newMemberData['status'] === 'active'
         && count($adminService->listUsers($membershipA, $organizationA)) >= 1);
 
+    // Individual financial privileges are assigned by an organization admin
+    // and remain isolated to the target membership and organization.
+    $db->prepare('UPDATE roles SET code = \'org_admin\' WHERE id = :role_id AND organization_id = :organization_id')
+        ->execute(['role_id' => $roleA, 'organization_id' => $organizationA]);
+    $adminService->setMembershipPermissions(
+        $membershipA, $organizationA, $newMemberId, ['financial.view']
+    );
+    $assert(
+        'individual_financial_permission_grants_access_in_own_organization',
+        Authorization::allows($newMemberId, $organizationA, 'financial.view')
+    );
+    $assert(
+        'individual_financial_permission_is_tenant_scoped',
+        !Authorization::allows($newMemberId, $organizationB, 'financial.view')
+    );
+    $individualGrants = $adminService->listMembershipPermissions(
+        $membershipA, $organizationA, $newMemberId
+    );
+    $assert(
+        'individual_financial_permission_records_granting_admin',
+        count($individualGrants) === 1
+        && $individualGrants[0]['code'] === 'financial.view'
+        && $individualGrants[0]['granted_by_membership_id'] === $membershipA
+    );
+    $adminService->setMembershipPermissions($membershipA, $organizationA, $newMemberId, []);
+    $assert(
+        'individual_financial_permission_revocation_removes_access',
+        !Authorization::allows($newMemberId, $organizationA, 'financial.view')
+    );
+    $db->prepare('UPDATE roles SET code = \'integration_a\' WHERE id = :role_id AND organization_id = :organization_id')
+        ->execute(['role_id' => $roleA, 'organization_id' => $organizationA]);
+
     $adminService->updateMembership($membershipA, $organizationA, $newMemberId, 'integration_a', [$locationA], false);
     $newMemberRow->execute(['membership_id' => $newMemberId, 'organization_id' => $organizationA]);
     $inactiveMemberData = $newMemberRow->fetch();
