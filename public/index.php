@@ -1517,7 +1517,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
                     'sku' => (string) ($row['sku'] ?? ''),
                     'unit' => (string) $row['unit_symbol'],
                     'quantity' => '0.0000',
-                    'supplier' => (string) ($row['selected_supplier_name'] ?? 'Dobavljač nije izabran'),
+                    'supplier' => (string) ($row['selected_supplier_name'] ?? ((string) ($row['supplier_selection_source'] ?? '') === 'ambiguous' ? 'Više povezanih dobavljača — potreban izbor' : 'Dobavljač nije povezan')),
                     'status' => (string) $row['status'],
                     'requests' => [],
                 ];
@@ -1626,7 +1626,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
                 ((string) $line['procurement_stage'] === 'on_hold' && trim((string) ($line['hold_note'] ?? '')) !== ''
                     ? '<div class="muted">Razlog: ' . Html::escape((string) $line['hold_note']) . '</div>' : '') .
                 '</td><td>' .
-                Html::escape((string) ($line['selected_supplier_name'] ?? 'Nije izabran')) . '</td><td>' .
+                Html::escape((string) ($line['selected_supplier_name'] ?? ((string) ($line['supplier_selection_source'] ?? '') === 'ambiguous' ? 'Više povezanih dobavljača — potreban izbor' : 'Dobavljač nije povezan'))) . '</td><td>' .
                 Html::escape(Decimal::formatLocalized((string) $line['draft_quantity'])) . ' / ' . Html::escape(Decimal::formatLocalized((string) $line['ordered_quantity'])) . ' / ' . Html::escape(Decimal::formatLocalized((string) $line['received_quantity'])) . ' ' .
                 Html::escape((string) $line['unit_symbol']) . '</td><td>';
             if ((string) $line['status'] === 'requested') {
