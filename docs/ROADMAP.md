@@ -45,7 +45,7 @@ The following rule is approved for the role/scope design; implementation and the
 - Café/location managers retain their separate location-based operational authority, including the agreed ability to administer requisitions/orders within their authorized location scope.
 - Ordinary users can create requisitions and view only their own requisitions, subject to tenant and applicable organizational constraints.
 - Each requisition must retain both its physical destination location and its functional organizational unit, as well as its submitting user. This allows functional managers to follow their unit across locations without merging or losing location-level allocation.
-- The future Admin panel must support explicit assignment/revocation of additional privileges and show who granted them. Until that UI exists, do not simulate the capability through job titles or broad role defaults.
+- The Admin panel must support explicit assignment/revocation of approved additional privileges and show who granted them. PR #7 brings forward the limited financial grant controls; this does not implement the separate `requisition.view_organization` grant. Never simulate either capability through job titles or broad role defaults.
 - Authorization must be enforced server-side in service/query layers, not only by hiding UI controls. Tests must cover default functional scope, explicitly granted organization-wide read scope, cross-tenant isolation, and the separation between read visibility and management actions.
 
 Suggested permission key for the future narrow privilege: `requisition.view_organization`. Treat this as a design identifier, not an implemented permission until it is added with migration/seed, service enforcement and tests.
@@ -141,5 +141,5 @@ The user-facing scope was brought forward for the current pilot: organization ad
 - [x] Restrict grant administration to an active organization administrator and whitelist the four financial capabilities; do not expose user, role, organization or platform administration permissions as individual grants.
 - [x] Add Admin panel controls to grant/revoke financial review, invoice, posting and payment capabilities per membership.
 - [x] Record every effective grant-set change in the organization audit log with before/after permission codes.
-- [ ] Validate migration, grant/revoke behavior, audit and tenant isolation in CI on PHP 8.4 and 8.5.
+- [ ] Validate migration 0012, grant/revoke behavior, audit and tenant isolation in CI on PHP 8.4 and 8.5.
 - [ ] Enforce the distinct financial write permissions in the invoice, posting and payment services as those workflows are implemented; UI controls do not substitute for service-level authorization.
