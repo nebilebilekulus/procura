@@ -1150,6 +1150,53 @@ try {
         && $mappedWorklistLine['selected_supplier_id'] === $secondSupplierId
         && $mappedWorklistLine['selected_supplier_name'] === 'Drugi dobavljač'
         && $mappedWorklistLine['supplier_selection_source'] === 'product_mapping');
+
+    // With exactly one active mapping, resolve it even when it is not marked preferred.
+    $suppliers->deactivateProductMapping($membershipA, $organizationA, $mappingId);
+    $suppliers->updateProductMapping(
+        $membershipA, $organizationA, $secondMappingId, $unitId, '1', null, null, false
+    );
+    $singleNonPreferredWorklist = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $singleNonPreferredLine = array_values(array_filter(
+        $singleNonPreferredWorklist,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert('procurement_worklist_resolves_single_active_nonpreferred_supplier',
+        $singleNonPreferredLine !== null
+        && $singleNonPreferredLine['selected_supplier_id'] === $secondSupplierId
+        && $singleNonPreferredLine['supplier_selection_source'] === 'product_mapping');
+
+    // Multiple active mappings without a preferred supplier are ambiguous by design.
+    $thirdSupplierId = $suppliers->createSupplier(
+        $membershipA, $organizationA, 'Treći dobavljač', 'SUP-' . bin2hex(random_bytes(3))
+    );
+    $suppliers->mapProductToSupplier(
+        $membershipA, $organizationA, $productId, $thirdSupplierId, $unitId, '1', null, null, false
+    );
+    $ambiguousWorklist = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $ambiguousLine = array_values(array_filter(
+        $ambiguousWorklist,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert('procurement_worklist_does_not_guess_between_multiple_nonpreferred_suppliers',
+        $ambiguousLine !== null
+        && $ambiguousLine['selected_supplier_id'] === null
+        && $ambiguousLine['supplier_selection_source'] === 'unassigned');
+
+    // A preferred mapping resolves the ambiguity without changing an explicit requisition choice.
+    $suppliers->updateProductMapping(
+        $membershipA, $organizationA, $secondMappingId, $unitId, '1', null, null, true
+    );
+    $preferredAgainWorklist = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $preferredAgainLine = array_values(array_filter(
+        $preferredAgainWorklist,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert('procurement_worklist_prefers_explicitly_preferred_mapping_when_multiple_exist',
+        $preferredAgainLine !== null
+        && $preferredAgainLine['selected_supplier_id'] === $secondSupplierId
+        && $preferredAgainLine['supplier_selection_source'] === 'product_mapping');
+
     $suppliers->deactivateProductMapping($membershipA, $organizationA, $mappingId);
     $deactivatedMapping = array_values(array_filter(
         $suppliers->listProductMappings($membershipA, $organizationA, $productId),
