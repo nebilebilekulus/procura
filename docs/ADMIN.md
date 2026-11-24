@@ -10,8 +10,11 @@ Authorized members with `users.manage` can:
 - attach an already existing global user account to this organization;
 - assign one existing organization role from the pilot role catalog;
 - assign one or more active locations;
-- activate or deactivate the membership within this organization;
-- grant or revoke the four approved individual financial capabilities for a membership in this organization: `financial.view`, `financial.invoice.manage`, `financial.posting.manage` and `financial.payment.manage`.
+- activate or deactivate the membership within this organization.
+
+### Individual financial privileges
+
+Only an active `org_admin` may grant or revoke the four approved individual financial capabilities for a membership in this organization: `financial.view`, `financial.invoice.manage`, `financial.posting.manage` and `financial.payment.manage`.
 
 ## Identity and tenant boundaries
 
@@ -39,10 +42,8 @@ For a new email, an initial password of at least 14 characters is required. The 
 
 ## Explicitly excluded
 
-- Platform-level Master Admin interface.
-- Configurable roles and permission builder.
-- Password reset and invitation email delivery.
 - Platform-level Master Admin interface and configurable role/permission builder.
+- Password reset and invitation email delivery.
 - Granting arbitrary permissions or the proposed `requisition.view_organization` privilege through the financial-grant controls.
 - Invoice, posting and payment workflows themselves; their services must enforce the corresponding write permission when implemented.
 - Functional organizational units and their scope administration.
