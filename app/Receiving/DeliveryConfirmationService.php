@@ -183,8 +183,16 @@ final class DeliveryConfirmationService
                 'delivery.stock_entry_completed',
                 'delivery',
                 $deliveryId,
-                ['stock_entry_status' => 'delegated'],
-                ['stock_entry_status' => 'entered', 'stock_entry_reference' => $reference]
+                [
+                    'stock_entry_status' => 'delegated',
+                    'delegated_to_membership_id' => $delivery['stock_delegated_to_membership_id'],
+                ],
+                [
+                    'stock_entry_status' => 'entered',
+                    'delegated_to_membership_id' => null,
+                    'stock_entered_by_membership_id' => $membershipId,
+                    'stock_entry_reference' => $reference,
+                ]
             );
             $db->commit();
         } catch (Throwable $exception) {
