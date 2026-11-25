@@ -84,7 +84,7 @@ Suggested permission key for the future narrow privilege: `requisition.view_orga
 
 ## Stage 4 — Orders and receiving
 - [x] Supplier purchase-order draft and confirmation service (CI integration checks passed; UI pending)
-- [x] Purchase-order lifecycle: `draft` → `ordered` → `partially_received` → `received`, with `cancelled` as the cancellation state; receipt updates partial/full status from actual received quantities.
+- [x] Purchase-order statuses: `draft` → `ordered` → `partially_received` → `received`; actual partial/full receipt determines the resulting status. `cancelled` is a reserved status value used when excluding allocations, but a cancellation action/transition is not yet implemented and requires an agreed rule.
 - [x] Demand allocations across requisition lines and locations (CI integration checks passed)
 - [x] Delivery-note receiving service and audit trail (MariaDB integration checks passed on PHP 8.4 and 8.5)
 - [x] Partial receipt and discrepancy handling (MariaDB integration checks passed on PHP 8.4 and 8.5)
@@ -135,14 +135,14 @@ The user-facing scope was brought forward for the current pilot: organization ad
 - [x] Procurement overview and export distinguish an ambiguous supplier choice (“Više povezanih dobavljača — potreban izbor”) from a product with no active supplier mapping (“Dobavljač nije povezan”).
 
 
-## Individual financial privileges — implementation in progress (2026-11-25)
+## Individual financial privileges — implemented and CI-verified (2026-11-25)
 
 - [x] Add organization-scoped individual grants keyed by membership and permission; the granting administrator is recorded on each current grant.
 - [x] Extend server-side authorization to accept either role permissions or individual membership grants while still validating active membership, user and organization.
 - [x] Restrict grant administration to an active organization administrator and whitelist the four financial capabilities; do not expose user, role, organization or platform administration permissions as individual grants.
 - [x] Add Admin panel controls to grant/revoke financial review, invoice, posting and payment capabilities per membership.
 - [x] Record every effective grant-set change in the organization audit log with before/after permission codes.
-- [ ] Validate migration 0012, grant/revoke behavior, audit and tenant isolation in CI on PHP 8.4 and 8.5.
+- [x] Validate migration 0012, grant/revoke behavior, audit and tenant isolation in CI on PHP 8.4 and 8.5 (CI #207).
 - [ ] Enforce the distinct financial write permissions in the invoice, posting and payment services as those workflows are implemented; UI controls do not substitute for service-level authorization.
 
 
