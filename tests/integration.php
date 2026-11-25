@@ -948,6 +948,15 @@ try {
         'SELECT status FROM purchase_orders WHERE id = :id AND organization_id = :org'
     );
     $cancelledDraftStatus->execute(['id' => $draftOrder['purchase_order_id'], 'org' => $organizationA]);
+    $cancelAudit = $db->prepare(
+        'SELECT action, actor_membership_id, before_data, after_data
+         FROM audit_logs
+         WHERE organization_id = :org AND entity_type = \'purchase_order\'
+           AND entity_id = :entity AND action = \'purchase_order.cancelled\'
+         ORDER BY created_at DESC LIMIT 1'
+    );
+    $cancelAudit->execute(['org' => $organizationA, 'entity' => $draftOrder['purchase_order_id']]);
+    $cancelAuditRow = $cancelAudit->fetch(PDO::FETCH_ASSOC);
     $releasedDraftAllocation = $requisitions->listProcurementWorklist($membershipA, $organizationA);
     $releasedDraftLine = array_values(array_filter(
         $releasedDraftAllocation,
@@ -957,6 +966,10 @@ try {
         'purchase_order_draft_cancellation_releases_allocation_and_is_audited',
         $cancelledDraftAllowed
         && $cancelledDraftStatus->fetchColumn() === 'cancelled'
+        && $cancelAuditRow !== false
+        && $cancelAuditRow['actor_membership_id'] === $membershipA
+        && json_decode((string) $cancelAuditRow['before_data'], true)['status'] === 'draft'
+        && json_decode((string) $cancelAuditRow['after_data'], true)['status'] === 'cancelled'
         && $releasedDraftLine !== null
         && (string) $releasedDraftLine['draft_quantity'] === '0.0000'
         && (string) $releasedDraftLine['remaining_quantity'] === '3.7500'
