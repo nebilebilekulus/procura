@@ -114,3 +114,15 @@ Run these checks against the isolated MariaDB `_test` database after applying mi
 - Verify the Admin UI only exposes the four whitelisted financial capabilities and cannot be used to grant arbitrary permission codes.
 
 Passing these grant-management checks does not verify invoice, posting or payment workflows. Each future write service must independently enforce its corresponding permission and have allow/deny tests before release.
+
+
+## Purchase-order cancellation checks
+
+- Verify the creator can cancel their own draft and an unrelated ordinary member cannot.
+- Verify Procurement, Finance and organization Admin can cancel drafts and sent (`ordered`) purchase orders.
+- Verify an ordinary user cannot cancel a sent order, including by submitting the endpoint directly.
+- Verify partial and fully received purchase orders cannot be cancelled.
+- Verify cancellation is recorded in the audit log with actor and previous/new status.
+- Verify cancelling a draft releases its draft allocation without changing requisition status.
+- Verify cancelling a sent order returns a requisition line to `requested` only when no other non-cancelled purchase-order allocation remains; otherwise it stays `ordered_pending_delivery`.
+- Verify all cancellation operations remain organization- and location-scoped.
