@@ -14,7 +14,7 @@ final class Authorization
             SELECT 1 FROM memberships m
             INNER JOIN users u ON u.id = m.user_id
             INNER JOIN organizations o ON o.id = m.organization_id
-            WHERE m.id = :membership_id AND m.organization_id = :organization_id
+            WHERE m.id = :context_membership_id AND m.organization_id = :context_organization_id
               AND m.status = \'active\' AND u.is_active = 1 AND o.status = \'active\'
         )';
 
@@ -34,6 +34,8 @@ final class Authorization
             'membership_id' => $membershipId,
             'organization_id' => $organizationId,
             'permission' => $permission,
+            'context_membership_id' => $membershipId,
+            'context_organization_id' => $organizationId,
         ]);
         if ($roleQuery->fetchColumn() !== false) {
             return true;
@@ -53,6 +55,8 @@ final class Authorization
             'membership_id' => $membershipId,
             'organization_id' => $organizationId,
             'permission' => $permission,
+            'context_membership_id' => $membershipId,
+            'context_organization_id' => $organizationId,
         ]);
 
         return $grantQuery->fetchColumn() !== false;
