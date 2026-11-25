@@ -1069,18 +1069,18 @@ try {
     try {
         $deliveryConfirmation->confirm(
             $membershipA, $organizationA, $firstDelivery['delivery_id'],
-            false, 'delegated', $membershipA
+            false, 'delegated'
         );
     } catch (InvalidArgumentException) {
         $notificationRequired = true;
     }
     $deliveryConfirmation->confirm(
         $membershipA, $organizationA, $firstDelivery['delivery_id'],
-        true, 'delegated', $membershipA, 'ROB-OT-001'
+        true, 'delegated', 'ROB-OT-001'
     );
     $confirmationQuery = $db->prepare(
         'SELECT communication_notified, confirmed_at, stock_entry_status,
-                stock_entered_at, stock_delegated_to_membership_id
+                stock_entered_at, stock_entered_by_membership_id, stock_delegated_to_membership_id
          FROM deliveries WHERE id = :id AND organization_id = :org'
     );
     $confirmationQuery->execute(['id' => $firstDelivery['delivery_id'], 'org' => $organizationA]);
@@ -1092,10 +1092,12 @@ try {
         && $delegatedConfirmation['confirmed_at'] !== null
         && $delegatedConfirmation['stock_entry_status'] === 'delegated'
         && $delegatedConfirmation['stock_entered_at'] === null
-        && $delegatedConfirmation['stock_delegated_to_membership_id'] === $membershipA
+        && $delegatedConfirmation['stock_delegated_to_membership_id'] === null
     );
+    // A different active member with delivery.confirm and access to the same
+    // location may complete the functional handoff; no named assignee exists.
     $deliveryConfirmation->markStockEntered(
-        $membershipA, $organizationA, $firstDelivery['delivery_id'], 'ROB-OT-001'
+        $newMemberId, $organizationA, $firstDelivery['delivery_id'], 'ROB-OT-001'
     );
     $confirmationQuery->execute(['id' => $firstDelivery['delivery_id'], 'org' => $organizationA]);
     $completedConfirmation = $confirmationQuery->fetch(PDO::FETCH_ASSOC);
@@ -1103,6 +1105,7 @@ try {
         'delegated_stock_entry_requires_separate_completion_event',
         $completedConfirmation['stock_entry_status'] === 'entered'
         && $completedConfirmation['stock_entered_at'] !== null
+        && $completedConfirmation['stock_entered_by_membership_id'] === $newMemberId
         && $completedConfirmation['stock_delegated_to_membership_id'] === null
     );
 
