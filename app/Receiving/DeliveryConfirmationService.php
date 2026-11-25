@@ -58,7 +58,7 @@ final class DeliveryConfirmationService
             if ($delivery['confirmed_at'] !== null) {
                 throw new InvalidArgumentException('Potvrda otpremnice već postoji. Za završetak delegiranog unosa koristite posebnu akciju.');
             }
-assignee query            $entered = $stockEntryStatus === 'entered';
+            $entered = $stockEntryStatus === 'entered';
             $update = $db->prepare(
                 'UPDATE deliveries
                  SET communication_notified = 1,
