@@ -23,7 +23,6 @@ final class DeliveryConfirmationService
         string $deliveryId,
         bool $communicationNotified,
         string $stockEntryStatus,
-        ?string $delegatedToMembershipId = null,
         ?string $stockEntryReference = null
     ): array {
         $this->authorize($membershipId, $organizationId);
@@ -33,19 +32,11 @@ final class DeliveryConfirmationService
         if (!in_array($stockEntryStatus, ['entered', 'delegated'], true)) {
             throw new InvalidArgumentException('Izaberite da li je roba uneta ili je unos delegiran.');
         }
-        $delegatedToMembershipId = trim((string) $delegatedToMembershipId) ?: null;
         $stockEntryReference = trim((string) $stockEntryReference) ?: null;
         if ($stockEntryReference !== null && strlen($stockEntryReference) > 120) {
             throw new InvalidArgumentException('Referenca knjiženja je predugačka.');
         }
-        if ($stockEntryStatus === 'delegated' && $delegatedToMembershipId === null) {
-            throw new InvalidArgumentException('Za delegirani unos izaberite odgovornu osobu.');
-        }
-        if ($stockEntryStatus === 'entered' && $delegatedToMembershipId !== null) {
-            throw new InvalidArgumentException('Odgovorna osoba se bira samo kada se unos delegira.');
-        }
-
-        $db = Database::connection();
+validation        $db = Database::connection();
         $db->beginTransaction();
         try {
             $query = $db->prepare(
@@ -67,20 +58,7 @@ final class DeliveryConfirmationService
             if ($delivery['confirmed_at'] !== null) {
                 throw new InvalidArgumentException('Potvrda otpremnice već postoji. Za završetak delegiranog unosa koristite posebnu akciju.');
             }
-            if ($stockEntryStatus === 'delegated') {
-                $assignee = $db->prepare(
-                    'SELECT 1 FROM memberships m
-                     INNER JOIN users u ON u.id = m.user_id
-                     WHERE m.id = :member AND m.organization_id = :org
-                       AND m.status = \'active\' AND u.is_active = 1'
-                );
-                $assignee->execute(['member' => $delegatedToMembershipId, 'org' => $organizationId]);
-                if ($assignee->fetchColumn() === false) {
-                    throw new InvalidArgumentException('Izabrana odgovorna osoba nije aktivan član ove organizacije.');
-                }
-            }
-
-            $entered = $stockEntryStatus === 'entered';
+assignee query            $entered = $stockEntryStatus === 'entered';
             $update = $db->prepare(
                 'UPDATE deliveries
                  SET communication_notified = 1,
@@ -88,7 +66,7 @@ final class DeliveryConfirmationService
                      stock_entered_at = ' . ($entered ? 'UTC_TIMESTAMP()' : 'NULL') . ',
                      stock_entered_by_membership_id = :entered_by,
                      stock_entry_reference = :reference,
-                     stock_delegated_to_membership_id = :delegated_to,
+                     stock_delegated_to_membership_id = NULL,
                      confirmed_by_membership_id = :confirmed_by,
                      confirmed_at = UTC_TIMESTAMP()
                  WHERE id = :delivery AND organization_id = :org'
@@ -97,7 +75,6 @@ final class DeliveryConfirmationService
                 'status' => $stockEntryStatus,
                 'entered_by' => $entered ? $membershipId : null,
                 'reference' => $stockEntryReference,
-                'delegated_to' => $delegatedToMembershipId,
                 'confirmed_by' => $membershipId,
                 'delivery' => $deliveryId,
                 'org' => $organizationId,
@@ -113,7 +90,6 @@ final class DeliveryConfirmationService
                     'communication_notified' => true,
                     'communication_channel' => $delivery['delivery_communication_channel'],
                     'stock_entry_status' => $stockEntryStatus,
-                    'delegated_to_membership_id' => $delegatedToMembershipId,
                     'stock_entry_reference' => $stockEntryReference,
                 ]
             );
