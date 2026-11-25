@@ -88,3 +88,11 @@ This file records material repository, release, product-scope and pilot mileston
 - Updated `docs/TESTING.md` with migration, grant/revoke, inactive-context, cross-tenant, audit-atomicity and permission-separation checks.
 - Updated `docs/PAD.md` and `docs/ROADMAP.md` to distinguish the financial grants from the still-unimplemented `requisition.view_organization` privilege and the deferred platform Master Admin/role builder.
 - Updated README documentation links. These are documentation changes only; they do not indicate CI verification, merge or deployment.
+
+
+## Purchase-order cancellation — 2026-11-25
+
+- Draft cancellation: permitted to the draft creator, Procurement, Finance and organization Admin.
+- Sent (`ordered`) cancellation: restricted to Procurement, Finance and organization Admin; ordinary users cannot cancel sent orders.
+- Partially or fully received orders cannot be cancelled. Cancelling a sent order releases requisition demand only if no other active order allocation remains.
+- Organization communication-channel settings remain future work in the Admin panel and are not included in this release.
