@@ -295,7 +295,7 @@ final class AdminService
         $this->assertMembershipInOrganization($organizationId, $targetMembershipId);
 
         $query = Database::connection()->prepare(
-            'SELECT p.code, p.name, mp.granted_at, mp.granted_by_membership_id,
+            'SELECT p.code, p.description AS name, mp.granted_at, mp.granted_by_membership_id,
                     grantor.full_name AS granted_by_name
              FROM membership_permissions mp
              INNER JOIN permissions p ON p.id = mp.permission_id
