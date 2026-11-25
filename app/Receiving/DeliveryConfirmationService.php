@@ -147,7 +147,7 @@ final class DeliveryConfirmationService
         $db->beginTransaction();
         try {
             $query = $db->prepare(
-                'SELECT stock_entry_status, stock_entered_at, received_at_location_id, stock_delegated_to_membership_id
+                'SELECT stock_entry_status, stock_entered_at, received_at_location_id
                  FROM deliveries WHERE id = :delivery AND organization_id = :org FOR UPDATE'
             );
             $query->execute(['delivery' => $deliveryId, 'org' => $organizationId]);
@@ -160,10 +160,6 @@ final class DeliveryConfirmationService
             }
             if ($delivery['stock_entry_status'] !== 'delegated' || $delivery['stock_entered_at'] !== null) {
                 throw new InvalidArgumentException('Samo delegirani, još nezavršeni unos može biti potvrđen.');
-            }
-            if (!is_string($delivery['stock_delegated_to_membership_id'] ?? null)
-                || !hash_equals((string) $delivery['stock_delegated_to_membership_id'], $membershipId)) {
-                throw new RuntimeException('Ova otpremnica je delegirana drugoj osobi. Samo zadužena osoba može potvrditi unos na stanje.');
             }
             $db->prepare(
                 'UPDATE deliveries
@@ -183,16 +179,8 @@ final class DeliveryConfirmationService
                 'delivery.stock_entry_completed',
                 'delivery',
                 $deliveryId,
-                [
-                    'stock_entry_status' => 'delegated',
-                    'delegated_to_membership_id' => $delivery['stock_delegated_to_membership_id'],
-                ],
-                [
-                    'stock_entry_status' => 'entered',
-                    'delegated_to_membership_id' => null,
-                    'stock_entered_by_membership_id' => $membershipId,
-                    'stock_entry_reference' => $reference,
-                ]
+                ['stock_entry_status' => 'delegated'],
+                ['stock_entry_status' => 'entered', 'stock_entry_reference' => $reference]
             );
             $db->commit();
         } catch (Throwable $exception) {
