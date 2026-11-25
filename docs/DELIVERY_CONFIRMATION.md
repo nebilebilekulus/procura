@@ -6,11 +6,11 @@ Physical receiving and goods/stock entry are separate events.
 2. An authorized, location-scoped member confirms that the configured organization communication channel was notified.
 3. The same confirmation records either:
    - `entered`: stock entry is complete; actor and timestamp are stored.
-   - `delegated`: stock entry is still outstanding and an active organization member is assigned.
-4. The assignee or another authorized member completes the delegated stock entry through the dedicated action. The record then changes to `entered`, with actor, timestamp and optional reference.
+   - `delegated`: stock entry remains outstanding and is handed off to procurement, management, finance or another authorized person. No individual assignee is selected.
+4. Any active organization member with the required `delivery.confirm` permission and access to the receiving location may record completion of the delegated stock entry. The record then changes to `entered`, with the completing actor, timestamp and optional reference.
 
-A delegated delivery must remain an open stock-entry item in operational/financial review. It must never be treated as completed merely because responsibility was assigned.
+A delegated delivery remains an open stock-entry item until the separate completion action. Delegation alone never means that the goods have been entered into stock.
 
 The organization channel is read from `organizations.delivery_communication_channel`; the current integration does not send Slack messages automatically. The checkbox is a human attestation that notification was sent, not proof of API delivery.
 
-All confirmation and completion actions are tenant-bound, location-scoped, permission-checked and audited.
+Confirmation and completion actions are tenant-bound, location-scoped, permission-checked and audited. The legacy `stock_delegated_to_membership_id` database column is retained for migration compatibility but is no longer used and remains NULL.
