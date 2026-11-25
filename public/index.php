@@ -927,7 +927,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
 }
 
 // Purchase order register and explicit confirmation that a draft was sent to its supplier.
-if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered'], true)) {
+if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purchase-orders/cancel'], true)) {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
     }
@@ -949,6 +949,23 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered'], true)
     if (!Authorization::allows($membershipId, $organizationId, 'purchase_order.manage')) {
         http_response_code(403);
         renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled porudžbenica.</p>');
+    }
+
+    if ($path === '/purchase-orders/cancel' && $method === 'POST') {
+        if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        }
+        try {
+            $purchaseOrderId = trim((string) ($_POST['purchase_order_id'] ?? ''));
+            if ($purchaseOrderId === '') {
+                throw new RuntimeException('Nedostaje identifikator porudžbenice.');
+            }
+            (new PurchaseOrderService())->cancel($membershipId, $organizationId, $purchaseOrderId);
+            redirectTo('/purchase-orders?cancelled=1');
+        } catch (Throwable $exception) {
+            redirectTo('/purchase-orders?error=' . rawurlencode($exception->getMessage()));
+        }
     }
 
     if ($path === '/purchase-orders/mark-ordered' && $method === 'POST') {
@@ -1009,6 +1026,13 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered'], true)
                     '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
                     '<button class="inline" type="submit">Potvrdi slanje dobavljaču</button></form>';
             }
+            if (in_array($status, ['draft', 'ordered'], true)
+                && (new PurchaseOrderService())->canCancel($membershipId, $organizationId, (string) $order['id'])) {
+                $action .= '<form method="post" action="/purchase-orders/cancel" onsubmit="return confirm(\\'Otkazati porudžbenicu? Oslobođene količine biće vraćene u raspoloživo trebovanje.\\')">' .
+                    '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
+                    '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
+                    '<button class="inline danger" type="submit">Otkaži porudžbenicu</button></form>';
+            }
             $cards .= '<section class="panel"><div class="toolbar"><div><h2>' .
                 Html::escape((string) $order['order_number']) . ' · ' . Html::escape((string) $order['supplier_name']) .
                 '</h2><div class="muted">Kreirano: ' . Html::escape((string) $order['created_at']) .
@@ -1020,6 +1044,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered'], true)
                 $lines . '</tbody></table><div class="actions">' . $action . '</div></section>';
         }
         $notice = isset($_GET['ordered']) ? '<p class="notice">Slanje porudžbenice je evidentirano. Povezana trebovanja su ažurirana.</p>' : '';
+        if (isset($_GET['cancelled'])) { $notice = '<p class="notice">Porudžbenica je otkazana. Raspoložive količine su oslobođene.</p>'; }
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Porudžbenice</h2><p>Pregled nacrta, poslatih i primljenih porudžbenica.</p></div><div><a href="/deliveries">Prijem robe</a> · <a href="/purchase-orders">Porudžbenice</a> · <a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . ($cards !== '' ? $cards : '<section class="panel">Nema porudžbenica za lokacije kojima imate pristup.</section>');
