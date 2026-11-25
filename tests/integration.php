@@ -337,16 +337,26 @@ try {
         'entity_id' => $newMemberId,
     ]);
     $grantAuditRows = $auditGrant->fetchAll(PDO::FETCH_ASSOC);
-    $grantAuditAfter = isset($grantAuditRows[0]['after_data'])
-        ? json_decode($grantAuditRows[0]['after_data'], true) : null;
-    $grantAuditBefore = isset($grantAuditRows[1]['before_data'])
-        ? json_decode($grantAuditRows[1]['before_data'], true) : null;
+    $grantAndRevokeAudited = count($grantAuditRows) === 2;
+    $sawGrant = false;
+    $sawRevoke = false;
+    foreach ($grantAuditRows as $auditRow) {
+        $beforeSnapshot = json_decode((string) $auditRow['before_data'], true);
+        $afterSnapshot = json_decode((string) $auditRow['after_data'], true);
+        $grantAndRevokeAudited = $grantAndRevokeAudited
+            && $auditRow['actor_membership_id'] === $membershipA;
+        if (($beforeSnapshot['permissions'] ?? null) === []
+            && ($afterSnapshot['permissions'] ?? null) === ['financial.view']) {
+            $sawGrant = true;
+        }
+        if (($beforeSnapshot['permissions'] ?? null) === ['financial.view']
+            && ($afterSnapshot['permissions'] ?? null) === []) {
+            $sawRevoke = true;
+        }
+    }
     $assert(
         'individual_financial_permission_grant_and_revoke_are_audited',
-        count($grantAuditRows) === 2
-        && ($grantAuditAfter['permissions'] ?? null) === []
-        && ($grantAuditBefore['permissions'] ?? null) === ['financial.view']
-        && $grantAuditRows[0]['actor_membership_id'] === $membershipA
+        $grantAndRevokeAudited && $sawGrant && $sawRevoke
     );
     $db->prepare('UPDATE roles SET code = \'integration_a\' WHERE id = :role_id AND organization_id = :organization_id')
         ->execute(['role_id' => $roleA, 'organization_id' => $organizationA]);
