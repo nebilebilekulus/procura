@@ -84,6 +84,7 @@ Suggested permission key for the future narrow privilege: `requisition.view_orga
 
 ## Stage 4 — Orders and receiving
 - [x] Supplier purchase-order draft and confirmation service (CI integration checks passed; UI pending)
+- [x] Purchase-order lifecycle: `draft` → `ordered` → `partially_received` → `received`, with `cancelled` as the cancellation state; receipt updates partial/full status from actual received quantities.
 - [x] Demand allocations across requisition lines and locations (CI integration checks passed)
 - [x] Delivery-note receiving service and audit trail (MariaDB integration checks passed on PHP 8.4 and 8.5)
 - [x] Partial receipt and discrepancy handling (MariaDB integration checks passed on PHP 8.4 and 8.5)
@@ -150,3 +151,10 @@ The user-facing scope was brought forward for the current pilot: organization ad
 - [x] Remove individual assignee selection from delivery confirmation; delegation is a functional handoff to procurement, management, finance or another authorized person.
 - [x] Allow any active member with `delivery.confirm` and receiving-location access to complete the delegated stock entry; retain actor/time audit on completion.
 - [x] Keep the legacy assignee column unused and NULL for compatibility; do not rewrite applied migration history.
+
+
+## Current scope clarification — 2026-11-25
+
+- Purchase-order status is part of the operational procurement workflow. Keep the existing states `draft`, `ordered`, `partially_received`, `received` and `cancelled`; derive partial/full receipt from recorded delivery quantities.
+- Supplier invoices, accounting postings, payments and external-system integration schemas/services are not part of the current release. Integrations remain future work.
+- The organization Admin panel and individual financial permission controls are implemented in PR #7 but are not in production until the PR is merged and deployed. Production availability must be verified separately.
