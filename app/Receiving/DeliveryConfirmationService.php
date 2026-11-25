@@ -36,7 +36,7 @@ final class DeliveryConfirmationService
         if ($stockEntryReference !== null && strlen($stockEntryReference) > 120) {
             throw new InvalidArgumentException('Referenca knjiženja je predugačka.');
         }
-validation        $db = Database::connection();
+        $db = Database::connection();
         $db->beginTransaction();
         try {
             $query = $db->prepare(
