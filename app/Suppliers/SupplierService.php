@@ -328,9 +328,18 @@ final class SupplierService
             $db->commit();
 
             return $id;
-        } catch (\Throwable $exception) {
+        } catch (\\Throwable $exception) {
             if ($db->inTransaction()) {
                 $db->rollBack();
+            }
+            if ($exception instanceof \\PDOException
+                && (string) $exception->getCode() === '23000'
+                && (int) ($exception->errorInfo[1] ?? 0) === 1062) {
+                throw new InvalidArgumentException(
+                    'Ovaj dobavljač je već povezan sa izabranim proizvodom. Izmenite postojeću vezu u listi ispod.',
+                    0,
+                    $exception
+                );
             }
             throw $exception;
         }
