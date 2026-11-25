@@ -51,10 +51,6 @@ $assert('product_search_normalizes_latin_diacritics', ProductSearchService::norm
 $assert('product_search_normalizes_serbian_cyrillic', ProductSearchService::normalize('ЏЕМ ЉУТИ НЊ') === 'dzem ljuti nnj');
 $assert('product_search_normalizes_spacing_and_punctuation', ProductSearchService::normalize('  Coca   Cola-2L  ') === 'coca cola 2l');
 
-$assert('product_search_normalizes_latin_diacritics', ProductSearchService::normalize('ČOKOLADA ŠEĆER ŽITO') === 'cokolada secer zito');
-$assert('product_search_normalizes_serbian_cyrillic', ProductSearchService::normalize('ЏЕМ ЉУТИ НЊ') === 'dzem ljuti nnj');
-$assert('product_search_normalizes_spacing_and_punctuation', ProductSearchService::normalize('  Coca   Cola-2L  ') === 'coca cola 2l');
-
 $schemaTables = [
     'supplier_invoices',
     'supplier_invoice_deliveries',
@@ -323,6 +319,34 @@ try {
     $assert(
         'individual_financial_permission_revocation_removes_access',
         !Authorization::allows($newMemberId, $organizationA, 'financial.view')
+    );
+
+    $auditGrant = $db->prepare(
+        'SELECT before_data, after_data, actor_membership_id
+         FROM audit_logs
+         WHERE organization_id = :organization_id
+           AND actor_membership_id = :actor_membership_id
+           AND action = \'admin.membership_permissions.updated\'
+           AND entity_id = :entity_id
+         ORDER BY created_at DESC
+         LIMIT 2'
+    );
+    $auditGrant->execute([
+        'organization_id' => $organizationA,
+        'actor_membership_id' => $membershipA,
+        'entity_id' => $newMemberId,
+    ]);
+    $grantAuditRows = $auditGrant->fetchAll(PDO::FETCH_ASSOC);
+    $grantAuditAfter = isset($grantAuditRows[0]['after_data'])
+        ? json_decode($grantAuditRows[0]['after_data'], true) : null;
+    $grantAuditBefore = isset($grantAuditRows[1]['before_data'])
+        ? json_decode($grantAuditRows[1]['before_data'], true) : null;
+    $assert(
+        'individual_financial_permission_grant_and_revoke_are_audited',
+        count($grantAuditRows) === 2
+        && ($grantAuditAfter['permissions'] ?? null) === []
+        && ($grantAuditBefore['permissions'] ?? null) === ['financial.view']
+        && $grantAuditRows[0]['actor_membership_id'] === $membershipA
     );
     $db->prepare('UPDATE roles SET code = \'integration_a\' WHERE id = :role_id AND organization_id = :organization_id')
         ->execute(['role_id' => $roleA, 'organization_id' => $organizationA]);
