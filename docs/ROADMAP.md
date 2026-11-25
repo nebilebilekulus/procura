@@ -155,6 +155,7 @@ The user-facing scope was brought forward for the current pilot: organization ad
 
 ## Current scope clarification — 2026-11-25
 
-- Purchase-order status is part of the operational procurement workflow. The implemented transitions are `draft` → `ordered` → `partially_received` → `received`; `cancelled` is referenced by allocation calculations, but the cancellation action/transition is not implemented yet. Its allowed timing and effects must be agreed before implementation.
+- Purchase-order transitions include `draft` → `ordered` → `partially_received` → `received`, plus cancellation from `draft` or `ordered`. A draft may be cancelled by its creator or by Procurement, Finance or an organization Admin. A sent order (`ordered`) may be cancelled only by Procurement, Finance or an organization Admin; ordinary users cannot cancel sent orders. Orders with partial or full receipts cannot be cancelled. Cancelling a sent order releases requisition demand only when no other active purchase-order allocation remains.
+- The organization communication channel is currently stored per organization but has no application setting UI. Add its management to the Admin panel in a future version; do not add it to this release.
 - Supplier invoices, accounting postings, payments and external-system integration schemas/services are not part of the current release. Integrations remain future work.
 - The organization Admin panel and individual financial permission controls are implemented in PR #7 but are not in production until the PR is merged and deployed. Production availability must be verified separately.
