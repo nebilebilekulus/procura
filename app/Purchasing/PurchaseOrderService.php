@@ -268,6 +268,151 @@ final class PurchaseOrderService
     }
 
     /**
+     * A draft may be cancelled by its creator or procurement, finance and org admins.
+     * Once sent, only procurement, finance and org admins may cancel it.
+     * Partially or fully received orders cannot be cancelled.
+     */
+    public function canCancel(string $membershipId, string $organizationId, string $purchaseOrderId): bool
+    {
+        $this->authorize($membershipId, $organizationId, 'purchase_order.manage');
+        $db = Database::connection();
+        $query = $db->prepare(
+            'SELECT status, created_by_membership_id FROM purchase_orders
+             WHERE id = :id AND organization_id = :org'
+        );
+        $query->execute(['id' => $purchaseOrderId, 'org' => $organizationId]);
+        $order = $query->fetch(PDO::FETCH_ASSOC);
+        if (!$order || !in_array($order['status'], ['draft', 'ordered'], true)) {
+            return false;
+        }
+        if ($this->hasCancellationRole($membershipId, $organizationId)) {
+            return true;
+        }
+        return $order['status'] === 'draft'
+            && hash_equals((string) $order['created_by_membership_id'], $membershipId);
+    }
+
+    public function cancel(string $membershipId, string $organizationId, string $purchaseOrderId): void
+    {
+        $this->authorize($membershipId, $organizationId, 'purchase_order.manage');
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $poQuery = $db->prepare(
+                'SELECT id, order_number, status, created_by_membership_id
+                 FROM purchase_orders
+                 WHERE id = :id AND organization_id = :org FOR UPDATE'
+            );
+            $poQuery->execute(['id' => $purchaseOrderId, 'org' => $organizationId]);
+            $po = $poQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$po || !in_array($po['status'], ['draft', 'ordered'], true)) {
+                throw new InvalidArgumentException('Only draft or sent purchase orders without recorded receipts can be cancelled.');
+            }
+
+            $privileged = $this->hasCancellationRole($membershipId, $organizationId);
+            $isCreator = hash_equals((string) $po['created_by_membership_id'], $membershipId);
+            if (!$privileged && !($po['status'] === 'draft' && $isCreator)) {
+                throw new RuntimeException('Only the draft creator, procurement, finance or an organization admin may cancel this purchase order.');
+            }
+
+            $demandQuery = $db->prepare(
+                'SELECT DISTINCT ri.id AS item_id, ri.status, r.location_id
+                 FROM purchase_order_items poi
+                 INNER JOIN purchase_order_allocations poa
+                   ON poa.purchase_order_item_id = poi.id AND poa.organization_id = poi.organization_id
+                 INNER JOIN requisition_items ri
+                   ON ri.id = poa.requisition_item_id AND ri.organization_id = poa.organization_id
+                 INNER JOIN requisitions r
+                   ON r.id = ri.requisition_id AND r.organization_id = ri.organization_id
+                 WHERE poi.purchase_order_id = :po AND poi.organization_id = :org
+                 ORDER BY ri.id FOR UPDATE'
+            );
+            $demandQuery->execute(['po' => $purchaseOrderId, 'org' => $organizationId]);
+            $demandLines = $demandQuery->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($demandLines as $line) {
+                if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $line['location_id'])) {
+                    throw new RuntimeException('You are not authorized for every location included in this purchase order.');
+                }
+            }
+
+            $db->prepare(
+                'UPDATE purchase_orders
+                 SET status = \'cancelled\', updated_at = UTC_TIMESTAMP()
+                 WHERE id = :id AND organization_id = :org AND status = :status'
+            )->execute(['id' => $purchaseOrderId, 'org' => $organizationId, 'status' => $po['status']]);
+
+            if ($po['status'] === 'ordered') {
+                foreach ($demandLines as $line) {
+                    if ($line['status'] !== 'ordered_pending_delivery') {
+                        continue;
+                    }
+                    $remainingQuery = $db->prepare(
+                        'SELECT COALESCE(SUM(poa.allocated_quantity), 0)
+                         FROM purchase_order_allocations poa
+                         INNER JOIN purchase_order_items poi
+                           ON poi.id = poa.purchase_order_item_id AND poi.organization_id = poa.organization_id
+                         INNER JOIN purchase_orders po
+                           ON po.id = poi.purchase_order_id AND po.organization_id = poi.organization_id
+                         WHERE poa.requisition_item_id = :item AND poa.organization_id = :org
+                           AND po.id <> :cancelled_po AND po.status <> \'cancelled\''
+                    );
+                    $remainingQuery->execute([
+                        'item' => $line['item_id'], 'org' => $organizationId,
+                        'cancelled_po' => $purchaseOrderId,
+                    ]);
+                    if (Decimal::isPositive((string) $remainingQuery->fetchColumn())) {
+                        continue;
+                    }
+                    $db->prepare(
+                        'UPDATE requisition_items SET status = \'requested\', updated_at = UTC_TIMESTAMP()
+                         WHERE id = :item AND organization_id = :org AND status = \'ordered_pending_delivery\''
+                    )->execute(['item' => $line['item_id'], 'org' => $organizationId]);
+                    $db->prepare(
+                        'INSERT INTO requisition_status_history
+                         (id, organization_id, requisition_item_id, from_status, to_status,
+                          reason_code, note, changed_by_membership_id, changed_at)
+                         VALUES (:id, :org, :item, \'ordered_pending_delivery\', \'requested\',
+                                 \'purchase_order_cancelled\', :note, :member, UTC_TIMESTAMP())'
+                    )->execute([
+                        'id' => self::uuid(), 'org' => $organizationId, 'item' => $line['item_id'],
+                        'note' => 'Otkazana porudžbenica ' . $po['order_number'], 'member' => $membershipId,
+                    ]);
+                    AuditLogger::record($organizationId, $membershipId, 'requisition.released_after_order_cancellation',
+                        'requisition_item', (string) $line['item_id'],
+                        ['status' => 'ordered_pending_delivery'],
+                        ['status' => 'requested', 'purchase_order_id' => $purchaseOrderId]);
+                }
+            }
+
+            AuditLogger::record($organizationId, $membershipId, 'purchase_order.cancelled',
+                'purchase_order', $purchaseOrderId,
+                ['status' => $po['status']], ['status' => 'cancelled']);
+            $db->commit();
+        } catch (Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
+    private function hasCancellationRole(string $membershipId, string $organizationId): bool
+    {
+        $query = Database::connection()->prepare(
+            'SELECT 1
+             FROM membership_roles mr
+             INNER JOIN roles r ON r.id = mr.role_id AND r.organization_id = mr.organization_id
+             INNER JOIN memberships m ON m.id = mr.membership_id AND m.organization_id = mr.organization_id
+             INNER JOIN users u ON u.id = m.user_id
+             INNER JOIN organizations o ON o.id = m.organization_id
+             WHERE mr.membership_id = :membership AND mr.organization_id = :org
+               AND r.code IN (\'procurement\', \'finance\', \'org_admin\')
+               AND m.status = \'active\' AND u.is_active = 1 AND o.status = \'active\'
+             LIMIT 1'
+        );
+        $query->execute(['membership' => $membershipId, 'org' => $organizationId]);
+        return $query->fetchColumn() !== false;
+    }
+
+    /**
      * Return purchase orders visible through at least one allocated demand location.
      * Each order includes line totals and location-level allocation traceability.
      *
