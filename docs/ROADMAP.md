@@ -143,3 +143,10 @@ The user-facing scope was brought forward for the current pilot: organization ad
 - [x] Record every effective grant-set change in the organization audit log with before/after permission codes.
 - [ ] Validate migration 0012, grant/revoke behavior, audit and tenant isolation in CI on PHP 8.4 and 8.5.
 - [ ] Enforce the distinct financial write permissions in the invoice, posting and payment services as those workflows are implemented; UI controls do not substitute for service-level authorization.
+
+
+## Delivery confirmation alignment — 2026-11-25
+
+- [x] Remove individual assignee selection from delivery confirmation; delegation is a functional handoff to procurement, management, finance or another authorized person.
+- [x] Allow any active member with `delivery.confirm` and receiving-location access to complete the delegated stock entry; retain actor/time audit on completion.
+- [x] Keep the legacy assignee column unused and NULL for compatibility; do not rewrite applied migration history.
