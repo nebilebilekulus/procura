@@ -1775,14 +1775,12 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
                 <form method="post" action="/requisitions/create" id="requisition-form">
                 <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
                 <div class="field"><label for="location_id">Lokacija</label><select id="location_id" name="location_id" required>' . $locationOptions . '</select></div>
-                <div class="actions" style="justify-content:flex-end;margin:14px 0 8px">
-                    <button class="inline secondary" type="button" id="add-line" aria-label="Dodaj još jednu stavku u trebovanje">Dodaj još jednu stavku</button>
-                </div>
                 <div id="requisition-lines"><div class="request-line">
                     <div class="field"><label>Proizvod</label><select name="product_id[]" class="product-select" required>' . $productOptions . '</select></div>
                     <div class="grid"><div class="field"><label>Količina</label><input name="quantity[]" type="number" min="0.0001" max="999999999999.9999" step="0.0001" inputmode="decimal" required></div>
                     <div class="field"><label>Jedinica</label><select name="unit_id[]" required>' . $unitOptions . '</select></div></div>
                     <div class="field"><label>Napomena za stavku</label><input name="line_note[]" maxlength="500"></div>
+                    <div class="actions"><button class="inline secondary add-line" type="button">Dodaj još jednu stavku</button></div>
                 </div></div>
                 <div class="field"><label for="requisition-note">Napomena za celo trebovanje</label><input id="requisition-note" name="note" maxlength="2000"></div>
                 <button type="submit">Pošalji trebovanje</button>
