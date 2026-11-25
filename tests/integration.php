@@ -940,6 +940,41 @@ try {
         ]],
         'Test porudžbenica'
     );
+    $cancelledDraftAllowed = $purchaseOrders->canCancel(
+        $membershipA, $organizationA, $draftOrder['purchase_order_id']
+    );
+    $purchaseOrders->cancel($membershipA, $organizationA, $draftOrder['purchase_order_id']);
+    $cancelledDraftStatus = $db->prepare(
+        'SELECT status FROM purchase_orders WHERE id = :id AND organization_id = :org'
+    );
+    $cancelledDraftStatus->execute(['id' => $draftOrder['purchase_order_id'], 'org' => $organizationA]);
+    $releasedDraftAllocation = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $releasedDraftLine = array_values(array_filter(
+        $releasedDraftAllocation,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert(
+        'purchase_order_draft_cancellation_releases_allocation_and_is_audited',
+        $cancelledDraftAllowed
+        && $cancelledDraftStatus->fetchColumn() === 'cancelled'
+        && $releasedDraftLine !== null
+        && (string) $releasedDraftLine['draft_quantity'] === '0.0000'
+        && (string) $releasedDraftLine['remaining_quantity'] === '3.7500'
+    );
+    $draftOrder = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $productId,
+            'quantity' => '3.75',
+            'unit_id' => $unitId,
+            'unit_price' => '125.50',
+            'allocations' => [[
+                'requisition_item_id' => $createdRequisition['item_ids'][0],
+                'quantity' => '3.75',
+            ]],
+        ]],
+        'Test porudžbenica nakon otkazivanja nacrta'
+    );
     $worklistAfterDraft = $requisitions->listProcurementWorklist($membershipA, $organizationA);
     $draftWorklistLine = array_values(array_filter(
         $worklistAfterDraft,
