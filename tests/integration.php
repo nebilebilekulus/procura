@@ -51,7 +51,7 @@ $assert('product_search_normalizes_latin_diacritics', ProductSearchService::norm
 $assert('product_search_normalizes_serbian_cyrillic', ProductSearchService::normalize('ЏЕМ ЉУТИ НЊ') === 'dzem ljuti nnj');
 $assert('product_search_normalizes_spacing_and_punctuation', ProductSearchService::normalize('  Coca   Cola-2L  ') === 'coca cola 2l');
 
-$schemaTables = [
+$outOfScopeSchemaTables = [
     'supplier_invoices',
     'supplier_invoice_deliveries',
     'supplier_invoice_items',
@@ -62,13 +62,13 @@ $schemaTables = [
     'integration_entity_mappings',
     'integration_sync_runs',
 ];
-foreach ($schemaTables as $tableName) {
+foreach ($outOfScopeSchemaTables as $tableName) {
     $tableCheck = $db->prepare(
         'SELECT COUNT(*) FROM information_schema.tables
          WHERE table_schema = DATABASE() AND table_name = :table_name'
     );
     $tableCheck->execute(['table_name' => $tableName]);
-    $assert('schema_table_' . $tableName . '_exists', (int) $tableCheck->fetchColumn() === 1);
+    $assert('schema_excludes_out_of_scope_table_' . $tableName, (int) $tableCheck->fetchColumn() === 0);
 }
 $deliveryColumns = $db->query('SHOW COLUMNS FROM deliveries')->fetchAll(PDO::FETCH_COLUMN);
 $assert(
