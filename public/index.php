@@ -1028,7 +1028,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
             }
             if (in_array($status, ['draft', 'ordered'], true)
                 && (new PurchaseOrderService())->canCancel($membershipId, $organizationId, (string) $order['id'])) {
-                $action .= '<form method="post" action="/purchase-orders/cancel" onsubmit="return confirm(\\'Otkazati porudžbenicu? Oslobođene količine biće vraćene u raspoloživo trebovanje.\\')">' .
+                $action .= '<form method="post" action="/purchase-orders/cancel" onsubmit="return confirm(\'Otkazati porudžbenicu? Oslobođene količine biće vraćene u raspoloživo trebovanje.\')">' .
                     '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
                     '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
                     '<button class="inline danger" type="submit">Otkaži porudžbenicu</button></form>';
