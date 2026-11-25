@@ -18,11 +18,11 @@ CREATE TABLE membership_permissions (
     PRIMARY KEY (organization_id, membership_id, permission_id),
     KEY idx_membership_permissions_permission (permission_id),
     CONSTRAINT fk_membership_permissions_membership
-      FOREIGN KEY (organization_id, membership_id)
-      REFERENCES memberships (organization_id, id) ON DELETE CASCADE,
+      FOREIGN KEY (membership_id, organization_id)
+      REFERENCES memberships (id, organization_id) ON DELETE CASCADE,
     CONSTRAINT fk_membership_permissions_permission
       FOREIGN KEY (permission_id) REFERENCES permissions (id),
     CONSTRAINT fk_membership_permissions_granted_by
-      FOREIGN KEY (organization_id, granted_by_membership_id)
-      REFERENCES memberships (organization_id, id)
+      FOREIGN KEY (granted_by_membership_id, organization_id)
+      REFERENCES memberships (id, organization_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
