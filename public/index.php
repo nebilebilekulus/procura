@@ -1899,7 +1899,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
                     (string) ($_POST['initial_password'] ?? ''),
                     (string) ($_POST['role_code'] ?? ''),
                     $locations,
-                    isset($_POST['all_locations_access']) && $_POST['all_locations_access'] === '1'
+                    (isset($_POST['all_locations_access']) && $_POST['all_locations_access'] === '1') || (($_POST['role_code'] ?? '') === 'procurement')
                 );
                 redirectTo('/admin?created=1');
             }
