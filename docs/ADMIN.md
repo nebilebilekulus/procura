@@ -9,7 +9,8 @@ Authorized members with `users.manage` can:
 - create a new global user account and organization membership;
 - attach an already existing global user account to this organization;
 - assign one existing organization role from the pilot role catalog;
-- assign one or more active locations;
+- assign one or more active locations, or explicitly grant organization-wide location scope;
+- default new Procurement memberships to organization-wide location scope, which an administrator can change independently of the role;
 - activate or deactivate the membership within this organization.
 
 ### Individual financial privileges
@@ -21,7 +22,7 @@ Only an active `org_admin` may grant or revoke the four approved individual fina
 - Email is globally unique in `users`; one user can have memberships in multiple organizations.
 - Adding an existing email creates a new membership only. It does not overwrite the global name, password or account status.
 - Deactivation changes `memberships.status` for the selected organization only. It never changes `users.is_active`.
-- Every role and location is validated against the active organization on the server.
+- Every role and location is validated against the active organization on the server. Organization-wide scope is stored on the membership, can be changed by an authorized administrator, and does not grant additional action permissions.
 - Mutations are transactional and written to the organization audit log.
 - Financial grants belong to the target `membership_id` and this organization; they do not follow the global user into another organization.
 - Only an active `org_admin` may administer these grants. Each current grant records the granting membership and timestamp; each effective grant-set change records before/after permission codes in the audit log.
