@@ -25,7 +25,7 @@ A feature is not complete merely because code exists: distinguish implementation
 - [ ] End-to-end authentication and tenant-isolation tests (DB integration and authenticated HTTP execution pending)
 - [x] Anonymous HTTP smoke test script with route, cookie and CSRF checks (execution pending)
 - [x] Audit log schema and append-only application writer (integration tests pending)
-- [ ] Confirm and implement the pilot role/scope matrix: employee, café/location manager, functional/system manager, procurement and organization administrator
+- [x] Implement explicit physical-location scope for Procurement (organization-wide by default; Admin can restrict/change it) and permission-based purchase-order cancellation; full functional-unit matrix remains future work
 - [ ] Add functional organizational units/departments as a scope dimension alongside locations, where required by the approved pilot rules
 - [ ] Preserve a platform-level Master Admin capability in the authorization model, separate from organization roles; defer its administration UI until after the first operational release
 - [ ] Later: Master Admin user overview, role/permission assignment and configurable role builder; not MVP launch blockers
