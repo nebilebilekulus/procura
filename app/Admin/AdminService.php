@@ -200,7 +200,7 @@ final class AdminService
         $db->beginTransaction();
         try {
             $memberQuery = $db->prepare(
-                'SELECT m.id, m.status, u.email, u.full_name
+                'SELECT m.id, m.status, m.location_access_scope, u.email, u.full_name
                  FROM memberships m INNER JOIN users u ON u.id = m.user_id
                  WHERE m.id = :membership_id AND m.organization_id = :organization_id
                  FOR UPDATE'
