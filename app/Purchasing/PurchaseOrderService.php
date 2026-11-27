@@ -396,20 +396,7 @@ final class PurchaseOrderService
 
     private function hasCancellationRole(string $membershipId, string $organizationId): bool
     {
-        $query = Database::connection()->prepare(
-            'SELECT 1
-             FROM membership_roles mr
-             INNER JOIN roles r ON r.id = mr.role_id AND r.organization_id = mr.organization_id
-             INNER JOIN memberships m ON m.id = mr.membership_id AND m.organization_id = mr.organization_id
-             INNER JOIN users u ON u.id = m.user_id
-             INNER JOIN organizations o ON o.id = m.organization_id
-             WHERE mr.membership_id = :membership AND mr.organization_id = :org
-               AND r.code IN (\'procurement\', \'finance\', \'org_admin\')
-               AND m.status = \'active\' AND u.is_active = 1 AND o.status = \'active\'
-             LIMIT 1'
-        );
-        $query->execute(['membership' => $membershipId, 'org' => $organizationId]);
-        return $query->fetchColumn() !== false;
+        return Authorization::allows($membershipId, $organizationId, 'purchase_order.cancel_any');
     }
 
     /**
