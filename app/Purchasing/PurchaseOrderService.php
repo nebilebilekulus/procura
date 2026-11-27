@@ -296,7 +296,9 @@ final class PurchaseOrderService
 
     public function cancel(string $membershipId, string $organizationId, string $purchaseOrderId): void
     {
-        $this->authorize($membershipId, $organizationId, 'purchase_order.manage');
+        if (!Authorization::isActiveMembership($membershipId, $organizationId)) {
+            throw new RuntimeException('Active organization membership is required.');
+        }
         $db = Database::connection();
         $db->beginTransaction();
         try {
