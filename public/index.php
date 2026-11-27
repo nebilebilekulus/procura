@@ -1898,7 +1898,8 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
                     (string) ($_POST['full_name'] ?? ''),
                     (string) ($_POST['initial_password'] ?? ''),
                     (string) ($_POST['role_code'] ?? ''),
-                    $locations
+                    $locations,
+                    isset($_POST['all_locations_access']) && $_POST['all_locations_access'] === '1'
                 );
                 redirectTo('/admin?created=1');
             }
@@ -1921,7 +1922,8 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
                 (string) ($_POST['membership_id'] ?? ''),
                 (string) ($_POST['role_code'] ?? ''),
                 $locations,
-                isset($_POST['active']) && $_POST['active'] === '1'
+                isset($_POST['active']) && $_POST['active'] === '1',
+                isset($_POST['all_locations_access']) && $_POST['all_locations_access'] === '1'
             );
             redirectTo('/admin?updated=1');
         } catch (Throwable $exception) {
@@ -1957,6 +1959,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
             $locationQuery->execute(['organization_id' => $organizationId, 'membership_id' => $user['membership_id']]);
             $userLocationIds = $locationQuery->fetchAll(PDO::FETCH_COLUMN);
             $userRoleCode = trim((string) ($user['role_codes'] ?? ''));
+            $allLocations = ($user['location_access_scope'] ?? 'assigned') === 'all';
             $canEditRole = in_array($userRoleCode, array_column($roles, 'code'), true);
             $rowRoleOptions = '';
             foreach ($roles as $role) {
@@ -1974,7 +1977,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
                 ? '<select name="role_code" required>' . $rowRoleOptions . '</select>'
                 : '<strong>' . Html::escape($userRoleCode !== '' ? $userRoleCode : 'Bez uloge') . '</strong><div class="muted">Samo administrator organizacije može menjati ovu ulogu.</div>';
             $editForm = $canEditRole
-                ? '<form method="post" action="/admin/users/update"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="membership_id" value="' . Html::escape((string) $user['membership_id']) . '">' . $roleCell . '<div style="margin:7px 0">' . $rowLocations . '</div><label><input type="checkbox" name="active" value="1"' . ($active ? ' checked' : '') . '> Članstvo aktivno</label><div><button class="inline secondary" type="submit">Sačuvaj</button></div></form>'
+                ? '<form method="post" action="/admin/users/update"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="membership_id" value="' . Html::escape((string) $user['membership_id']) . '">' . $roleCell . '<div style="margin:7px 0"><label><input type="checkbox" name="all_locations_access" value="1"' . ($allLocations ? ' checked' : '') . '> Pristup svim lokacijama</label></div><div style="margin:7px 0">' . $rowLocations . '</div><label><input type="checkbox" name="active" value="1"' . ($active ? ' checked' : '') . '> Članstvo aktivno</label><div><button class="inline secondary" type="submit">Sačuvaj</button></div></form>'
                 : $status . '<div class="muted">Upravljanje ovom ulogom je ograničeno.</div>';
             $permissionForm = '';
             try {
