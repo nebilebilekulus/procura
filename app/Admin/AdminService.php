@@ -40,7 +40,7 @@ final class AdminService
              LEFT JOIN locations l
                ON l.id = mla.location_id AND l.organization_id = mla.organization_id
              WHERE m.organization_id = :organization_id
-             GROUP BY m.id, m.status, u.id, u.email, u.full_name, u.is_active
+             GROUP BY m.id, m.status, m.location_access_scope, u.id, u.email, u.full_name, u.is_active
              ORDER BY u.full_name ASC, u.email ASC'
         );
         $query->execute(['organization_id' => $organizationId]);
