@@ -96,3 +96,13 @@ This file records material repository, release, product-scope and pilot mileston
 - Sent (`ordered`) cancellation: restricted to Procurement, Finance and organization Admin; ordinary users cannot cancel sent orders.
 - Partially or fully received orders cannot be cancelled. Cancelling a sent order releases requisition demand only if no other active order allocation remains.
 - Organization communication-channel settings remain future work in the Admin panel and are not included in this release.
+
+
+## 2026-11-27 — Location scope and purchase-order cancellation corrections (PR #7)
+
+- Added migration 0013 with explicit membership location scope. Existing Procurement memberships are migrated to organization-wide scope; other memberships remain assigned-location scope.
+- Added Admin controls to grant/revoke all-location scope independently of role assignment. New Procurement memberships default to all locations; Admin can restrict them to selected locations. Scope changes are included in membership audit snapshots.
+- Authorization now enforces all-location scope server-side while retaining active membership, active user, active organization, active location and tenant checks.
+- Replaced hard-coded cancellation role checks with dedicated purchase_order.cancel_any permission assigned to Procurement, Finance and organization Admin.
+- Corrected draft cancellation so an active creator can cancel their own draft without requiring purchase_order.manage; scope checks still apply to all allocated locations. Sent orders remain restricted to the explicit cancellation permission.
+- Added integration coverage for assigned vs organization-wide location scope and creator cancellation without purchase-order management permission. CI validation is pending for the new branch head; no merge or deployment is recorded.
