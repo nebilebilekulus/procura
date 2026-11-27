@@ -62,12 +62,44 @@ final class Authorization
         return $grantQuery->fetchColumn() !== false;
     }
 
+    public static function isActiveMembership(string $membershipId, string $organizationId): bool
+    {
+        $query = Database::connection()->prepare(
+            'SELECT 1 FROM memberships m
+             INNER JOIN users u ON u.id = m.user_id
+             INNER JOIN organizations o ON o.id = m.organization_id
+             WHERE m.id = :membership_id AND m.organization_id = :organization_id
+               AND m.status = \'active\' AND u.is_active = 1 AND o.status = \'active\'
+             LIMIT 1'
+        );
+        $query->execute(['membership_id' => $membershipId, 'organization_id' => $organizationId]);
+        return $query->fetchColumn() !== false;
+    }
+
     public static function canAccessLocation(
         string $membershipId,
         string $organizationId,
         string $locationId
     ): bool {
         $db = Database::connection();
+        $scopeQuery = $db->prepare(
+            'SELECT m.location_access_scope FROM memberships m
+             INNER JOIN users u ON u.id = m.user_id
+             INNER JOIN organizations o ON o.id = m.organization_id
+             INNER JOIN locations l ON l.id = :location_id AND l.organization_id = m.organization_id
+             WHERE m.id = :membership_id AND m.organization_id = :organization_id
+               AND m.status = \'active\' AND u.is_active = 1 AND o.status = \'active\' AND l.is_active = 1
+             LIMIT 1'
+        );
+        $scopeQuery->execute([
+            'membership_id' => $membershipId,
+            'organization_id' => $organizationId,
+            'location_id' => $locationId,
+        ]);
+        $scope = $scopeQuery->fetchColumn();
+        if ($scope === 'all') { return true; }
+        if ($scope === false) { return false; }
+
         $query = $db->prepare(
             'SELECT 1
              FROM membership_location_access mla
