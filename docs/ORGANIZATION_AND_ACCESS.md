@@ -39,7 +39,7 @@ Examples include finance, fitness and swimming. The function is determined by as
 
 ### Procurement and organization administration
 
-Central procurement permissions and organization-administration permissions remain separate from functional-manager visibility. The detailed permission matrix must be completed and tested before pilot role assignment is considered final.
+Central procurement permissions and organization-administration permissions remain separate from functional-manager visibility. Procurement memberships default to explicit organization-wide physical-location scope; an organization administrator can change that scope to assigned locations. Scope does not itself grant action permissions.
 
 ## Requisition ownership and classification
 
@@ -78,6 +78,13 @@ This permission is a design proposal until implemented. It must:
 - remain tenant-bound and never bypass tenant isolation.
 
 The Admin panel does not yet expose this proposed requisition visibility privilege. The financial grant controls are a separate allowlist and must not be used to grant `requisition.view_organization`.
+
+## Purchase-order cancellation
+
+- Permission `purchase_order.cancel_any` is granted to Procurement, Finance and organization Admin roles.
+- A draft may additionally be cancelled by its creator, provided the creator has an active membership and access to every allocated location. This does not require `purchase_order.manage`.
+- A sent order can only be cancelled by a member with `purchase_order.cancel_any`.
+- Orders with partial or full receipt remain non-cancellable.
 
 ## Authorization implementation requirements
 
