@@ -108,6 +108,7 @@ $membershipA = $uuid();
 $membershipB = $uuid();
 $locationA = $uuid();
 $locationB = $uuid();
+$locationC = $uuid();
 $roleA = $uuid();
 $roleB = $uuid();
 $permissionId = $uuid();
@@ -168,6 +169,7 @@ try {
     foreach ([
         [$locationA, $organizationA, 'TEST-A', 'Test Location A'],
         [$locationB, $organizationB, 'TEST-B', 'Test Location B'],
+        [$locationC, $organizationA, 'TEST-C', 'Test Location C'],
     ] as [$locationId, $organizationId, $code, $name]) {
         $insertLocation->execute([
             'id' => $locationId,
@@ -268,6 +270,15 @@ try {
         'membership_id' => $membershipA,
         'location_id' => $locationA,
     ]);
+    $assert('assigned_location_scope_allows_only_assigned_location',
+        Authorization::canAccessLocation($membershipA, $organizationA, $locationA)
+        && !Authorization::canAccessLocation($membershipA, $organizationA, $locationC));
+    $db->prepare('UPDATE memberships SET location_access_scope = \'all\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $assert('organization_wide_location_scope_allows_other_active_location',
+        Authorization::canAccessLocation($membershipA, $organizationA, $locationC));
+    $db->prepare('UPDATE memberships SET location_access_scope = \'assigned\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
     $insertLocationAccess->execute([
         'organization_id' => $organizationB,
         'membership_id' => $membershipB,
@@ -940,10 +951,21 @@ try {
         ]],
         'Test porudžbenica'
     );
+    $removeManageForCreator = $db->prepare(
+        'DELETE rp FROM role_permissions rp
+         INNER JOIN permissions p ON p.id = rp.permission_id
+         WHERE rp.organization_id = :org AND rp.role_id = :role AND p.code = \'purchase_order.manage\''
+    );
+    $removeManageForCreator->execute(['org' => $organizationA, 'role' => $roleA]);
     $cancelledDraftAllowed = $purchaseOrders->canCancel(
         $membershipA, $organizationA, $draftOrder['purchase_order_id']
     );
     $purchaseOrders->cancel($membershipA, $organizationA, $draftOrder['purchase_order_id']);
+    $restoreManageForCreator = $db->prepare(
+        'INSERT INTO role_permissions (organization_id, role_id, permission_id)
+         SELECT :org, :role, id FROM permissions WHERE code = \'purchase_order.manage\''
+    );
+    $restoreManageForCreator->execute(['org' => $organizationA, 'role' => $roleA]);
     $cancelledDraftStatus = $db->prepare(
         'SELECT status FROM purchase_orders WHERE id = :id AND organization_id = :org'
     );
