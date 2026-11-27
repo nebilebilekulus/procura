@@ -193,7 +193,9 @@ final class PurchaseOrderService
     /** Confirm the order was sent; only this advances allocated demand to ordered-pending. */
     public function markOrdered(string $membershipId, string $organizationId, string $purchaseOrderId): void
     {
-        $this->authorize($membershipId, $organizationId, 'purchase_order.manage');
+        if (!Authorization::isActiveMembership($membershipId, $organizationId)) {
+            throw new RuntimeException('Active organization membership is required.');
+        }
         $db = Database::connection();
         $db->beginTransaction();
         try {
@@ -274,7 +276,7 @@ final class PurchaseOrderService
      */
     public function canCancel(string $membershipId, string $organizationId, string $purchaseOrderId): bool
     {
-        $this->authorize($membershipId, $organizationId, 'purchase_order.manage');
+        if (!Authorization::isActiveMembership($membershipId, $organizationId)) { return false; }
         $db = Database::connection();
         $query = $db->prepare(
             'SELECT status, created_by_membership_id FROM purchase_orders
