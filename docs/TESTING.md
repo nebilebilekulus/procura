@@ -26,7 +26,7 @@ Run `bash tests/http_smoke.sh` only from a disposable checkout. It creates a tem
 ## Integration-test database safety
 
 Create a separate, disposable MariaDB database (for example `procura_test`),
-apply migrations `0001` and `0002`, and configure a private test `.env`
+apply all migrations through `0013`, and configure a private test `.env`
 file to point to it. The integration runner refuses to start unless
 `DB_DATABASE` ends with `_test`. Never point it at the Be Well pilot or
 WordPress database. The runner uses a transaction and rolls its fixture rows
@@ -126,3 +126,13 @@ Passing these grant-management checks does not verify invoice, posting or paymen
 - Verify cancelling a draft releases its draft allocation without changing requisition status.
 - Verify cancelling a sent order returns a requisition line to `requested` only when no other non-cancelled purchase-order allocation remains; otherwise it stays `ordered_pending_delivery`.
 - Verify all cancellation operations remain organization- and location-scoped.
+
+
+## Location scope and purchase-order cancellation (migration 0013)
+
+- Verify migration adds memberships.location_access_scope, defaults existing memberships to assigned, and promotes existing Procurement memberships to all.
+- Verify Authorization::canAccessLocation grants all active organization locations only when scope is all; assigned scope remains limited to explicit membership-location rows.
+- Verify Admin create/update can set and revoke organization-wide scope, validates selected locations, and records before/after scope in audit data.
+- Verify Procurement defaults to all locations on creation, while an administrator can explicitly restrict it.
+- Verify draft creator cancellation succeeds without purchase_order.manage, sent-order cancellation requires purchase_order.cancel_any, and partially/fully received orders remain blocked.
+- Verify cancellation permission is role-derived for Procurement, Finance and organization Admin, not inferred from hard-coded role names in application code.
