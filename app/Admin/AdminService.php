@@ -23,7 +23,7 @@ final class AdminService
     {
         $this->authorize($actorMembershipId, $organizationId);
         $query = Database::connection()->prepare(
-            'SELECT m.id AS membership_id, m.status AS membership_status,
+            'SELECT m.id AS membership_id, m.status AS membership_status, m.location_access_scope,
                     u.id AS user_id, u.email, u.full_name, u.is_active AS user_is_active,
                     GROUP_CONCAT(DISTINCT r.name ORDER BY r.name SEPARATOR ", ") AS role_names,
                     GROUP_CONCAT(DISTINCT r.code ORDER BY r.code SEPARATOR ",") AS role_codes,
@@ -87,7 +87,8 @@ final class AdminService
         string $fullName,
         ?string $initialPassword,
         string $roleCode,
-        array $locationIds
+        array $locationIds,
+        ?bool $allLocationsAccess = null
     ): string {
         $this->authorize($actorMembershipId, $organizationId);
         $email = strtolower(trim($email));
@@ -108,7 +109,8 @@ final class AdminService
         $db->beginTransaction();
         try {
             $role = $this->findAssignableRole($db, $actorMembershipId, $organizationId, $roleCode);
-            $validLocations = $this->validateLocations($db, $organizationId, $locationIds);
+            $allLocationsAccess ??= ($roleCode === 'procurement');
+            $validLocations = $this->validateLocations($db, $organizationId, $locationIds, $allLocationsAccess);
             $userQuery = $db->prepare('SELECT id, is_active FROM users WHERE email = :email FOR UPDATE');
             $userQuery->execute(['email' => $email]);
             $user = $userQuery->fetch();
@@ -144,12 +146,13 @@ final class AdminService
 
             $membershipId = self::uuid();
             $db->prepare(
-                'INSERT INTO memberships (id, organization_id, user_id, status, created_at, updated_at)
-                 VALUES (:id, :organization_id, :user_id, "active", UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+                'INSERT INTO memberships (id, organization_id, user_id, status, location_access_scope, created_at, updated_at)
+                 VALUES (:id, :organization_id, :user_id, "active", :location_scope, UTC_TIMESTAMP(), UTC_TIMESTAMP())'
             )->execute([
                 'id' => $membershipId,
                 'organization_id' => $organizationId,
                 'user_id' => $userId,
+                'location_scope' => $allLocationsAccess ? 'all' : 'assigned',
             ]);
             $db->prepare(
                 'INSERT INTO membership_roles (organization_id, membership_id, role_id)
@@ -169,6 +172,7 @@ final class AdminService
                     'email' => $email,
                     'role' => $roleCode,
                     'location_ids' => $validLocations,
+                    'location_access_scope' => $allLocationsAccess ? 'all' : 'assigned',
                     'existing_global_user' => (bool) $user,
                 ]
             );
@@ -188,7 +192,8 @@ final class AdminService
         string $membershipId,
         string $roleCode,
         array $locationIds,
-        bool $active
+        bool $active,
+        bool $allLocationsAccess = false
     ): void {
         $this->authorize($actorMembershipId, $organizationId);
         $db = Database::connection();
@@ -210,7 +215,7 @@ final class AdminService
             }
 
             $role = $this->findAssignableRole($db, $actorMembershipId, $organizationId, $roleCode);
-            $validLocations = $this->validateLocations($db, $organizationId, $locationIds);
+            $validLocations = $this->validateLocations($db, $organizationId, $locationIds, $allLocationsAccess);
 
             $previousRoleCode = $this->currentRoleCode($db, $organizationId, $membershipId);
             if ($previousRoleCode === 'org_admin' && !$this->isOrgAdmin($actorMembershipId, $organizationId)) {
@@ -236,15 +241,17 @@ final class AdminService
 
             $before = [
                 'status' => (string) $member['status'],
+                'location_access_scope' => (string) $member['location_access_scope'],
                 'role' => $previousRoleCode,
                 'location_ids' => $this->currentLocationIds($db, $organizationId, $membershipId),
             ];
 
             $db->prepare(
-                'UPDATE memberships SET status = :status, updated_at = UTC_TIMESTAMP()
+                'UPDATE memberships SET status = :status, location_access_scope = :location_scope, updated_at = UTC_TIMESTAMP()
                  WHERE id = :membership_id AND organization_id = :organization_id'
             )->execute([
                 'status' => $active ? 'active' : 'inactive',
+                'location_scope' => $allLocationsAccess ? 'all' : 'assigned',
                 'membership_id' => $membershipId,
                 'organization_id' => $organizationId,
             ]);
@@ -268,6 +275,7 @@ final class AdminService
                     'status' => $active ? 'active' : 'inactive',
                     'role' => $roleCode,
                     'location_ids' => $validLocations,
+                    'location_access_scope' => $allLocationsAccess ? 'all' : 'assigned',
                 ]
             );
             $db->commit();
@@ -461,15 +469,16 @@ final class AdminService
         return $role;
     }
 
-    private function validateLocations(PDO $db, string $organizationId, array $locationIds): array
+    private function validateLocations(PDO $db, string $organizationId, array $locationIds, bool $allLocationsAccess = false): array
     {
         $ids = array_values(array_unique(array_filter(
             array_map(static fn ($id): string => trim((string) $id), $locationIds),
             static fn (string $id): bool => $id !== ''
         )));
-        if (!$ids) {
-            throw new InvalidArgumentException('Dodelite najmanje jednu aktivnu lokaciju.');
+        if (!$ids && !$allLocationsAccess) {
+            throw new InvalidArgumentException('Dodelite najmanje jednu aktivnu lokaciju ili uključite pristup svim lokacijama.');
         }
+        if ($allLocationsAccess && !$ids) { return []; }
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $query = $db->prepare(
             'SELECT id FROM locations WHERE organization_id = ? AND is_active = 1 AND id IN (' . $placeholders . ')'
