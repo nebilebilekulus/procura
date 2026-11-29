@@ -39,9 +39,56 @@
 
 After migrations and seeds have been applied, create the first administrator using the CLI-only script documented in [Seed data](../database/seeds/README.md). Do not create an administrator by inserting a raw password hash manually.
 
+## PR #7 production release gate
+
+PR #7 adds delivery confirmation, product aliases/search, procurement and organization administration, financial permission grants, location-scope changes and purchase-order cancellation. It includes database migrations through 0013 and must be deployed as a complete application increment, not by replacing `public/index.php` alone.
+
+The PR #7 branch has a CI-built PHP 8.5 deployment artifact. Use the artifact from the latest successful CI run for the exact reviewed commit; do not use an older artifact or build from an unverified local checkout.
+
+### Pre-deployment
+
+- Confirm the approved PR head SHA and successful PHP 8.4 / PHP 8.5 CI checks.
+- Confirm the hosting runtime is PHP 8.5 and MariaDB is 10.11; verify the required PHP extensions from the Composer/PhpSpreadsheet deployment requirements.
+- Confirm the dedicated PROCURA document root and private application/configuration/storage paths. Never point PROCURA at the WordPress database or expose `.env`, `vendor`, source, import files or product-image storage publicly.
+- Preserve the existing production `.env` and `APP_KEY`; update only values that have been explicitly reviewed. Set `APP_DEBUG=false`, the correct `APP_URL`, production database credentials, `APP_TIMEZONE=Europe/Belgrade` and secure session cookies under HTTPS.
+- Take a database backup and separate copies of private uploaded/imported files. Verify the backup is non-empty and perform a restore rehearsal against an isolated database before the production change.
+- Record the currently deployed release/files and current database migration version. Keep the previous application package available for code rollback.
+
+### Deployment
+
+1. Extract the approved PHP 8.5 artifact into a new release directory outside the public document root.
+2. Preserve the production `.env` and private storage; do not overwrite them with artifact/example files.
+3. Confirm required private storage directories exist and are writable by the PHP process, but are not web-accessible.
+4. Put the application into a short maintenance window or otherwise prevent writes while the schema and code are changed.
+5. Apply the reviewed pending migrations using the repository migration runner from the release root. Confirm the migration runner reports success through migration 0013; never rerun seed scripts against an existing production tenant unless a separately reviewed seed operation requires it.
+6. Switch the document root/release to the new version using the hosting provider's supported atomic method where available. Retain the previous release until acceptance is complete.
+7. Verify HTTPS, `/health`, login, organization selection, and authenticated access before reopening normal use.
+
+### Post-deployment acceptance
+
+- Confirm existing users, memberships, roles, locations, suppliers, products, requisitions, purchase orders and delivery history remain present.
+- Confirm Procurement membership has the intended all-location scope; confirm assigned-location users cannot view or act outside their assigned locations.
+- Test requisition creation and visibility for both all-location and assigned-location memberships.
+- Test product search in Latin and Cyrillic and add/remove a product alias.
+- Test purchase-order draft creation, sending, partial receipt and full receipt.
+- Test cancellation permissions: creator can cancel own in-scope draft; ordinary users cannot cancel another user's draft or a sent order; Procurement/Finance/Admin with `purchase_order.cancel_any` can cancel an eligible draft/sent order within the same organization; any recorded receipt blocks cancellation.
+- Test delivery confirmation with notification attestation, delegated stock entry, and separate completion by another authorized member.
+- Test Admin membership creation/update, location-scope changes and individual financial permission grant/revoke.
+- Inspect audit records for the tested actions. Confirm there is no cross-organization access.
+- Obtain operational acceptance from designated users at Zvezdara, Voždovac and Zemun and record any defects before declaring the release accepted.
+
+### Rollback
+
+- If application behavior fails before normal writes resume, switch back to the retained previous code release and keep logs for diagnosis.
+- Do not assume code rollback reverses database migrations. Do not manually drop or reverse applied migrations.
+- If a migration or production write has changed data incompatibly, stop writes and use the verified backup/restore plan only after assessing data loss and obtaining explicit approval.
+- Record the failed release SHA, migration version, observed symptoms and recovery actions.
+
+The CI deployment artifact build/upload is not a production deployment. PR merge, production deployment and production acceptance are separate release decisions.
+
 ## Current status
 
-The initial procurement worklist (PR #1) was merged to `main` and deployed to the Be Well pilot hosting on 2026-11-23 by replacing `public/index.php` only; the prior file was retained as `index.php.pre-PR1`. The production procurement page loaded successfully and the hold action changed the line state as expected. PR #2 (visible hold reasons and derived procurement lifecycle stages) is merged to `main` and passed CI on PHP 8.4 and 8.5, but is not yet deployed or functionally verified in production. No database migration is planned for this display-focused increment. Backup/restore rehearsal, broader authenticated user acceptance at all three locations and independent security review remain release gates.
+The initial procurement worklist (PR #1) was merged to `main` and deployed to the Be Well pilot hosting on 2026-11-23 by replacing `public/index.php` only; the prior file was retained as `index.php.pre-PR1`. The production procurement page loaded successfully and the hold action changed the line state as expected. PR #2 (visible hold reasons and derived procurement lifecycle stages) is merged to `main` and passed CI on PHP 8.4 and 8.5, but is not yet deployed or functionally verified in production. PR #7 is CI-verified on PHP 8.4 and 8.5 but remains open and undeployed. Backup/restore rehearsal, production configuration review, independent security review and authenticated user acceptance at all three locations remain release gates.
 
 ## Health checks
 
