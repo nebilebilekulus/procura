@@ -822,6 +822,23 @@ try {
         && count($requisitions->listVisible($membershipA, $organizationA)) === 1
     );
 
+    // The visible requisition list must honor both explicit assignments and
+    // the organization-wide location scope used by Procurement memberships.
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationC, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $db->prepare('UPDATE memberships SET location_access_scope = \'all\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $allScopeVisible = count($requisitions->listVisible($membershipA, $organizationA)) === 1;
+    $db->prepare('UPDATE memberships SET location_access_scope = \'assigned\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $assignedScopeHidden = count($requisitions->listVisible($membershipA, $organizationA)) === 0;
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationA, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $assert(
+        'requisition_list_honors_all_and_assigned_location_scopes',
+        $allScopeVisible && $assignedScopeHidden
+    );
+
     $duplicateDetails = null;
     try {
         $requisitions->create(
