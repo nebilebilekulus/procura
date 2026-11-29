@@ -35,6 +35,10 @@ audit insert fails, roll back the business transaction.
 - Audit records are not a substitute for authorization checks or operational
   error logs.
 
+## Individual membership permission events
+
+The organization Admin service records effective financial grant-set changes with the action `admin.membership_permissions.updated` and entity type `membership`. Before/after snapshots contain permission codes, not secrets. Each current grant row also retains `granted_by_membership_id` and `granted_at`; the audit event is the history of changes, including revocations. Grant and revoke operations must remain in the same database transaction as their audit event.
+
 ## Integrity and retention
 
 The application exposes an insert-only audit service; ordinary application

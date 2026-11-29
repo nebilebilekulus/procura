@@ -2,6 +2,20 @@
 
 This file records material repository, release, product-scope and pilot milestones. A merged change, a production deployment and a user-accepted workflow are tracked as separate events.
 
+## 2026-11-24 — PR #7 receiving and administration foundation (in progress)
+
+- **PR #7 opened as draft:** `[WIP] Receiving, admin and financial workflows`. Development is on `feature/receiving-admin-product-search`. The PR is still open and draft; none of this work is merged or released.
+- **Migration 0009 — receiving confirmation and product aliases** (`5d15349`): adds the organization-level communication-channel setting, delivery confirmation/notification fields and tenant-scoped `product_search_aliases`.
+- **Migration 0010 — delivery stock-entry state** (current PR head): replaces the superseded financial/integration migration with delivery stock-entry fields only. Supplier invoices, accounting postings, payments and integration schemas are excluded from this release; integrations remain future work.
+- **Schema integration checks:** current CI asserts that the deferred financial/integration tables are absent and validates the delivery stock-entry columns.
+- **Delivery confirmation:** implements the separate confirmation event, configurable organization communication channel, stock-entry state (`entered` / `delegated`) and audit trail. Delegation remains open until a separately authorized member completes the stock entry; no individual assignee is selected.
+- **Route/service wiring corrections:** intermediate CI runs exposed namespace/reference errors. These were corrected in the service, integration test and front controller. The syntax and migration/seed/security stages then passed.
+- **Integration test failure and correction:** run `45506515596` failed in the delivery-confirmation scenario with `Nemate dozvolu za potvrdu otpremnice.` The fixture creates a custom `integration_a` role, not one of the four seeded pilot roles, and had not granted it `delivery.confirm`. Commit `43f23e2` grants that exact permission to the test role; the authorization check in the application was not weakened.
+- **CI verification after the fixture correction:** run `45507344818` passed both PHP 8.4 and 8.5. The subsequent documentation commits `497731b` and `f16a3d7` also passed CI on both PHP versions (runs `45507684439` and `45507712176` respectively). Earlier failed runs remain in Actions history as debugging history; the latest branch head is green.
+- **Documentation expanded:** `docs/PRODUCT_SEARCH.md`, `docs/DELIVERY_CONFIRMATION.md`, `docs/ADMIN.md` and access-control documentation describe the current implemented scope. Removed README links to deferred financial/integration documents.
+- **Current implementation boundary:** product search, supplier resolution, organization membership administration, individual financial permission grants, delivery confirmation and delegated stock-entry completion are implemented and covered by current CI. Invoice capture, accounting postings, payments and connector API/adapters are not part of this release. Production acceptance and independent security review remain outstanding.
+- **Release state:** PR #7 remains draft. CI #207 passed on PHP 8.4 and 8.5, including migrations, integration tests and HTTP smoke checks; the PHP 8.5 deployment artifact was produced. CI success is not a production deployment or user acceptance. No production deployment is recorded for PR #7.
+
 ## 2026-11-23 — MVP scope decisions
 
 - **Delivery priority:** prioritize a usable first operational release over advanced administration. Complete and verify the end-to-end requisition, procurement, purchase-order and receiving workflow; deploy early enough to learn from real use at the pilot locations.
@@ -25,3 +39,72 @@ This file records material repository, release, product-scope and pilot mileston
 - Production deployment is recorded only after files have actually been installed on the hosting account.
 - Functional acceptance is recorded only after the corresponding live workflow has been exercised.
 - Do not mark roadmap items complete solely because code has been written.
+
+
+## 2026-11-25 — Product search implementation
+
+- Added `ProductSearchService` for Serbian Latin/Cyrillic normalization, diacritic and punctuation handling, SKU/barcode matching, and organization-maintained aliases.
+- Connected the normalized search to the catalog and procurement worklist while preserving organization scoping and non-product worklist terms.
+- Added permission-checked and audited alias create/list/delete operations.
+- Added integration assertions for Latin diacritics, Cyrillic transliteration and whitespace/punctuation normalization.
+- CI validation pending for this commit.
+
+
+## 2026-11-25 — Basic organization Admin panel
+
+- Added `AdminService` for organization-scoped member listing, role selection, location assignment, account attachment/creation and membership activation/deactivation.
+- Added `/admin` UI for user management and dashboard navigation gated by `users.manage`.
+- Existing global user accounts can be attached to another organization without changing their global account or other memberships.
+- Deactivation affects only the selected organization membership; it never disables the global user account.
+- Only an existing `org_admin` can grant or modify an `org_admin` membership. The last active organization administrator cannot be removed or demoted.
+- Added integration coverage for membership creation, role/location assignment, deactivation/reactivation and cross-tenant denial.
+- Platform Master Admin, generic role builder and additional privilege UI remain outside this basic Admin scope.
+- CI validation pending for the current branch head.
+
+## 2026-11-25 — Supplier selection and duplicate mapping review
+
+- Confirmed and encoded supplier resolution precedence in the procurement worklist: explicit requisition selection first; otherwise one active product-supplier mapping; otherwise the preferred active mapping when multiple mappings exist.
+- Multiple active mappings without a preferred supplier are treated as ambiguous rather than guessed. The worklist and location-separated export now tell the procurement user that a choice is required; no active mapping is labelled separately.
+- Expanded integration coverage for the single non-preferred mapping, ambiguous multiple mappings, preferred mapping resolution and duplicate mapping rejection.
+- The supplier administration route already surfaces the duplicate-link validation message and leaves the existing mapping available for editing; no duplicate row is created.
+- Changes are on the open draft PR #7. CI and production acceptance are pending for this increment.
+
+
+## 2026-11-25 — Individual financial privileges (implementation in progress)
+
+- Added migration 0012 with organization-scoped individual membership grants for financial review, invoice management, posting and payment management.
+- Extended authorization to resolve permissions from either the membership's assigned role or an individual grant, while retaining active-account and tenant checks.
+- Added organization-admin-only grant/revoke methods and an Admin panel control for each membership.
+- Grant-set changes are audited with before/after permission codes; current grant rows retain who granted each privilege and when.
+- Added integration coverage for grant, revocation, granting administrator attribution and cross-organization isolation.
+- CI validation pending. Financial invoice, posting and payment services must enforce their respective write permissions when implemented.
+
+
+## 2026-11-25 — Documentation alignment for individual financial privileges
+
+- Updated `docs/ADMIN.md` to define the four organization-scoped financial grants, the organization-admin-only grant boundary and the distinction between view and write capabilities.
+- Updated `docs/ORGANIZATION_AND_ACCESS.md` and `docs/ARCHITECTURE.md` to distinguish role-derived permissions from individual membership grants and to preserve tenant isolation.
+- Updated `docs/AUDIT.md` with the `admin.membership_permissions.updated` event and grant attribution semantics.
+- Updated `docs/TESTING.md` with migration, grant/revoke, inactive-context, cross-tenant, audit-atomicity and permission-separation checks.
+- Updated `docs/PAD.md` and `docs/ROADMAP.md` to distinguish the financial grants from the still-unimplemented `requisition.view_organization` privilege and the deferred platform Master Admin/role builder.
+- Updated README documentation links. These are documentation changes only; they do not indicate CI verification, merge or deployment.
+
+
+## Purchase-order cancellation — 2026-11-25
+
+- Draft cancellation: permitted to the draft creator, Procurement, Finance and organization Admin.
+- Sent (`ordered`) cancellation: restricted to Procurement, Finance and organization Admin; ordinary users cannot cancel sent orders.
+- Partially or fully received orders cannot be cancelled. Cancelling a sent order releases requisition demand only if no other active order allocation remains.
+- Organization communication-channel settings remain future work in the Admin panel and are not included in this release.
+
+
+## 2026-11-27 — Location scope and purchase-order cancellation corrections (PR #7)
+
+- Added migration 0013 with explicit membership location scope. Existing Procurement memberships are migrated to organization-wide scope; other memberships remain assigned-location scope.
+- Added Admin controls to grant/revoke all-location scope independently of role assignment. New Procurement memberships default to all locations; Admin can restrict them to selected locations. Scope changes are included in membership audit snapshots.
+- Authorization now enforces all-location scope server-side while retaining active membership, active user, active organization, active location and tenant checks.
+- Replaced hard-coded cancellation role checks with dedicated purchase_order.cancel_any permission assigned to Procurement, Finance and organization Admin.
+- Corrected draft cancellation so an active creator can cancel their own draft without requiring purchase_order.manage; scope checks still apply to all allocated locations. Sent orders remain restricted to the explicit cancellation permission.
+- Privileged members with purchase_order.cancel_any (Procurement, Finance and organization Admin) bypass per-location scope checks for cancellation while retaining active-membership and organization/tenant checks. This permits central Finance/Admin to cancel a sent order spanning locations they are not individually assigned to.
+- Added integration coverage for assigned vs organization-wide location scope, creator cancellation without purchase-order management permission, and Finance cancellation of a sent order allocated to a different active location outside the actor's assigned scope.
+- CI #229 passed on PHP 8.4 and 8.5, including migrations, security checks, database integration checks and HTTP smoke tests. The PHP 8.5 deployment package build/upload steps also passed. This is CI verification only; no merge or production deployment is recorded.

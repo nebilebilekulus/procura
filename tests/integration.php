@@ -2,12 +2,14 @@
 declare(strict_types=1);
 
 use Procura\Audit\AuditLogger;
+use Procura\Admin\AdminService;
 use Procura\Auth\AuthService;
 use Procura\Auth\Authorization;
 use Procura\Core\Config;
 use Procura\Core\Database;
 use Procura\Catalog\CatalogService;
 use Procura\Catalog\CatalogImportService;
+use Procura\Catalog\ProductSearchService;
 use Procura\Catalog\ProductMediaService;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -45,6 +47,43 @@ $assert = static function (string $name, bool $passed) use (&$checks): void {
     $checks[$name] = $passed;
 };
 
+$assert('product_search_normalizes_latin_diacritics', ProductSearchService::normalize('ČOKOLADA ŠEĆER ŽITO') === 'cokolada secer zito');
+$assert('product_search_normalizes_serbian_cyrillic', ProductSearchService::normalize('ЏЕМ ЉУТИ НЊ') === 'dzem ljuti nnj');
+$assert('product_search_normalizes_spacing_and_punctuation', ProductSearchService::normalize('  Coca   Cola-2L  ') === 'coca cola 2l');
+
+$outOfScopeSchemaTables = [
+    'supplier_invoices',
+    'supplier_invoice_deliveries',
+    'supplier_invoice_items',
+    'supplier_invoice_item_deliveries',
+    'supplier_invoice_postings',
+    'supplier_invoice_payments',
+    'integration_connections',
+    'integration_entity_mappings',
+    'integration_sync_runs',
+];
+foreach ($outOfScopeSchemaTables as $tableName) {
+    $tableCheck = $db->prepare(
+        'SELECT COUNT(*) FROM information_schema.tables
+         WHERE table_schema = DATABASE() AND table_name = :table_name'
+    );
+    $tableCheck->execute(['table_name' => $tableName]);
+    $assert('schema_excludes_out_of_scope_table_' . $tableName, (int) $tableCheck->fetchColumn() === 0);
+}
+$deliveryColumns = $db->query('SHOW COLUMNS FROM deliveries')->fetchAll(PDO::FETCH_COLUMN);
+$assert(
+    'delivery_stock_entry_confirmation_schema',
+    in_array('stock_entry_status', $deliveryColumns, true)
+    && in_array('stock_entered_at', $deliveryColumns, true)
+    && in_array('stock_entered_by_membership_id', $deliveryColumns, true)
+);
+$assert(
+    'delivery_confirmation_communication_schema',
+    in_array('communication_notified', $deliveryColumns, true)
+    && in_array('confirmed_by_membership_id', $deliveryColumns, true)
+    && in_array('confirmed_at', $deliveryColumns, true)
+);
+
 $uuid = static function (): string {
     $bytes = random_bytes(16);
     $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
@@ -69,6 +108,7 @@ $membershipA = $uuid();
 $membershipB = $uuid();
 $locationA = $uuid();
 $locationB = $uuid();
+$locationC = $uuid();
 $roleA = $uuid();
 $roleB = $uuid();
 $permissionId = $uuid();
@@ -129,6 +169,7 @@ try {
     foreach ([
         [$locationA, $organizationA, 'TEST-A', 'Test Location A'],
         [$locationB, $organizationB, 'TEST-B', 'Test Location B'],
+        [$locationC, $organizationA, 'TEST-C', 'Test Location C'],
     ] as [$locationId, $organizationId, $code, $name]) {
         $insertLocation->execute([
             'id' => $locationId,
@@ -171,10 +212,38 @@ try {
         'role_id' => $roleA,
         'permission_id' => $permissionId,
     ]);
+
+    $usersManageQuery = $db->prepare('SELECT id FROM permissions WHERE code = :code LIMIT 1');
+    $usersManageQuery->execute(['code' => 'users.manage']);
+    $usersManagePermissionId = $usersManageQuery->fetchColumn();
+    if ($usersManagePermissionId === false) {
+        throw new RuntimeException('Missing users.manage permission seed.');
+    }
+    $insertRolePermission->execute([
+        'organization_id' => $organizationA,
+        'role_id' => $roleA,
+        'permission_id' => $usersManagePermissionId,
+    ]);
     $insertRolePermission->execute([
         'organization_id' => $organizationB,
         'role_id' => $roleB,
         'permission_id' => $permissionId,
+    ]);
+
+    // This fixture uses a custom role, so grant the exact permission required
+    // by the delivery-confirmation integration scenario.
+    $deliveryConfirmPermission = $db->prepare(
+        'SELECT id FROM permissions WHERE code = :code LIMIT 1'
+    );
+    $deliveryConfirmPermission->execute(['code' => 'delivery.confirm']);
+    $deliveryConfirmPermissionId = $deliveryConfirmPermission->fetchColumn();
+    if ($deliveryConfirmPermissionId === false) {
+        throw new RuntimeException('Missing delivery.confirm permission seed.');
+    }
+    $insertRolePermission->execute([
+        'organization_id' => $organizationA,
+        'role_id' => $roleA,
+        'permission_id' => $deliveryConfirmPermissionId,
     ]);
 
     $insertMembershipRole = $db->prepare(
@@ -201,11 +270,127 @@ try {
         'membership_id' => $membershipA,
         'location_id' => $locationA,
     ]);
+    $assert('assigned_location_scope_allows_only_assigned_location',
+        Authorization::canAccessLocation($membershipA, $organizationA, $locationA)
+        && !Authorization::canAccessLocation($membershipA, $organizationA, $locationC));
+    $db->prepare('UPDATE memberships SET location_access_scope = \'all\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $assert('organization_wide_location_scope_allows_other_active_location',
+        Authorization::canAccessLocation($membershipA, $organizationA, $locationC));
+    $db->prepare('UPDATE memberships SET location_access_scope = \'assigned\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
     $insertLocationAccess->execute([
         'organization_id' => $organizationB,
         'membership_id' => $membershipB,
         'location_id' => $locationB,
     ]);
+
+    $adminService = new AdminService();
+    $newMemberEmail = 'new-member-' . bin2hex(random_bytes(5)) . '@procura.test';
+    $newMemberId = $adminService->createMembership(
+        $membershipA, $organizationA, $newMemberEmail, 'Novi Član',
+        'Initial-Password-Only-For-Test-2026', 'integration_a', [$locationA]
+    );
+    $newMemberRow = $db->prepare(
+        'SELECT m.status, u.is_active, u.email
+         FROM memberships m INNER JOIN users u ON u.id = m.user_id
+         WHERE m.id = :membership_id AND m.organization_id = :organization_id'
+    );
+    $newMemberRow->execute(['membership_id' => $newMemberId, 'organization_id' => $organizationA]);
+    $newMemberData = $newMemberRow->fetch();
+    $assert('admin_creates_organization_membership', $newMemberData && $newMemberData['email'] === $newMemberEmail);
+    $assert('admin_assigns_active_membership_and_location', $newMemberData && $newMemberData['status'] === 'active'
+        && count($adminService->listUsers($membershipA, $organizationA)) >= 1);
+
+    // Individual financial privileges are assigned by an organization admin
+    // and remain isolated to the target membership and organization.
+    $db->prepare('UPDATE roles SET code = \'org_admin\' WHERE id = :role_id AND organization_id = :organization_id')
+        ->execute(['role_id' => $roleA, 'organization_id' => $organizationA]);
+    $adminService->setMembershipPermissions(
+        $membershipA, $organizationA, $newMemberId, ['financial.view']
+    );
+    $assert(
+        'individual_financial_permission_grants_access_in_own_organization',
+        Authorization::allows($newMemberId, $organizationA, 'financial.view')
+    );
+    $assert(
+        'individual_financial_permission_is_tenant_scoped',
+        !Authorization::allows($newMemberId, $organizationB, 'financial.view')
+    );
+    $individualGrants = $adminService->listMembershipPermissions(
+        $membershipA, $organizationA, $newMemberId
+    );
+    $assert(
+        'individual_financial_permission_records_granting_admin',
+        count($individualGrants) === 1
+        && $individualGrants[0]['code'] === 'financial.view'
+        && $individualGrants[0]['granted_by_membership_id'] === $membershipA
+    );
+    $adminService->setMembershipPermissions($membershipA, $organizationA, $newMemberId, []);
+    $assert(
+        'individual_financial_permission_revocation_removes_access',
+        !Authorization::allows($newMemberId, $organizationA, 'financial.view')
+    );
+
+    $auditGrant = $db->prepare(
+        'SELECT before_data, after_data, actor_membership_id
+         FROM audit_logs
+         WHERE organization_id = :organization_id
+           AND actor_membership_id = :actor_membership_id
+           AND action = \'admin.membership_permissions.updated\'
+           AND entity_id = :entity_id
+         ORDER BY created_at DESC
+         LIMIT 2'
+    );
+    $auditGrant->execute([
+        'organization_id' => $organizationA,
+        'actor_membership_id' => $membershipA,
+        'entity_id' => $newMemberId,
+    ]);
+    $grantAuditRows = $auditGrant->fetchAll(PDO::FETCH_ASSOC);
+    $grantAndRevokeAudited = count($grantAuditRows) === 2;
+    $sawGrant = false;
+    $sawRevoke = false;
+    foreach ($grantAuditRows as $auditRow) {
+        $beforeSnapshot = json_decode((string) $auditRow['before_data'], true);
+        $afterSnapshot = json_decode((string) $auditRow['after_data'], true);
+        $grantAndRevokeAudited = $grantAndRevokeAudited
+            && $auditRow['actor_membership_id'] === $membershipA;
+        if (($beforeSnapshot['permissions'] ?? null) === []
+            && ($afterSnapshot['permissions'] ?? null) === ['financial.view']) {
+            $sawGrant = true;
+        }
+        if (($beforeSnapshot['permissions'] ?? null) === ['financial.view']
+            && ($afterSnapshot['permissions'] ?? null) === []) {
+            $sawRevoke = true;
+        }
+    }
+    $assert(
+        'individual_financial_permission_grant_and_revoke_are_audited',
+        $grantAndRevokeAudited && $sawGrant && $sawRevoke
+    );
+    $db->prepare('UPDATE roles SET code = \'integration_a\' WHERE id = :role_id AND organization_id = :organization_id')
+        ->execute(['role_id' => $roleA, 'organization_id' => $organizationA]);
+
+    $adminService->updateMembership($membershipA, $organizationA, $newMemberId, 'integration_a', [$locationA], false);
+    $newMemberRow->execute(['membership_id' => $newMemberId, 'organization_id' => $organizationA]);
+    $inactiveMemberData = $newMemberRow->fetch();
+    $assert('admin_deactivates_membership_not_global_user', $inactiveMemberData
+        && $inactiveMemberData['status'] === 'inactive' && (int) $inactiveMemberData['is_active'] === 1);
+    $adminService->updateMembership($membershipA, $organizationA, $newMemberId, 'integration_a', [$locationA], true);
+    $newMemberRow->execute(['membership_id' => $newMemberId, 'organization_id' => $organizationA]);
+    $assert('admin_reactivates_organization_membership', $newMemberRow->fetch()['status'] === 'active');
+
+    try {
+        $adminService->createMembership(
+            $membershipA, $organizationB, 'cross-tenant-admin-' . bin2hex(random_bytes(4)) . '@procura.test',
+            'Cross Tenant', 'Initial-Password-Only-For-Test-2026', 'integration_b', [$locationB]
+        );
+        $adminTenantDenied = false;
+    } catch (RuntimeException $exception) {
+        $adminTenantDenied = true;
+    }
+    $assert('admin_denies_cross_tenant_membership_creation', $adminTenantDenied);
 
     $auth = new AuthService();
     $authenticated = $auth->authenticate($email, $password);
@@ -637,6 +822,23 @@ try {
         && count($requisitions->listVisible($membershipA, $organizationA)) === 1
     );
 
+    // The visible requisition list must honor both explicit assignments and
+    // the organization-wide location scope used by Procurement memberships.
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationC, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $db->prepare('UPDATE memberships SET location_access_scope = \'all\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $allScopeVisible = count($requisitions->listVisible($membershipA, $organizationA)) === 1;
+    $db->prepare('UPDATE memberships SET location_access_scope = \'assigned\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $assignedScopeHidden = count($requisitions->listVisible($membershipA, $organizationA)) === 0;
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationA, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $assert(
+        'requisition_list_honors_all_and_assigned_location_scopes',
+        $allScopeVisible && $assignedScopeHidden
+    );
+
     $duplicateDetails = null;
     try {
         $requisitions->create(
@@ -766,6 +968,95 @@ try {
         ]],
         'Test porudžbenica'
     );
+    $removeManageForCreator = $db->prepare(
+        'DELETE rp FROM role_permissions rp
+         INNER JOIN permissions p ON p.id = rp.permission_id
+         WHERE rp.organization_id = :org AND rp.role_id = :role AND p.code = \'purchase_order.manage\''
+    );
+    $removeManageForCreator->execute(['org' => $organizationA, 'role' => $roleA]);
+    $cancelledDraftAllowed = $purchaseOrders->canCancel(
+        $membershipA, $organizationA, $draftOrder['purchase_order_id']
+    );
+    $purchaseOrders->cancel($membershipA, $organizationA, $draftOrder['purchase_order_id']);
+    $restoreManageForCreator = $db->prepare(
+        'INSERT INTO role_permissions (organization_id, role_id, permission_id)
+         SELECT :org, :role, id FROM permissions WHERE code = \'purchase_order.manage\''
+    );
+    $restoreManageForCreator->execute(['org' => $organizationA, 'role' => $roleA]);
+    $cancelledDraftStatus = $db->prepare(
+        'SELECT status FROM purchase_orders WHERE id = :id AND organization_id = :org'
+    );
+    $cancelledDraftStatus->execute(['id' => $draftOrder['purchase_order_id'], 'org' => $organizationA]);
+    $cancelAudit = $db->prepare(
+        'SELECT action, actor_membership_id, before_data, after_data
+         FROM audit_logs
+         WHERE organization_id = :org AND entity_type = \'purchase_order\'
+           AND entity_id = :entity AND action = \'purchase_order.cancelled\'
+         ORDER BY created_at DESC LIMIT 1'
+    );
+    $cancelAudit->execute(['org' => $organizationA, 'entity' => $draftOrder['purchase_order_id']]);
+    $cancelAuditRow = $cancelAudit->fetch(PDO::FETCH_ASSOC);
+    $releasedDraftAllocation = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $releasedDraftLine = array_values(array_filter(
+        $releasedDraftAllocation,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert(
+        'purchase_order_draft_cancellation_releases_allocation_and_is_audited',
+        $cancelledDraftAllowed
+        && $cancelledDraftStatus->fetchColumn() === 'cancelled'
+        && $cancelAuditRow !== false
+        && $cancelAuditRow['actor_membership_id'] === $membershipA
+        && json_decode((string) $cancelAuditRow['before_data'], true)['status'] === 'draft'
+        && json_decode((string) $cancelAuditRow['after_data'], true)['status'] === 'cancelled'
+        && $releasedDraftLine !== null
+        && (string) $releasedDraftLine['draft_quantity'] === '0.0000'
+        && (string) $releasedDraftLine['remaining_quantity'] === '3.7500'
+    );
+
+    $draftOrder = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $productId,
+            'quantity' => '3.75',
+            'unit_id' => $unitId,
+            'unit_price' => '125.50',
+            'allocations' => [[
+                'requisition_item_id' => $createdRequisition['item_ids'][0],
+                'quantity' => '3.75',
+            ]],
+        ]],
+        'Test porudžbenica nakon otkazivanja nacrta'
+    );
+
+    // The UI capability check must enforce the same location boundary as cancel().
+    $db->prepare('UPDATE memberships SET location_access_scope = \'assigned\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationC, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $outOfScopeDraftCanCancel = $purchaseOrders->canCancel(
+        $membershipA, $organizationA, $draftOrder['purchase_order_id']
+    );
+    try {
+        $purchaseOrders->cancel($membershipA, $organizationA, $draftOrder['purchase_order_id']);
+        $outOfScopeDraftCancelRejected = false;
+    } catch (RuntimeException) {
+        $outOfScopeDraftCancelRejected = true;
+    }
+    $draftOrderStatus = $db->prepare(
+        'SELECT status FROM purchase_orders WHERE id = :id AND organization_id = :org'
+    );
+    $draftOrderStatus->execute(['id' => $draftOrder['purchase_order_id'], 'org' => $organizationA]);
+    $outOfScopeDraftStatus = $draftOrderStatus->fetchColumn();
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationA, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $db->prepare('UPDATE memberships SET location_access_scope = \'all\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $assert(
+        'draft_creator_can_cancel_requires_access_to_every_allocated_location',
+        !$outOfScopeDraftCanCancel && $outOfScopeDraftCancelRejected && $outOfScopeDraftStatus === 'draft'
+    );
+
     $worklistAfterDraft = $requisitions->listProcurementWorklist($membershipA, $organizationA);
     $draftWorklistLine = array_values(array_filter(
         $worklistAfterDraft,
@@ -796,6 +1087,57 @@ try {
         && $poStatusQuery->fetchColumn() === 'ordered'
         && count($draftOrder['item_ids']) === 1
     );
+    // A Finance-equivalent member can cancel a sent order across assigned-location scope.
+    // The requisition is temporarily moved to another active location in the same tenant.
+    $cancelPermissionQuery = $db->prepare('SELECT id FROM permissions WHERE code = \'purchase_order.cancel_any\' LIMIT 1');
+    $cancelPermissionQuery->execute();
+    $cancelPermissionId = $cancelPermissionQuery->fetchColumn();
+    if ($cancelPermissionId === false) {
+        throw new RuntimeException('Missing purchase_order.cancel_any permission seed.');
+    }
+    $insertRolePermission->execute([
+        'organization_id' => $organizationA,
+        'role_id' => $roleA,
+        'permission_id' => $cancelPermissionId,
+    ]);
+    $db->prepare('UPDATE roles SET code = \'finance\' WHERE id = :role AND organization_id = :org')
+        ->execute(['role' => $roleA, 'org' => $organizationA]);
+    $db->prepare('UPDATE memberships SET location_access_scope = \'assigned\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationC, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $privilegedCrossLocationCanCancel = $purchaseOrders->canCancel(
+        $membershipA, $organizationA, $draftOrder['purchase_order_id']
+    );
+    $purchaseOrders->cancel($membershipA, $organizationA, $draftOrder['purchase_order_id']);
+    $poStatusQuery->execute(['id' => $draftOrder['purchase_order_id'], 'org' => $organizationA]);
+    $privilegedCrossLocationCancelled = $poStatusQuery->fetchColumn() === 'cancelled';
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationA, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $db->prepare('UPDATE memberships SET location_access_scope = \'all\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $assert(
+        'finance_can_cancel_sent_order_outside_assigned_location_scope',
+        $privilegedCrossLocationCanCancel && $privilegedCrossLocationCancelled
+    );
+    $db->prepare('DELETE FROM role_permissions WHERE organization_id = :org AND role_id = :role AND permission_id = :permission')
+        ->execute(['org' => $organizationA, 'role' => $roleA, 'permission' => $cancelPermissionId]);
+    $db->prepare('UPDATE roles SET code = \'integration_a\' WHERE id = :role AND organization_id = :org')
+        ->execute(['role' => $roleA, 'org' => $organizationA]);
+    // Recreate the sent order so the following receiving checks remain independent.
+    $draftOrder = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $productId, 'quantity' => '3.75', 'unit_id' => $unitId,
+            'unit_price' => '125.50',
+            'allocations' => [[
+                'requisition_item_id' => $createdRequisition['item_ids'][0], 'quantity' => '3.75',
+            ]],
+        ]],
+        'Test porudžbenica nakon provere otkazivanja van scope-a'
+    );
+    $purchaseOrders->markOrdered($membershipA, $organizationA, $draftOrder['purchase_order_id']);
+
     $worklistAfterOrder = $requisitions->listProcurementWorklist($membershipA, $organizationA);
     $orderedWorklistLine = array_values(array_filter(
         $worklistAfterOrder,
@@ -889,9 +1231,64 @@ try {
         && (string) $completedWorklistLine['received_quantity'] === '3.7500'
     );
 
+    // Delivery-note confirmation is independent from physical receiving.
+    $deliveryConfirmation = new \Procura\Receiving\DeliveryConfirmationService();
+    $notificationRequired = false;
+    try {
+        $deliveryConfirmation->confirm(
+            $membershipA, $organizationA, $firstDelivery['delivery_id'],
+            false, 'delegated'
+        );
+    } catch (InvalidArgumentException) {
+        $notificationRequired = true;
+    }
+    $deliveryConfirmation->confirm(
+        $membershipA, $organizationA, $firstDelivery['delivery_id'],
+        true, 'delegated', 'ROB-OT-001'
+    );
+    $confirmationQuery = $db->prepare(
+        'SELECT communication_notified, confirmed_at, stock_entry_status,
+                stock_entered_at, stock_entered_by_membership_id, stock_delegated_to_membership_id
+         FROM deliveries WHERE id = :id AND organization_id = :org'
+    );
+    $confirmationQuery->execute(['id' => $firstDelivery['delivery_id'], 'org' => $organizationA]);
+    $delegatedConfirmation = $confirmationQuery->fetch(PDO::FETCH_ASSOC);
+    $assert(
+        'delivery_confirmation_requires_channel_notification_and_keeps_delegated_entry_open',
+        $notificationRequired
+        && (int) $delegatedConfirmation['communication_notified'] === 1
+        && $delegatedConfirmation['confirmed_at'] !== null
+        && $delegatedConfirmation['stock_entry_status'] === 'delegated'
+        && $delegatedConfirmation['stock_entered_at'] === null
+        && $delegatedConfirmation['stock_delegated_to_membership_id'] === null
+    );
+    // A different active member with delivery.confirm and access to the same
+    // location may complete the functional handoff; no named assignee exists.
+    $deliveryConfirmation->markStockEntered(
+        $newMemberId, $organizationA, $firstDelivery['delivery_id'], 'ROB-OT-001'
+    );
+    $confirmationQuery->execute(['id' => $firstDelivery['delivery_id'], 'org' => $organizationA]);
+    $completedConfirmation = $confirmationQuery->fetch(PDO::FETCH_ASSOC);
+    $assert(
+        'delegated_stock_entry_requires_separate_completion_event',
+        $completedConfirmation['stock_entry_status'] === 'entered'
+        && $completedConfirmation['stock_entered_at'] !== null
+        && $completedConfirmation['stock_entered_by_membership_id'] === $newMemberId
+        && $completedConfirmation['stock_delegated_to_membership_id'] === null
+    );
+
     $mappingId = $suppliers->mapProductToSupplier(
         $membershipA, $organizationA, $productId, $supplierId, $unitId, '12', 'SUP-SKU-1', 'Test pakovanje', true
     );
+    try {
+        $suppliers->mapProductToSupplier(
+            $membershipA, $organizationA, $productId, $supplierId, $unitId, '12'
+        );
+        $duplicateMappingRejected = false;
+    } catch (InvalidArgumentException $exception) {
+        $duplicateMappingRejected = str_contains($exception->getMessage(), 'već povezan');
+    }
+    $assert('duplicate_product_supplier_mapping_has_clear_message', $duplicateMappingRejected);
 
     $assert('catalog_category_created', $categoryId !== '');
     $assert('catalog_product_created', $productId !== '');
@@ -966,6 +1363,77 @@ try {
     $preferredCount = count(array_filter($mappings, static fn (array $row): bool => (int) $row['is_preferred'] === 1));
     $assert('preferred_supplier_replacement_keeps_exactly_one_preferred', $preferredCount === 1);
     $assert('preferred_supplier_replacement_creates_new_mapping', $secondMappingId !== $mappingId);
+    $worklistWithExplicitSupplier = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $explicitWorklistLine = array_values(array_filter(
+        $worklistWithExplicitSupplier,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert('procurement_worklist_preserves_explicit_supplier_selection',
+        $explicitWorklistLine !== null
+        && $explicitWorklistLine['selected_supplier_id'] === $supplierId
+        && $explicitWorklistLine['supplier_selection_source'] === 'explicit');
+
+    $db->prepare(
+        'UPDATE requisition_items SET selected_supplier_id = NULL WHERE id = :id AND organization_id = :org'
+    )->execute(['id' => $createdRequisition['item_ids'][0], 'org' => $organizationA]);
+
+    $worklistWithMappedSupplier = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $mappedWorklistLine = array_values(array_filter(
+        $worklistWithMappedSupplier,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert('procurement_worklist_uses_preferred_product_supplier_mapping',
+        $mappedWorklistLine !== null
+        && $mappedWorklistLine['selected_supplier_id'] === $secondSupplierId
+        && $mappedWorklistLine['selected_supplier_name'] === 'Drugi dobavljač'
+        && $mappedWorklistLine['supplier_selection_source'] === 'product_mapping');
+
+    // With exactly one active mapping, resolve it even when it is not marked preferred.
+    $suppliers->deactivateProductMapping($membershipA, $organizationA, $mappingId);
+    $suppliers->updateProductMapping(
+        $membershipA, $organizationA, $secondMappingId, $unitId, '1', null, null, false
+    );
+    $singleNonPreferredWorklist = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $singleNonPreferredLine = array_values(array_filter(
+        $singleNonPreferredWorklist,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert('procurement_worklist_resolves_single_active_nonpreferred_supplier',
+        $singleNonPreferredLine !== null
+        && $singleNonPreferredLine['selected_supplier_id'] === $secondSupplierId
+        && $singleNonPreferredLine['supplier_selection_source'] === 'product_mapping');
+
+    // Multiple active mappings without a preferred supplier are ambiguous by design.
+    $thirdSupplierId = $suppliers->createSupplier(
+        $membershipA, $organizationA, 'Treći dobavljač', 'SUP-' . bin2hex(random_bytes(3))
+    );
+    $suppliers->mapProductToSupplier(
+        $membershipA, $organizationA, $productId, $thirdSupplierId, $unitId, '1', null, null, false
+    );
+    $ambiguousWorklist = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $ambiguousLine = array_values(array_filter(
+        $ambiguousWorklist,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert('procurement_worklist_does_not_guess_between_multiple_nonpreferred_suppliers',
+        $ambiguousLine !== null
+        && $ambiguousLine['selected_supplier_id'] === null
+        && $ambiguousLine['supplier_selection_source'] === 'ambiguous');
+
+    // A preferred mapping resolves the ambiguity without changing an explicit requisition choice.
+    $suppliers->updateProductMapping(
+        $membershipA, $organizationA, $secondMappingId, $unitId, '1', null, null, true
+    );
+    $preferredAgainWorklist = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $preferredAgainLine = array_values(array_filter(
+        $preferredAgainWorklist,
+        static fn (array $row): bool => $row['item_id'] === $createdRequisition['item_ids'][0]
+    ))[0] ?? null;
+    $assert('procurement_worklist_prefers_explicitly_preferred_mapping_when_multiple_exist',
+        $preferredAgainLine !== null
+        && $preferredAgainLine['selected_supplier_id'] === $secondSupplierId
+        && $preferredAgainLine['supplier_selection_source'] === 'product_mapping');
+
     $suppliers->deactivateProductMapping($membershipA, $organizationA, $mappingId);
     $deactivatedMapping = array_values(array_filter(
         $suppliers->listProductMappings($membershipA, $organizationA, $productId),
@@ -994,7 +1462,10 @@ try {
 
     $suppliers->deactivateSupplier($membershipA, $organizationA, $secondSupplierId);
     $activeSuppliers = $suppliers->listSuppliers($membershipA, $organizationA);
-    $assert('supplier_deactivation_removes_from_active_list', count($activeSuppliers) === 1);
+    $assert(
+        'supplier_deactivation_removes_from_active_list',
+        !in_array($secondSupplierId, array_column($activeSuppliers, 'id'), true)
+    );
     $assert(
         'supplier_deactivation_disables_its_product_mapping',
         count(array_filter(

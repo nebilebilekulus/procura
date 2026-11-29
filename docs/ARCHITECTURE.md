@@ -40,12 +40,14 @@ Every tenant-owned record must carry an organization scope directly or through a
 
 - Invite-only account creation for the pilot.
 - Users belong to organizations through memberships.
-- A role is a reusable set of permissions; a permission represents an application capability; a membership/user is assigned a role; and scope limits where the permission applies.
+- A role is a reusable set of permissions; a permission represents an application capability; a membership is assigned a role; and organizational scope limits where the permission applies.
+- A membership may also receive narrowly whitelisted individual permission grants within one organization. Effective authorization is the union of role permissions and individual grants, but both remain subject to active user, membership, organization and applicable scope checks.
+- Individual grants are tenant-bound to `organization_id` + `membership_id`; they never transfer with a global user account to another organization. Grant administration is restricted to authorized organization administrators and is audited.
 - Permissions are enforced server-side on every relevant read and write. Hiding a UI control is not authorization.
 - Location access is explicit and checked on every relevant operation.
 - Functional organizational units/departments must be modeled separately from physical locations when functional managers need cross-location visibility. A requisition may therefore need both a physical destination location and a functional owner/unit, in addition to its requesting membership.
 - Platform-level Master Admin is distinct from organization-level administrator roles. Keep platform-level authority and tenant-level permissions separate so a future Master Admin console can be added without rewriting the authorization model.
-- The initial release implements only the user/role/scope administration necessary for safe operation. Global user overview, privilege assignment UI and configurable role builder are deferred. The future role builder can combine permissions already implemented; it cannot create new technical capabilities without code.
+- The initial release implements only the user/role/scope administration necessary for safe operation. The PR #7 pilot increment adds a narrowly scoped Admin control for four individual financial grants (`financial.view`, `financial.invoice.manage`, `financial.posting.manage`, `financial.payment.manage`). Global user overview, arbitrary privilege assignment and configurable role builder remain deferred. The future role builder can combine permissions already implemented; it cannot create new technical capabilities without code.
 - Never infer broad visibility for functional managers. Enforce only the explicitly approved scope.
 
 ## Catalog media and external references

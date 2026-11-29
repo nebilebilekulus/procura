@@ -11,6 +11,7 @@ use Procura\Core\Session;
 use Procura\Catalog\CatalogService;
 use Procura\Catalog\CatalogImportService;
 use Procura\Catalog\ProductMediaService;
+use Procura\Catalog\ProductSearchService;
 use Procura\Suppliers\SupplierService;
 use Procura\Requisitions\RequisitionService;
 use Procura\Purchasing\PurchaseOrderService;
@@ -674,7 +675,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
 }
 
 // Product catalog administration.
-if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catalog/image'], true)) {
+if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catalog/image', '/catalog/alias/add', '/catalog/alias/delete'], true)) {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
     }
@@ -798,6 +799,30 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
         }
     }
 
+    if ($path === '/catalog/alias/add' && $method === 'POST') {
+        $productId = trim((string) ($_POST['product_id'] ?? ''));
+        try {
+            (new ProductSearchService())->addAlias(
+                $membershipId, $organizationId, $productId, (string) ($_POST['alias'] ?? '')
+            );
+            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&alias_saved=1');
+        } catch (Throwable $exception) {
+            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
+    if ($path === '/catalog/alias/delete' && $method === 'POST') {
+        $productId = trim((string) ($_POST['product_id'] ?? ''));
+        try {
+            (new ProductSearchService())->deleteAlias(
+                $membershipId, $organizationId, (string) ($_POST['alias_id'] ?? '')
+            );
+            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&alias_saved=1');
+        } catch (Throwable $exception) {
+            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
     if ($path === '/catalog' && $method === 'GET') {
         if (!Procura\Auth\Authorization::allows($membershipId, $organizationId, 'catalog.view')) {
             http_response_code(403);
@@ -807,14 +832,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
         $allProducts = $catalog->listProducts($membershipId, $organizationId, true);
         $search = trim((string) ($_GET['q'] ?? ''));
         if ($search !== '') {
-            $needle = function_exists('mb_strtolower') ? mb_strtolower($search, 'UTF-8') : strtolower($search);
-            $allProducts = array_values(array_filter($allProducts, static function (array $product) use ($needle): bool {
-                $rawHaystack = (string) ($product['sku'] ?? '') . ' ' . $product['name'] . ' '
-                    . (string) ($product['category_name'] ?? '') . ' '
-                    . (string) ($product['barcode'] ?? '');
-                $haystack = function_exists('mb_strtolower') ? mb_strtolower($rawHaystack, 'UTF-8') : strtolower($rawHaystack);
-                return str_contains($haystack, $needle);
-            }));
+            $allProducts = (new ProductSearchService())->filterRows($organizationId, $allProducts, $search);
         }
         $inactiveProducts = $catalog->listProducts($membershipId, $organizationId, false);
         $inactiveProducts = array_values(array_filter($inactiveProducts, static fn (array $p): bool => (int) $p['is_active'] === 0));
@@ -883,12 +901,25 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
                 </form></section>';
         }
 
+
+        $aliasManager = '';
+        if ($editing !== null && $canManage) {
+            $searchService = new ProductSearchService();
+            $aliases = $searchService->listAliases($membershipId, $organizationId, (string) $editing['id']);
+            $aliasRows = '';
+            foreach ($aliases as $alias) {
+                $aliasRows .= '<tr><td>' . Html::escape((string) $alias['alias']) . '</td><td><form method="post" action="/catalog/alias/delete"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="product_id" value="' . Html::escape((string) $editing['id']) . '"><input type="hidden" name="alias_id" value="' . Html::escape((string) $alias['id']) . '"><button class="inline danger" type="submit">Ukloni</button></form></td></tr>';
+            }
+            $aliasManager = '<section class="panel"><h2>Alternativni nazivi za pretragu</h2><p class="muted">Dodajte nazive dobavljača, skraćenice ili drugi način pisanja. Alijasi su vidljivi samo unutar ove organizacije.</p><form method="post" action="/catalog/alias/add" class="actions"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="product_id" value="' . Html::escape((string) $editing['id']) . '"><input name="alias" maxlength="190" placeholder="Alternativni naziv" required><button class="inline" type="submit">Dodaj alias</button></form><table><thead><tr><th>Alias</th><th>Akcija</th></tr></thead><tbody>' . ($aliasRows ?: '<tr><td colspan="2">Još nema alternativnih naziva.</td></tr>') . '</tbody></table></section>';
+        }
+
         $notice = '';
         if (isset($_GET['saved'])) { $notice = '<p class="notice">Promene su sačuvane.</p>'; }
         if (isset($_GET['deactivated'])) { $notice = '<p class="notice">Proizvod je deaktiviran. Istorija je sačuvana.</p>'; }
+        if (isset($_GET['alias_saved'])) { $notice = '<p class="notice">Alternativni naziv je sačuvan.</p>'; }
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
 
-        $content = '<div class="toolbar"><div><h2>Šifarnik proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a> · <form method="post" action="/logout" style="display:inline"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">Odjava</button></form></div></div>' . $notice . $editForm .
+        $content = '<div class="toolbar"><div><h2>Šifarnik proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a> · <form method="post" action="/logout" style="display:inline"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">Odjava</button></form></div></div>' . $notice . $editForm . $aliasManager .
             '<section class="panel"><div class="toolbar"><h2>Aktivni proizvodi (' . count($allProducts) . ')</h2><form method="get" action="/catalog" class="actions"><input name="q" placeholder="Pretraga: šifra, naziv, kategorija, barkod" value="' . Html::escape($search) . '" style="min-width:280px"><button class="inline secondary" type="submit">Pretraži</button>' . ($search !== '' ? '<a class="link" href="/catalog">Poništi</a>' : '') . '</form></div><table><thead><tr><th>Šifra</th><th>Proizvod</th><th>Kategorija</th><th>JM</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . $rows . '</tbody></table></section>' .
             '<section class="panel"><h2>Neaktivni proizvodi (' . count($inactiveProducts) . ')</h2><table><thead><tr><th>Šifra</th><th>Proizvod</th><th>JM</th><th>Status</th></tr></thead><tbody>' . ($inactiveRows ?: '<tr><td colspan="4">Nema neaktivnih proizvoda.</td></tr>') . '</tbody></table></section>';
         renderPage('Šifarnik proizvoda', $content, true);
@@ -896,7 +927,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
 }
 
 // Purchase order register and explicit confirmation that a draft was sent to its supplier.
-if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered'], true)) {
+if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purchase-orders/cancel'], true)) {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
     }
@@ -918,6 +949,23 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered'], true)
     if (!Authorization::allows($membershipId, $organizationId, 'purchase_order.manage')) {
         http_response_code(403);
         renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled porudžbenica.</p>');
+    }
+
+    if ($path === '/purchase-orders/cancel' && $method === 'POST') {
+        if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        }
+        try {
+            $purchaseOrderId = trim((string) ($_POST['purchase_order_id'] ?? ''));
+            if ($purchaseOrderId === '') {
+                throw new RuntimeException('Nedostaje identifikator porudžbenice.');
+            }
+            (new PurchaseOrderService())->cancel($membershipId, $organizationId, $purchaseOrderId);
+            redirectTo('/purchase-orders?cancelled=1');
+        } catch (Throwable $exception) {
+            redirectTo('/purchase-orders?error=' . rawurlencode($exception->getMessage()));
+        }
     }
 
     if ($path === '/purchase-orders/mark-ordered' && $method === 'POST') {
@@ -978,6 +1026,13 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered'], true)
                     '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
                     '<button class="inline" type="submit">Potvrdi slanje dobavljaču</button></form>';
             }
+            if (in_array($status, ['draft', 'ordered'], true)
+                && (new PurchaseOrderService())->canCancel($membershipId, $organizationId, (string) $order['id'])) {
+                $action .= '<form method="post" action="/purchase-orders/cancel" onsubmit="return confirm(\'Otkazati porudžbenicu? Oslobođene količine biće vraćene u raspoloživo trebovanje.\')">' .
+                    '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
+                    '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
+                    '<button class="inline danger" type="submit">Otkaži porudžbenicu</button></form>';
+            }
             $cards .= '<section class="panel"><div class="toolbar"><div><h2>' .
                 Html::escape((string) $order['order_number']) . ' · ' . Html::escape((string) $order['supplier_name']) .
                 '</h2><div class="muted">Kreirano: ' . Html::escape((string) $order['created_at']) .
@@ -989,10 +1044,59 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered'], true)
                 $lines . '</tbody></table><div class="actions">' . $action . '</div></section>';
         }
         $notice = isset($_GET['ordered']) ? '<p class="notice">Slanje porudžbenice je evidentirano. Povezana trebovanja su ažurirana.</p>' : '';
+        if (isset($_GET['cancelled'])) { $notice = '<p class="notice">Porudžbenica je otkazana. Raspoložive količine su oslobođene.</p>'; }
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Porudžbenice</h2><p>Pregled nacrta, poslatih i primljenih porudžbenica.</p></div><div><a href="/deliveries">Prijem robe</a> · <a href="/purchase-orders">Porudžbenice</a> · <a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . ($cards !== '' ? $cards : '<section class="panel">Nema porudžbenica za lokacije kojima imate pristup.</section>');
         renderPage('Porudžbenice', $content, true);
+    }
+}
+
+// Delivery-note confirmation and completion of delegated stock entry.
+if (in_array($path, ['/deliveries/confirm', '/deliveries/stock-entered'], true)) {
+    if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+        redirectTo('/login');
+    }
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    $activeMembership = null;
+    foreach ($memberships as $membership) {
+        if (hash_equals((string) $membership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $membership['organization_id'], (string) $_SESSION['organization_id'])) {
+            $activeMembership = $membership;
+            break;
+        }
+    }
+    if ($activeMembership === null) { Session::destroy(); redirectTo('/login'); }
+    $membershipId = (string) $activeMembership['membership_id'];
+    $organizationId = (string) $activeMembership['organization_id'];
+    if (!Authorization::allows($membershipId, $organizationId, 'delivery.confirm')) {
+        http_response_code(403);
+        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za potvrdu otpremnica.</p>');
+    }
+    if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+        http_response_code(419);
+        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+    }
+    try {
+        $service = new \Procura\Receiving\DeliveryConfirmationService();
+        $deliveryId = trim((string) ($_POST['delivery_id'] ?? ''));
+        if ($path === '/deliveries/confirm') {
+            $status = (string) ($_POST['stock_entry_status'] ?? '');
+            $service->confirm(
+                $membershipId, $organizationId, $deliveryId,
+                isset($_POST['communication_notified']) && $_POST['communication_notified'] === '1',
+                $status,
+                trim((string) ($_POST['stock_entry_reference'] ?? '')) ?: null
+            );
+            redirectTo('/deliveries?confirmed=1');
+        }
+        $service->markStockEntered(
+            $membershipId, $organizationId, $deliveryId,
+            trim((string) ($_POST['stock_entry_reference'] ?? '')) ?: null
+        );
+        redirectTo('/deliveries?stock_entered=1');
+    } catch (Throwable $exception) {
+        redirectTo('/deliveries?error=' . rawurlencode($exception->getMessage()));
     }
 }
 
@@ -1016,9 +1120,11 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
     }
     $membershipId = (string) $activeMembership['membership_id'];
     $organizationId = (string) $activeMembership['organization_id'];
-    if (!Authorization::allows($membershipId, $organizationId, 'delivery.receive')) {
+    $canReceive = Authorization::allows($membershipId, $organizationId, 'delivery.receive');
+    $canConfirm = Authorization::allows($membershipId, $organizationId, 'delivery.confirm');
+    if (!$canReceive && !$canConfirm) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za prijem robe.</p>');
+        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za prijem ili potvrdu robe.</p>');
     }
 
     $db = Database::connection();
@@ -1032,6 +1138,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
     $receivingLocations = $locationQuery->fetchAll(PDO::FETCH_ASSOC);
 
     if ($path === '/deliveries/receive' && $method === 'POST') {
+        if (!$canReceive) { http_response_code(403); renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za prijem robe.</p>'); }
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
             renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
@@ -1094,11 +1201,14 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
     }
 
     if ($path === '/deliveries' && $method === 'GET') {
-        try {
-            $orders = (new DeliveryService())->listReceivable($membershipId, $organizationId);
-        } catch (Throwable $exception) {
-            http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">Nije moguće učitati porudžbenice za prijem.</p>');
+        $orders = [];
+        if ($canReceive) {
+            try {
+                $orders = (new DeliveryService())->listReceivable($membershipId, $organizationId);
+            } catch (Throwable $exception) {
+                http_response_code(403);
+                renderPage('Nedozvoljen pristup', '<p class="error">Nije moguće učitati porudžbenice za prijem.</p>');
+            }
         }
         $locationOptions = '<option value="">Izaberite mesto prijema</option>';
         foreach ($receivingLocations as $location) {
@@ -1146,11 +1256,63 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
                 '<table><thead><tr><th>Izbor</th><th>Proizvod</th><th>Poručeno</th><th>Već primljeno</th><th>Sada primljeno</th><th>Raspodela po objektima</th><th>Odstupanje</th></tr></thead><tbody>' .
                 $rows . '</tbody></table><button class="inline" type="submit">Evidentiraj prijem</button></form></section>';
         }
+        $confirmationCards = '';
+        if ($canConfirm) {
+            $openQuery = $db->prepare(
+                'SELECT d.id, d.delivery_number, d.received_at, d.confirmed_at, d.stock_entry_status,
+                        s.name AS supplier_name,
+                        po.order_number, l.name AS location_name,
+                        o.delivery_communication_channel
+                 FROM deliveries d
+                 INNER JOIN purchase_orders po ON po.id = d.purchase_order_id AND po.organization_id = d.organization_id
+                 INNER JOIN suppliers s ON s.id = po.supplier_id AND s.organization_id = po.organization_id
+                 INNER JOIN locations l ON l.id = d.received_at_location_id AND l.organization_id = d.organization_id
+                 INNER JOIN organizations o ON o.id = d.organization_id
+                 INNER JOIN membership_location_access mla
+                   ON mla.location_id = d.received_at_location_id AND mla.organization_id = d.organization_id
+                  AND mla.membership_id = :member
+                 WHERE d.organization_id = :org
+                   AND (d.confirmed_at IS NULL OR d.stock_entry_status = \'delegated\')
+                 ORDER BY d.received_at DESC
+                 LIMIT 100'
+            );
+            $openQuery->execute(['member' => $membershipId, 'org' => $organizationId]);
+            foreach ($openQuery->fetchAll(PDO::FETCH_ASSOC) as $delivery) {
+                $deliveryLabel = Html::escape((string) ($delivery['delivery_number'] ?: $delivery['id']));
+                $heading = '<strong>Otpremnica ' . $deliveryLabel . '</strong> · ' .
+                    Html::escape((string) $delivery['supplier_name']) . ' · ' .
+                    Html::escape((string) $delivery['location_name']) .
+                    '<div class="muted">Porudžbenica ' . Html::escape((string) $delivery['order_number']) .
+                    ' · Prijem ' . Html::escape((string) $delivery['received_at']) .
+                    ' · Kanal obaveštavanja: ' . Html::escape((string) $delivery['delivery_communication_channel']) . '</div>';
+                if ($delivery['confirmed_at'] === null) {
+                    $confirmationCards .= '<section class="panel">' . $heading .
+                        '<form method="post" action="/deliveries/confirm">' .
+                        '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
+                        '<input type="hidden" name="delivery_id" value="' . Html::escape((string) $delivery['id']) . '">' .
+                        '<div class="field"><label><input type="checkbox" name="communication_notified" value="1" required> Obaveštenje poslato na navedeni kanal</label></div>' .
+                        '<div class="grid"><div class="field"><label>Status robnog unosa</label><select name="stock_entry_status" required><option value="">Izaberite</option><option value="entered">Otpremnica uneta</option><option value="delegated">Delegirano</option></select></div>' .
+                        '<div class="field"><label>Referenca robnog unosa (opciono)</label><input name="stock_entry_reference" maxlength="120"></div></div>' .
+                        '<button class="inline" type="submit">Potvrdi otpremnicu</button></form></section>';
+                } elseif ($delivery['stock_entry_status'] === 'delegated') {
+                    $confirmationCards .= '<section class="panel">' . $heading .
+                        '<p class="notice">Robni unos čeka nabavku, menadžment, finansije ili drugo ovlašćeno lice. Još nije završen.</p>' .
+                        '<form method="post" action="/deliveries/stock-entered">' .
+                        '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
+                        '<input type="hidden" name="delivery_id" value="' . Html::escape((string) $delivery['id']) . '">' .
+                        '<div class="field"><label>Referenca robnog unosa (opciono)</label><input name="stock_entry_reference" maxlength="120"></div>' .
+                        '<button class="inline" type="submit">Potvrdi da je roba uneta</button></form></section>';
+                }
+            }
+        }
         $notice = isset($_GET['received']) ? '<p class="notice">Prijem ' . Html::escape((string) $_GET['received']) .
             ' je evidentiran. Status porudžbenice: ' . Html::escape((string) ($_GET['status'] ?? '')) . '.</p>' : '';
+        if (isset($_GET['confirmed'])) { $notice = '<p class="notice">Potvrda otpremnice je evidentirana.</p>'; }
+        if (isset($_GET['stock_entered'])) { $notice = '<p class="notice">Robni unos je potvrđen.</p>'; }
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Prijem robe</h2><p>Evidentiranje otpremnica i raspodele primljene robe po objektima.</p></div><div><a href="/purchase-orders">Porudžbenice</a> · <a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
-            $notice . ($orderCards !== '' ? $orderCards : '<section class="panel">Nema porudžbenica sa količinom koja čeka prijem.</section>');
+            $notice . ($canConfirm ? '<h2>Potvrda otpremnica / robni unos</h2>' . ($confirmationCards !== '' ? $confirmationCards : '<section class="panel">Nema otpremnica koje čekaju potvrdu ili završetak robnog unosa.</section>') : '') .
+            ($canReceive ? ($orderCards !== '' ? $orderCards : '<section class="panel">Nema porudžbenica sa količinom koja čeka prijem.</section>') : '');
         renderPage('Prijem robe', $content, true);
     }
 }
@@ -1363,7 +1525,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
                     'sku' => (string) ($row['sku'] ?? ''),
                     'unit' => (string) $row['unit_symbol'],
                     'quantity' => '0.0000',
-                    'supplier' => (string) ($row['selected_supplier_name'] ?? 'Dobavljač nije izabran'),
+                    'supplier' => (string) ($row['selected_supplier_name'] ?? ((string) ($row['supplier_selection_source'] ?? '') === 'ambiguous' ? 'Više povezanih dobavljača — potreban izbor' : 'Dobavljač nije povezan')),
                     'status' => (string) $row['status'],
                     'requests' => [],
                 ];
@@ -1426,17 +1588,14 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
     $allowedStatuses = ['active', 'requested', 'draft', 'ordered_pending_delivery', 'partially_received', 'received', 'on_hold'];
     if (!in_array($statusFilter, $allowedStatuses, true)) { $statusFilter = 'active'; }
     $search = trim((string) ($_GET['q'] ?? ''));
-    $needle = function_exists('mb_strtolower') ? mb_strtolower($search, 'UTF-8') : strtolower($search);
-    $worklist = array_values(array_filter($worklist, static function (array $row) use ($statusFilter, $needle): bool {
+    $worklist = array_values(array_filter($worklist, static function (array $row) use ($statusFilter): bool {
         if ($statusFilter === 'active' && $row['procurement_stage'] === 'received') { return false; }
         if ($statusFilter !== 'active' && $row['procurement_stage'] !== $statusFilter) { return false; }
-        if ($needle === '') { return true; }
-        $haystack = (string) $row['product_name'] . ' ' . (string) ($row['sku'] ?? '') . ' '
-            . (string) $row['location_name'] . ' ' . (string) $row['request_number'] . ' '
-            . (string) ($row['selected_supplier_name'] ?? '');
-        $haystack = function_exists('mb_strtolower') ? mb_strtolower($haystack, 'UTF-8') : strtolower($haystack);
-        return str_contains($haystack, $needle);
+        return true;
     }));
+    if ($search !== '') {
+        $worklist = (new ProductSearchService())->filterRows($organizationId, $worklist, $search);
+    }
 
     $groups = [];
     foreach ($worklist as $row) {
@@ -1475,7 +1634,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
                 ((string) $line['procurement_stage'] === 'on_hold' && trim((string) ($line['hold_note'] ?? '')) !== ''
                     ? '<div class="muted">Razlog: ' . Html::escape((string) $line['hold_note']) . '</div>' : '') .
                 '</td><td>' .
-                Html::escape((string) ($line['selected_supplier_name'] ?? 'Nije izabran')) . '</td><td>' .
+                Html::escape((string) ($line['selected_supplier_name'] ?? ((string) ($line['supplier_selection_source'] ?? '') === 'ambiguous' ? 'Više povezanih dobavljača — potreban izbor' : 'Dobavljač nije povezan'))) . '</td><td>' .
                 Html::escape(Decimal::formatLocalized((string) $line['draft_quantity'])) . ' / ' . Html::escape(Decimal::formatLocalized((string) $line['ordered_quantity'])) . ' / ' . Html::escape(Decimal::formatLocalized((string) $line['received_quantity'])) . ' ' .
                 Html::escape((string) $line['unit_symbol']) . '</td><td>';
             if ((string) $line['status'] === 'requested') {
@@ -1646,8 +1805,8 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
                     <div class="grid"><div class="field"><label>Količina</label><input name="quantity[]" type="number" min="0.0001" max="999999999999.9999" step="0.0001" inputmode="decimal" required></div>
                     <div class="field"><label>Jedinica</label><select name="unit_id[]" required>' . $unitOptions . '</select></div></div>
                     <div class="field"><label>Napomena za stavku</label><input name="line_note[]" maxlength="500"></div>
+                    <div class="actions"><button class="inline secondary add-line" type="button">Dodaj još jednu stavku</button></div>
                 </div></div>
-                <button class="inline secondary" type="button" id="add-line">Dodaj stavku</button>
                 <div class="field"><label for="requisition-note">Napomena za celo trebovanje</label><input id="requisition-note" name="note" maxlength="2000"></div>
                 <button type="submit">Pošalji trebovanje</button>
                 </form></section>
@@ -1701,6 +1860,159 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
     }
 }
 
+
+if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/admin/users/permissions'], true)) {
+    if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+        redirectTo('/login');
+    }
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    $activeMembership = null;
+    foreach ($memberships as $membership) {
+        if (hash_equals((string) $membership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $membership['organization_id'], (string) $_SESSION['organization_id'])) {
+            $activeMembership = $membership;
+            break;
+        }
+    }
+    if ($activeMembership === null) {
+        Session::destroy();
+        redirectTo('/login');
+    }
+
+    $membershipId = (string) $activeMembership['membership_id'];
+    $organizationId = (string) $activeMembership['organization_id'];
+    $admin = new AdminService();
+
+    if ($path !== '/admin' && $method === 'POST') {
+        if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p><p><a href="/admin">Nazad na administraciju</a></p>');
+        }
+        try {
+            if ($path === '/admin/users/create') {
+                $locations = $_POST['location_ids'] ?? [];
+                if (!is_array($locations)) { throw new RuntimeException('Neispravan izbor lokacija.'); }
+                $admin->createMembership(
+                    $membershipId, $organizationId,
+                    (string) ($_POST['email'] ?? ''),
+                    (string) ($_POST['full_name'] ?? ''),
+                    (string) ($_POST['initial_password'] ?? ''),
+                    (string) ($_POST['role_code'] ?? ''),
+                    $locations,
+                    (isset($_POST['all_locations_access']) && $_POST['all_locations_access'] === '1') || (($_POST['role_code'] ?? '') === 'procurement')
+                );
+                redirectTo('/admin?created=1');
+            }
+
+            if ($path === '/admin/users/permissions') {
+                $permissions = $_POST['permission_codes'] ?? [];
+                if (!is_array($permissions)) { throw new RuntimeException('Neispravan izbor privilegija.'); }
+                $admin->setMembershipPermissions(
+                    $membershipId, $organizationId,
+                    (string) ($_POST['membership_id'] ?? ''),
+                    $permissions
+                );
+                redirectTo('/admin?permissions_updated=1');
+            }
+
+            $locations = $_POST['location_ids'] ?? [];
+            if (!is_array($locations)) { throw new RuntimeException('Neispravan izbor lokacija.'); }
+            $admin->updateMembership(
+                $membershipId, $organizationId,
+                (string) ($_POST['membership_id'] ?? ''),
+                (string) ($_POST['role_code'] ?? ''),
+                $locations,
+                isset($_POST['active']) && $_POST['active'] === '1',
+                isset($_POST['all_locations_access']) && $_POST['all_locations_access'] === '1'
+            );
+            redirectTo('/admin?updated=1');
+        } catch (Throwable $exception) {
+            redirectTo('/admin?error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
+    if ($path === '/admin' && $method === 'GET') {
+        try {
+            $users = $admin->listUsers($membershipId, $organizationId);
+            $roles = $admin->listRoles($membershipId, $organizationId);
+            $locations = $admin->listLocations($membershipId, $organizationId);
+        } catch (Throwable $exception) {
+            http_response_code(403);
+            renderPage('Nedozvoljen pristup', '<p class="error">' . Html::escape($exception->getMessage()) . '</p><p><a href="/app">Kontrolna tabla</a></p>');
+        }
+
+        $roleOptions = '';
+        foreach ($roles as $role) {
+            $roleOptions .= '<option value="' . Html::escape((string) $role['code']) . '">' . Html::escape((string) $role['name']) . '</option>';
+        }
+        $locationChecks = '';
+        foreach ($locations as $location) {
+            $locationChecks .= '<label style="display:inline-flex;gap:6px;align-items:center;margin:5px 12px 5px 0"><input type="checkbox" name="location_ids[]" value="' . Html::escape((string) $location['id']) . '"> ' . Html::escape((string) $location['name']) . '</label>';
+        }
+
+        $rows = '';
+        foreach ($users as $user) {
+            $userLocationIds = [];
+            $locationQuery = Database::connection()->prepare(
+                'SELECT location_id FROM membership_location_access WHERE organization_id = :organization_id AND membership_id = :membership_id'
+            );
+            $locationQuery->execute(['organization_id' => $organizationId, 'membership_id' => $user['membership_id']]);
+            $userLocationIds = $locationQuery->fetchAll(PDO::FETCH_COLUMN);
+            $userRoleCode = trim((string) ($user['role_codes'] ?? ''));
+            $allLocations = ($user['location_access_scope'] ?? 'assigned') === 'all';
+            $canEditRole = in_array($userRoleCode, array_column($roles, 'code'), true);
+            $rowRoleOptions = '';
+            foreach ($roles as $role) {
+                $selected = $userRoleCode === $role['code'] ? ' selected' : '';
+                $rowRoleOptions .= '<option value="' . Html::escape((string) $role['code']) . '"' . $selected . '>' . Html::escape((string) $role['name']) . '</option>';
+            }
+            $rowLocations = '';
+            foreach ($locations as $location) {
+                $checked = in_array((string) $location['id'], $userLocationIds, true) ? ' checked' : '';
+                $rowLocations .= '<label style="display:inline-flex;gap:5px;align-items:center;margin:3px 10px 3px 0"><input type="checkbox" name="location_ids[]" value="' . Html::escape((string) $location['id']) . '"' . $checked . '> ' . Html::escape((string) $location['name']) . '</label>';
+            }
+            $active = $user['membership_status'] === 'active';
+            $status = $active ? '<span class="status">Aktivan</span>' : '<span class="status inactive">Neaktivan</span>';
+            $roleCell = $canEditRole
+                ? '<select name="role_code" required>' . $rowRoleOptions . '</select>'
+                : '<strong>' . Html::escape($userRoleCode !== '' ? $userRoleCode : 'Bez uloge') . '</strong><div class="muted">Samo administrator organizacije može menjati ovu ulogu.</div>';
+            $editForm = $canEditRole
+                ? '<form method="post" action="/admin/users/update"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="membership_id" value="' . Html::escape((string) $user['membership_id']) . '">' . $roleCell . '<div style="margin:7px 0"><label><input type="checkbox" name="all_locations_access" value="1"' . ($allLocations ? ' checked' : '') . '> Pristup svim lokacijama</label></div><div style="margin:7px 0">' . $rowLocations . '</div><label><input type="checkbox" name="active" value="1"' . ($active ? ' checked' : '') . '> Članstvo aktivno</label><div><button class="inline secondary" type="submit">Sačuvaj</button></div></form>'
+                : $status . '<div class="muted">Upravljanje ovom ulogom je ograničeno.</div>';
+            $permissionForm = '';
+            try {
+                $granted = $admin->listMembershipPermissions($membershipId, $organizationId, (string) $user['membership_id']);
+                $grantedCodes = array_column($granted, 'code');
+                $permissionLabels = [
+                    'financial.view' => 'Pregled robno-finansijskih podataka',
+                    'financial.invoice.manage' => 'Unos i izmena faktura',
+                    'financial.posting.manage' => 'Knjiženja',
+                    'financial.payment.manage' => 'Evidencija plaćanja',
+                ];
+                $permissionChecks = '';
+                foreach ($permissionLabels as $code => $label) {
+                    $checked = in_array($code, $grantedCodes, true) ? ' checked' : '';
+                    $permissionChecks .= '<label style="display:block;margin:4px 0"><input type="checkbox" name="permission_codes[]" value="' . Html::escape($code) . '"' . $checked . '> ' . Html::escape($label) . '</label>';
+                }
+                $permissionForm = '<details style="margin-top:8px"><summary>Posebne finansijske privilegije</summary><form method="post" action="/admin/users/permissions"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="membership_id" value="' . Html::escape((string) $user['membership_id']) . '">' . $permissionChecks . '<button class="inline secondary" type="submit">Sačuvaj privilegije</button></form></details>';
+            } catch (RuntimeException) {
+                $permissionForm = '';
+            }
+            $rows .= '<tr><td><strong>' . Html::escape((string) $user['full_name']) . '</strong><div class="muted">' . Html::escape((string) $user['email']) . '</div>' . $permissionForm . '</td><td>' . $status . '</td><td>' . $editForm . '</td><td>' . Html::escape($allLocations ? 'Sve lokacije' : (string) ($user['location_names'] ?? '—')) . '</td></tr>';
+        }
+
+        $notice = '';
+        if (isset($_GET['created'])) { $notice = '<p class="notice">Članstvo je kreirano.</p>'; }
+        if (isset($_GET['updated'])) { $notice = '<p class="notice">Izmene su sačuvane.</p>'; }
+        if (isset($_GET['permissions_updated'])) { $notice = '<p class="notice">Finansijske privilegije su ažurirane.</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        $createForm = '<section class="panel"><h2>Dodaj korisnika</h2><p class="muted">Ako email već postoji u PROCURA sistemu, dodaće se članstvo u ovu organizaciju. Postojeći globalni nalog i pristup drugim organizacijama se ne menjaju.</p><form method="post" action="/admin/users/create"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><div class="grid"><div class="field"><label for="admin-name">Ime i prezime</label><input id="admin-name" name="full_name" maxlength="190" required></div><div class="field"><label for="admin-email">Email</label><input id="admin-email" name="email" type="email" maxlength="190" required></div><div class="field"><label for="admin-password">Početna lozinka (samo za novi nalog)</label><input id="admin-password" name="initial_password" type="password" minlength="14" autocomplete="new-password"><small>Najmanje 14 karaktera. Za postojeći nalog ostavite prazno.</small></div><div class="field"><label for="admin-role">Uloga</label><select id="admin-role" name="role_code" required>' . $roleOptions . '</select></div></div><div class="field"><label><input type="checkbox" name="all_locations_access" value="1"> Pristup svim lokacijama (podrazumevano za Nabavku)</label><div>Lokacije (ako nije uključen pristup svim lokacijama): ' . $locationChecks . '</div></div><button type="submit">Kreiraj članstvo</button></form></section>';
+        $content = '<div class="toolbar"><div><h2>Administracija korisnika</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' . $notice . $createForm .
+            '<section class="panel"><h2>Članovi organizacije (' . count($users) . ')</h2><table><thead><tr><th>Korisnik</th><th>Status</th><th>Uloga i dodela lokacija</th><th>Trenutne lokacije</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">Nema članova organizacije.</td></tr>') . '</tbody></table></section>';
+        renderPage('Administracija korisnika', $content, true);
+    }
+}
+
 if ($path === '/app' && $method === 'GET') {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
@@ -1740,7 +2052,7 @@ if ($path === '/app' && $method === 'GET') {
         <h2>Dobro došli, ' . $name . '</h2>
         <p>Aktivna organizacija: <strong>' . $organization . '</strong></p>
         <p>Identitet i organizacioni kontekst su aktivni.</p>
-        <p><a href="/procurement">Nabavni pregled</a> · <a href="/deliveries">Prijem robe</a> · <a href="/requisitions">Trebovanja</a> · <a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a> · <a href="/suppliers">Dobavljači</a> · <a href="/catalog-import">Uvoz kataloga</a></p>
+        <p><a href="/procurement">Nabavni pregled</a> · <a href="/deliveries">Prijem robe</a> · <a href="/requisitions">Trebovanja</a> · <a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a> · <a href="/suppliers">Dobavljači</a> · <a href="/catalog-import">Uvoz kataloga</a>' . (Authorization::allows((string) $_SESSION['membership_id'], (string) $_SESSION['organization_id'], 'users.manage') ? ' · <a href="/admin">Administracija korisnika</a>' : '') . '</p>
         <form method="post" action="/logout">
             <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
             <button type="submit">Odjavi se</button>

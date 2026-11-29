@@ -26,7 +26,7 @@ Run `bash tests/http_smoke.sh` only from a disposable checkout. It creates a tem
 ## Integration-test database safety
 
 Create a separate, disposable MariaDB database (for example `procura_test`),
-apply migrations `0001` and `0002`, and configure a private test `.env`
+apply all migrations through `0013`, and configure a private test `.env`
 file to point to it. The integration runner refuses to start unless
 `DB_DATABASE` ends with `_test`. Never point it at the Be Well pilot or
 WordPress database. The runner uses a transaction and rolls its fixture rows
@@ -96,3 +96,45 @@ audited.
 - Verify cross-tenant batch, category, supplier and product references are rejected.
 - Verify an applied batch cannot be edited or applied a second time.
 - Verify preview pagination before using imports larger than 500 rows.
+
+
+## Individual financial permission checks (migration 0012)
+
+Run these checks against the isolated MariaDB `_test` database after applying migrations through `0012`:
+
+- Apply migration 0012 on a clean schema and verify the four permission codes are present without duplicating existing permission rows when the migration is safely re-applied according to the migration runner's policy.
+- Verify an active organization administrator can list, grant, replace and revoke the financial permission set for a membership in the same organization.
+- Verify a non-`org_admin` actor cannot grant or revoke individual financial permissions, even if the actor otherwise has `users.manage`.
+- Verify a target membership from another organization is rejected and a grant in organization A does not authorize the same global user through a membership in organization B.
+- Verify inactive membership, inactive user and inactive organization contexts deny access to both role-derived and individually granted permissions.
+- Verify `financial.view`, `financial.invoice.manage`, `financial.posting.manage` and `financial.payment.manage` are independent; no one grant implies another.
+- Verify an empty permission set revokes all current individual grants.
+- Verify each effective change writes `admin.membership_permissions.updated` with before/after permission codes in the same transaction; a failed audit insert must roll back the grant change.
+- Verify current grant rows retain the granting membership and timestamp, including after the grantor later becomes inactive.
+- Verify the Admin UI only exposes the four whitelisted financial capabilities and cannot be used to grant arbitrary permission codes.
+
+Passing these grant-management checks does not verify invoice, posting or payment workflows. Each future write service must independently enforce its corresponding permission and have allow/deny tests before release.
+
+
+## Purchase-order cancellation checks
+
+- Verify the creator can cancel their own draft and an unrelated ordinary member cannot.
+- Verify a draft creator without `purchase_order.cancel_any` cannot cancel when any allocated requisition location is outside their access scope, and that `canCancel()` reports the same result as `cancel()`.
+- Verify Procurement, Finance and organization Admin can cancel drafts and sent (`ordered`) purchase orders.
+- Verify an ordinary user cannot cancel a sent order, including by submitting the endpoint directly.
+- Verify partial and fully received purchase orders cannot be cancelled.
+- Verify cancellation is recorded in the audit log with actor and previous/new status.
+- Verify cancelling a draft releases its draft allocation without changing requisition status.
+- Verify cancelling a sent order returns a requisition line to `requested` only when no other non-cancelled purchase-order allocation remains; otherwise it stays `ordered_pending_delivery`.
+- Verify cancellation remains organization-scoped; creator cancellation also requires access to every allocated location, while `purchase_order.cancel_any` grants Procurement, Finance and organization Admin cross-location cancellation within the same organization.
+
+
+## Location scope and purchase-order cancellation (migration 0013)
+
+- Verify migration adds memberships.location_access_scope, defaults existing memberships to assigned, and promotes existing Procurement memberships to all.
+- Verify Authorization::canAccessLocation grants all active organization locations only when scope is all; assigned scope remains limited to explicit membership-location rows.
+- Verify Admin create/update can set and revoke organization-wide scope, validates selected locations, and records before/after scope in audit data.
+- Verify Procurement defaults to all locations on creation, while an administrator can explicitly restrict it.
+- Verify draft creator cancellation succeeds without purchase_order.manage, sent-order cancellation requires purchase_order.cancel_any, and partially/fully received orders remain blocked.
+- Verify cancellation permission is role-derived for Procurement, Finance and organization Admin, not inferred from hard-coded role names in application code.
+- Verify a member with `purchase_order.cancel_any` can cancel a sent order whose allocations include another active organization location outside that member's assigned-location scope; active membership and tenant isolation must still be enforced.
