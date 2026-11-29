@@ -333,9 +333,11 @@ final class PurchaseOrderService
             );
             $demandQuery->execute(['po' => $purchaseOrderId, 'org' => $organizationId]);
             $demandLines = $demandQuery->fetchAll(PDO::FETCH_ASSOC);
-            foreach ($demandLines as $line) {
-                if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $line['location_id'])) {
-                    throw new RuntimeException('You are not authorized for every location included in this purchase order.');
+            if (!$privileged) {
+                foreach ($demandLines as $line) {
+                    if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $line['location_id'])) {
+                        throw new RuntimeException('You are not authorized for every location included in this purchase order.');
+                    }
                 }
             }
 
