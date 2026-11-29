@@ -1680,7 +1680,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
     $notice = isset($_GET['updated']) ? '<p class="notice">Status stavke je ažuriran.</p>' : '';
     if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
     $activeCount = count(array_filter($worklist, static fn(array $r): bool => $r['procurement_stage'] !== 'received'));
-    $content = $notice . '<div class="toolbar"><div><h2>Nabavni pregled</h2><p>Objedinjene potrebe svih lokacija kojima imate pristup.</p></div><div><a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/procurement/export" target="_blank">Izvezi spisak za nabavku</a> · <a href="/app">Kontrolna tabla</a> · <a href="/requisitions">Trebovanja</a></div></div>' .
+    $content = $notice . '<div class="toolbar"><div><h2>Nabavni pregled</h2><p>Objedinjene potrebe svih lokacija kojima imate pristup.</p></div><div><a href="/purchase-orders">Porudžbenice</a> · <a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/procurement/export" target="_blank">Izvezi spisak za nabavku</a> · <a href="/app">Kontrolna tabla</a> · <a href="/requisitions">Trebovanja</a></div></div>' .
         '<div class="grid"><section class="panel"><strong>' . $activeCount . '</strong><div class="muted">Aktivne stavke</div></section>' .
         '<section class="panel"><strong>' . $requestedCount . '</strong><div class="muted">Za poručivanje</div></section>' .
         '<section class="panel"><strong>' . $draftCount . '</strong><div class="muted">U nacrtu</div></section>' .
@@ -2052,7 +2052,7 @@ if ($path === '/app' && $method === 'GET') {
         <h2>Dobro došli, ' . $name . '</h2>
         <p>Aktivna organizacija: <strong>' . $organization . '</strong></p>
         <p>Identitet i organizacioni kontekst su aktivni.</p>
-        <p><a href="/procurement">Nabavni pregled</a> · <a href="/deliveries">Prijem robe</a> · <a href="/requisitions">Trebovanja</a> · <a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a> · <a href="/suppliers">Dobavljači</a> · <a href="/catalog-import">Uvoz kataloga</a>' . (Authorization::allows((string) $_SESSION['membership_id'], (string) $_SESSION['organization_id'], 'users.manage') ? ' · <a href="/admin">Administracija korisnika</a>' : '') . '</p>
+        <p><a href="/procurement">Nabavni pregled</a> · <a href="/deliveries">Prijem robe</a> · <a href="/requisitions">Trebovanja</a> · <a href="/catalog">Šifarnik proizvoda</a> · <a href="/categories">Šifarnik kategorija</a> · <a href="/suppliers">Dobavljači</a> · <a href="/catalog-import">Uvoz kataloga</a>' . (Authorization::allows((string) $_SESSION['membership_id'], (string) $_SESSION['organization_id'], 'purchase_order.manage') ? ' · <a href="/purchase-orders">Porudžbenice</a>' : '') . (Authorization::allows((string) $_SESSION['membership_id'], (string) $_SESSION['organization_id'], 'users.manage') ? ' · <a href="/admin">Administracija korisnika</a>' : '') . '</p>
         <form method="post" action="/logout">
             <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
             <button type="submit">Odjavi se</button>
