@@ -170,10 +170,19 @@ final class RequisitionService
             $sql .= ' AND r.requested_by_membership_id = :member';
             $params['member'] = $membershipId;
         } else {
-            $sql .= ' AND EXISTS (SELECT 1 FROM membership_location_access mla
-                      WHERE mla.organization_id = r.organization_id
-                        AND mla.membership_id = :member AND mla.location_id = r.location_id)';
-            $params['member'] = $membershipId;
+            $sql .= ' AND (
+                        EXISTS (SELECT 1 FROM memberships scope_membership
+                                WHERE scope_membership.id = :scope_member
+                                  AND scope_membership.organization_id = r.organization_id
+                                  AND scope_membership.status = "active"
+                                  AND scope_membership.location_access_scope = "all")
+                        OR EXISTS (SELECT 1 FROM membership_location_access mla
+                                   WHERE mla.organization_id = r.organization_id
+                                     AND mla.membership_id = :assigned_member
+                                     AND mla.location_id = r.location_id)
+                      )';
+            $params['scope_member'] = $membershipId;
+            $params['assigned_member'] = $membershipId;
         }
         $sql .= ' ORDER BY r.requested_at DESC, r.request_number DESC, p.name ASC';
         $query = Database::connection()->prepare($sql);
