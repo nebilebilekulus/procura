@@ -83,14 +83,14 @@ The Admin panel does not yet expose this proposed requisition visibility privile
 
 - Permission `purchase_order.cancel_any` is granted to Procurement, Finance and organization Admin roles.
 - A draft may additionally be cancelled by its creator, provided the creator has an active membership and access to every allocated location. This does not require `purchase_order.manage`.
-- A sent order can only be cancelled by a member with `purchase_order.cancel_any`.
+- A sent order can only be cancelled by a member with `purchase_order.cancel_any`. This central cancellation permission bypasses per-location assignment checks for the order's allocated locations; active membership, organization and tenant boundaries still apply.
 - Orders with partial or full receipt remain non-cancellable.
 
 ## Authorization implementation requirements
 
 - Enforce permissions and scope in server-side services and database queries; UI visibility is not a security boundary.
 - Apply tenant isolation before any location/unit/org-wide scope expansion.
-- Check both action permission and applicable scope for every mutation.
+- Check both action permission and applicable scope for every mutation. Explicit central permissions such as `purchase_order.cancel_any` may bypass physical-location assignment only where the service defines that exception; they never bypass active membership or tenant isolation.
 - Keep read access and management permissions independent.
 - Test: own-only user access; functional-unit default scope across multiple locations; explicitly granted organization-wide read scope; no organization-wide access without the grant; no management actions from read-only visibility; cross-tenant isolation; audit of privilege grant/revocation.
 - Do not introduce a broad generic bypass or trust client-supplied organization, location or unit identifiers.
