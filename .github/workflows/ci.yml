@@ -30,7 +30,7 @@ jobs:
         php: ['8.4', '8.5']
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
@@ -91,7 +91,7 @@ jobs:
 
       - name: Upload production deployment package
         if: matrix.php == '8.5'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: procura-deploy-php85
           path: dist/procura-deploy-php85.zip
