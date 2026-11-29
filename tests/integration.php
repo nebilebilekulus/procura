@@ -1040,6 +1040,57 @@ try {
         && $poStatusQuery->fetchColumn() === 'ordered'
         && count($draftOrder['item_ids']) === 1
     );
+    // A Finance-equivalent member can cancel a sent order across assigned-location scope.
+    // The requisition is temporarily moved to another active location in the same tenant.
+    $cancelPermissionQuery = $db->prepare('SELECT id FROM permissions WHERE code = \'purchase_order.cancel_any\' LIMIT 1');
+    $cancelPermissionQuery->execute();
+    $cancelPermissionId = $cancelPermissionQuery->fetchColumn();
+    if ($cancelPermissionId === false) {
+        throw new RuntimeException('Missing purchase_order.cancel_any permission seed.');
+    }
+    $insertRolePermission->execute([
+        'organization_id' => $organizationA,
+        'role_id' => $roleA,
+        'permission_id' => $cancelPermissionId,
+    ]);
+    $db->prepare('UPDATE roles SET code = \'finance\' WHERE id = :role AND organization_id = :org')
+        ->execute(['role' => $roleA, 'org' => $organizationA]);
+    $db->prepare('UPDATE memberships SET location_access_scope = \'assigned\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationC, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $privilegedCrossLocationCanCancel = $purchaseOrders->canCancel(
+        $membershipA, $organizationA, $draftOrder['purchase_order_id']
+    );
+    $purchaseOrders->cancel($membershipA, $organizationA, $draftOrder['purchase_order_id']);
+    $poStatusQuery->execute(['id' => $draftOrder['purchase_order_id'], 'org' => $organizationA]);
+    $privilegedCrossLocationCancelled = $poStatusQuery->fetchColumn() === 'cancelled';
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationA, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $db->prepare('UPDATE memberships SET location_access_scope = \'all\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $assert(
+        'finance_can_cancel_sent_order_outside_assigned_location_scope',
+        $privilegedCrossLocationCanCancel && $privilegedCrossLocationCancelled
+    );
+    $db->prepare('DELETE FROM role_permissions WHERE organization_id = :org AND role_id = :role AND permission_id = :permission')
+        ->execute(['org' => $organizationA, 'role' => $roleA, 'permission' => $cancelPermissionId]);
+    $db->prepare('UPDATE roles SET code = \'integration_a\' WHERE id = :role AND organization_id = :org')
+        ->execute(['role' => $roleA, 'org' => $organizationA]);
+    // Recreate the sent order so the following receiving checks remain independent.
+    $draftOrder = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $productId, 'quantity' => '3.75', 'unit_id' => $unitId,
+            'unit_price' => '125.50',
+            'allocations' => [[
+                'requisition_item_id' => $createdRequisition['item_ids'][0], 'quantity' => '3.75',
+            ]],
+        ]],
+        'Test porudžbenica nakon provere otkazivanja van scope-a'
+    );
+    $purchaseOrders->markOrdered($membershipA, $organizationA, $draftOrder['purchase_order_id']);
+
     $worklistAfterOrder = $requisitions->listProcurementWorklist($membershipA, $organizationA);
     $orderedWorklistLine = array_values(array_filter(
         $worklistAfterOrder,
