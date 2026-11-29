@@ -57,7 +57,7 @@ Suggested permission key for the future narrow privilege: `requisition.view_orga
 - [x] Supplier and product-mapping administration screen (create suppliers, map/edit/deactivate product links; verification pending)
 - [x] Preferred supplier mapping replacement is transactional and audited
 - [x] Product and supplier deactivation with audit history (integration execution pending)
-- [x] Product/supplier edit workflows (audited service operations; integration execution pending)
+- [x] Product and supplier edit workflows (audited service operations; integration execution pending)
 - [x] Product replacement lineage schema and expanded canonical units (migration authored; DB execution pending)
 - [x] Product replacement service (atomic create-new + retire-old, linked lineage and audit; integration execution pending)
 - [x] Initial product catalog web screen (list, search, create, edit, deactivate, inactive history; HTTP/DB verification pending)
@@ -109,6 +109,12 @@ Suggested permission key for the future narrow privilege: `requisition.view_orga
 
 - [ ] Rework and validate the interface for desktop and mobile, including the Admin page’s forms, location controls and member table. Improve spacing, alignment, labels and touch-friendly controls, and verify key workflows at both viewport sizes.
 
+## Next version — User account management
+
+- [ ] Add an authorized administrator workflow to set/reset a user's password, with safe handling and audit logging.
+- [ ] Make organization membership activation/deactivation clear and easy to use; document that deactivation removes access to this organization only.
+- [ ] Define and implement safe account deletion rules, distinguishing removal of one organization's membership from deletion of a global account shared across organizations; preserve referential integrity and audit history.
+
 ## Later release — Administration and expansion
 - [ ] Master Admin interface for global user overview and account lifecycle
 - [ ] Master Admin role/permission assignment UI
@@ -125,7 +131,7 @@ Suggested permission key for the future narrow privilege: `requisition.view_orga
 
 ## Release gate
 
-The first operational release is ready only when the critical workflow can be completed by the intended roles, tenant/location/functional scopes are enforced server-side, no critical security or data-integrity issue remains, and the workflow has been exercised in production with pilot users. CI success alone is not a release.
+The first operational release is ready only when the critical workflow can be completed by the intended roles, tenant/location/functional scopes are enforced server-side, no critical security or data-integrity issue remains, and the workflow has been exercised in production with pilot users.
 
 
 ## Basic organization Admin panel (PR #7)
