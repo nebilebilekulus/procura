@@ -126,7 +126,7 @@ Passing these grant-management checks does not verify invoice, posting or paymen
 - Verify cancellation is recorded in the audit log with actor and previous/new status.
 - Verify cancelling a draft releases its draft allocation without changing requisition status.
 - Verify cancelling a sent order returns a requisition line to `requested` only when no other non-cancelled purchase-order allocation remains; otherwise it stays `ordered_pending_delivery`.
-- Verify all cancellation operations remain organization- and location-scoped.
+- Verify cancellation remains organization-scoped; creator cancellation also requires access to every allocated location, while `purchase_order.cancel_any` grants Procurement, Finance and organization Admin cross-location cancellation within the same organization.
 
 
 ## Location scope and purchase-order cancellation (migration 0013)
