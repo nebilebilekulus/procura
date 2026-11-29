@@ -136,3 +136,4 @@ Passing these grant-management checks does not verify invoice, posting or paymen
 - Verify Procurement defaults to all locations on creation, while an administrator can explicitly restrict it.
 - Verify draft creator cancellation succeeds without purchase_order.manage, sent-order cancellation requires purchase_order.cancel_any, and partially/fully received orders remain blocked.
 - Verify cancellation permission is role-derived for Procurement, Finance and organization Admin, not inferred from hard-coded role names in application code.
+- Verify a member with `purchase_order.cancel_any` can cancel a sent order whose allocations include another active organization location outside that member's assigned-location scope; active membership and tenant isolation must still be enforced.
