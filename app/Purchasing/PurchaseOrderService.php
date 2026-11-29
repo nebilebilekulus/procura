@@ -290,8 +290,30 @@ final class PurchaseOrderService
         if ($this->hasCancellationRole($membershipId, $organizationId)) {
             return true;
         }
-        return $order['status'] === 'draft'
-            && hash_equals((string) $order['created_by_membership_id'], $membershipId);
+        if ($order['status'] !== 'draft'
+            || !hash_equals((string) $order['created_by_membership_id'], $membershipId)) {
+            return false;
+        }
+
+        $locationQuery = $db->prepare(
+            'SELECT DISTINCT r.location_id
+             FROM purchase_order_items poi
+             INNER JOIN purchase_order_allocations poa
+               ON poa.purchase_order_item_id = poi.id AND poa.organization_id = poi.organization_id
+             INNER JOIN requisition_items ri
+               ON ri.id = poa.requisition_item_id AND ri.organization_id = poa.organization_id
+             INNER JOIN requisitions r
+               ON r.id = ri.requisition_id AND r.organization_id = ri.organization_id
+             WHERE poi.purchase_order_id = :po AND poi.organization_id = :org'
+        );
+        $locationQuery->execute(['po' => $purchaseOrderId, 'org' => $organizationId]);
+        foreach ($locationQuery->fetchAll(PDO::FETCH_COLUMN) as $locationId) {
+            if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $locationId)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function cancel(string $membershipId, string $organizationId, string $purchaseOrderId): void

@@ -119,6 +119,7 @@ Passing these grant-management checks does not verify invoice, posting or paymen
 ## Purchase-order cancellation checks
 
 - Verify the creator can cancel their own draft and an unrelated ordinary member cannot.
+- Verify a draft creator without `purchase_order.cancel_any` cannot cancel when any allocated requisition location is outside their access scope, and that `canCancel()` reports the same result as `cancel()`.
 - Verify Procurement, Finance and organization Admin can cancel drafts and sent (`ordered`) purchase orders.
 - Verify an ordinary user cannot cancel a sent order, including by submitting the endpoint directly.
 - Verify partial and fully received purchase orders cannot be cancelled.

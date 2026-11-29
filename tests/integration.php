@@ -996,6 +996,35 @@ try {
         && (string) $releasedDraftLine['draft_quantity'] === '0.0000'
         && (string) $releasedDraftLine['remaining_quantity'] === '3.7500'
     );
+
+    // The UI capability check must enforce the same location boundary as cancel().
+    $db->prepare('UPDATE memberships SET location_access_scope = \'assigned\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationC, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $outOfScopeDraftCanCancel = $purchaseOrders->canCancel(
+        $membershipA, $organizationA, $draftOrder['purchase_order_id']
+    );
+    try {
+        $purchaseOrders->cancel($membershipA, $organizationA, $draftOrder['purchase_order_id']);
+        $outOfScopeDraftCancelRejected = false;
+    } catch (RuntimeException) {
+        $outOfScopeDraftCancelRejected = true;
+    }
+    $draftOrderStatus = $db->prepare(
+        'SELECT status FROM purchase_orders WHERE id = :id AND organization_id = :org'
+    );
+    $draftOrderStatus->execute(['id' => $draftOrder['purchase_order_id'], 'org' => $organizationA]);
+    $outOfScopeDraftStatus = $draftOrderStatus->fetchColumn();
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationA, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $db->prepare('UPDATE memberships SET location_access_scope = \'all\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $assert(
+        'draft_creator_can_cancel_requires_access_to_every_allocated_location',
+        !$outOfScopeDraftCanCancel && $outOfScopeDraftCancelRejected && $outOfScopeDraftStatus === 'draft'
+    );
+
     $draftOrder = $purchaseOrders->createDraft(
         $membershipA, $organizationA, $supplierId,
         [[
