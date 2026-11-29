@@ -25,7 +25,7 @@ A feature is not complete merely because code exists: distinguish implementation
 - [ ] End-to-end authentication and tenant-isolation tests (DB integration and authenticated HTTP execution pending)
 - [x] Anonymous HTTP smoke test script with route, cookie and CSRF checks (execution pending)
 - [x] Audit log schema and append-only application writer (integration tests pending)
-- [x] Implement explicit physical-location scope for Procurement (organization-wide by default; Admin can restrict/change it) and permission-based purchase-order cancellation; full functional-unit matrix remains future work
+- [x] Implement explicit physical-location scope for Procurement (organization-wide by default; Admin can restrict/change it) and permission-based purchase-order cancellation; privileged central cancellation is not blocked by an actor's assigned-location list, while tenant/activity checks remain enforced. Full functional-unit matrix remains future work
 - [ ] Add functional organizational units/departments as a scope dimension alongside locations, where required by the approved pilot rules
 - [ ] Preserve a platform-level Master Admin capability in the authorization model, separate from organization roles; defer its administration UI until after the first operational release
 - [ ] Later: Master Admin user overview, role/permission assignment and configurable role builder; not MVP launch blockers
@@ -155,7 +155,7 @@ The user-facing scope was brought forward for the current pilot: organization ad
 
 ## Current scope clarification — 2026-11-25
 
-- Purchase-order transitions include `draft` → `ordered` → `partially_received` → `received`, plus cancellation from `draft` or `ordered`. A draft may be cancelled by its creator or by Procurement, Finance or an organization Admin. A sent order (`ordered`) may be cancelled only by Procurement, Finance or an organization Admin; ordinary users cannot cancel sent orders. Orders with partial or full receipts cannot be cancelled. Cancelling a sent order releases requisition demand only when no other active purchase-order allocation remains.
+- Purchase-order transitions include `draft` → `ordered` → `partially_received` → `received`, plus cancellation from `draft` or `ordered`. A draft may be cancelled by its creator (with active membership and access to every allocated location) or by a member with `purchase_order.cancel_any`. A sent order (`ordered`) may be cancelled only by a member with `purchase_order.cancel_any` (assigned to Procurement, Finance and organization Admin); this central permission is not constrained by the actor's assigned-location list. Tenant and active-membership checks remain mandatory. Orders with partial or full receipts cannot be cancelled. Cancelling a sent order releases requisition demand only when no other active purchase-order allocation remains.
 - The organization communication channel is currently stored per organization but has no application setting UI. Add its management to the Admin panel in a future version; do not add it to this release.
 - Supplier invoices, accounting postings, payments and external-system integration schemas/services are not part of the current release. Integrations remain future work.
 - The organization Admin panel and individual financial permission controls are implemented in PR #7 but are not in production until the PR is merged and deployed. Production availability must be verified separately.
