@@ -84,7 +84,7 @@ Suggested permission key for the future narrow privilege: `requisition.view_orga
 
 ## Stage 4 — Orders and receiving
 - [x] Supplier purchase-order draft and confirmation service (CI integration checks passed; UI pending)
-- [x] Purchase-order statuses: `draft` → `ordered` → `partially_received` → `received`; actual partial/full receipt determines the resulting status. `cancelled` is a reserved status value used when excluding allocations, but a cancellation action/transition is not yet implemented and requires an agreed rule.
+- [x] Purchase-order statuses: `draft` → `ordered` → `partially_received` → `received`, with cancellation from `draft` or `ordered` under the role, creator and location-scope rules documented below. Partial or full receipt blocks cancellation.
 - [x] Demand allocations across requisition lines and locations (CI integration checks passed)
 - [x] Delivery-note receiving service and audit trail (MariaDB integration checks passed on PHP 8.4 and 8.5)
 - [x] Partial receipt and discrepancy handling (MariaDB integration checks passed on PHP 8.4 and 8.5)
