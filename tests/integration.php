@@ -997,6 +997,21 @@ try {
         && (string) $releasedDraftLine['remaining_quantity'] === '3.7500'
     );
 
+    $draftOrder = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $productId,
+            'quantity' => '3.75',
+            'unit_id' => $unitId,
+            'unit_price' => '125.50',
+            'allocations' => [[
+                'requisition_item_id' => $createdRequisition['item_ids'][0],
+                'quantity' => '3.75',
+            ]],
+        ]],
+        'Test porudžbenica nakon otkazivanja nacrta'
+    );
+
     // The UI capability check must enforce the same location boundary as cancel().
     $db->prepare('UPDATE memberships SET location_access_scope = \'assigned\' WHERE id = :id AND organization_id = :org')
         ->execute(['id' => $membershipA, 'org' => $organizationA]);
@@ -1025,20 +1040,6 @@ try {
         !$outOfScopeDraftCanCancel && $outOfScopeDraftCancelRejected && $outOfScopeDraftStatus === 'draft'
     );
 
-    $draftOrder = $purchaseOrders->createDraft(
-        $membershipA, $organizationA, $supplierId,
-        [[
-            'product_id' => $productId,
-            'quantity' => '3.75',
-            'unit_id' => $unitId,
-            'unit_price' => '125.50',
-            'allocations' => [[
-                'requisition_item_id' => $createdRequisition['item_ids'][0],
-                'quantity' => '3.75',
-            ]],
-        ]],
-        'Test porudžbenica nakon otkazivanja nacrta'
-    );
     $worklistAfterDraft = $requisitions->listProcurementWorklist($membershipA, $organizationA);
     $draftWorklistLine = array_values(array_filter(
         $worklistAfterDraft,
