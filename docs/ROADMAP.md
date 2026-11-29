@@ -104,6 +104,11 @@ Suggested permission key for the future narrow privilege: `requisition.view_orga
 - [ ] Operational documentation and short staff instructions
 - [ ] Record pilot defects and prioritize fixes from actual usage
 
+
+## Next version — Responsive UI/UX
+
+- [ ] Rework and validate the interface for desktop and mobile, including the Admin page’s forms, location controls and member table. Improve spacing, alignment, labels and touch-friendly controls, and verify key workflows at both viewport sizes.
+
 ## Later release — Administration and expansion
 - [ ] Master Admin interface for global user overview and account lifecycle
 - [ ] Master Admin role/permission assignment UI
