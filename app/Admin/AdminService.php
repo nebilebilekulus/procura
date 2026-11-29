@@ -7,6 +7,7 @@ use InvalidArgumentException;
 use PDO;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
+use Procura\Auth\PasswordPolicy;
 use Procura\Core\Database;
 use RuntimeException;
 
@@ -64,6 +65,77 @@ final class AdminService
         ));
     }
 
+    public function passwordPolicy(string $actorMembershipId, string $organizationId): array
+    {
+        $this->authorize($actorMembershipId, $organizationId);
+        return PasswordPolicy::forOrganization($organizationId);
+    }
+
+    public function canManagePasswordPolicy(string $actorMembershipId, string $organizationId): bool
+    {
+        $this->authorize($actorMembershipId, $organizationId);
+        return $this->isOrgAdmin($actorMembershipId, $organizationId);
+    }
+
+    public function savePasswordPolicy(
+        string $actorMembershipId,
+        string $organizationId,
+        int $minimumLength,
+        array $requirements
+    ): void {
+        $this->authorize($actorMembershipId, $organizationId);
+        $this->authorizePasswordPolicy($actorMembershipId, $organizationId);
+        if ($minimumLength < 4 || $minimumLength > 128) {
+            throw new InvalidArgumentException('Minimalna dužina mora biti između 4 i 128 znakova.');
+        }
+        $values = [];
+        foreach (['uppercase', 'lowercase', 'number', 'symbol'] as $name) {
+            $values[$name] = in_array($name, $requirements, true) ? 1 : 0;
+        }
+
+        $db = Database::connection();
+        $before = PasswordPolicy::forOrganization($organizationId);
+        $db->beginTransaction();
+        try {
+            $db->prepare(
+                'INSERT INTO organization_password_policies
+                    (organization_id, minimum_length, require_uppercase, require_lowercase,
+                     require_number, require_symbol, updated_by_membership_id, updated_at)
+                 VALUES (:organization_id, :minimum_length, :uppercase, :lowercase,
+                         :number, :symbol, :actor, UTC_TIMESTAMP())
+                 ON DUPLICATE KEY UPDATE
+                    minimum_length = VALUES(minimum_length),
+                    require_uppercase = VALUES(require_uppercase),
+                    require_lowercase = VALUES(require_lowercase),
+                    require_number = VALUES(require_number),
+                    require_symbol = VALUES(require_symbol),
+                    updated_by_membership_id = VALUES(updated_by_membership_id),
+                    updated_at = UTC_TIMESTAMP()'
+            )->execute([
+                'organization_id' => $organizationId,
+                'minimum_length' => $minimumLength,
+                'uppercase' => $values['uppercase'],
+                'lowercase' => $values['lowercase'],
+                'number' => $values['number'],
+                'symbol' => $values['symbol'],
+                'actor' => $actorMembershipId,
+            ]);
+            AuditLogger::record(
+                $organizationId, $actorMembershipId, 'admin.password_policy.updated',
+                'organization_password_policy', $organizationId, $before,
+                ['minimum_length' => $minimumLength,
+                 'require_uppercase' => $values['uppercase'],
+                 'require_lowercase' => $values['lowercase'],
+                 'require_number' => $values['number'],
+                 'require_symbol' => $values['symbol']]
+            );
+            $db->commit();
+        } catch (\Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
     public function listLocations(string $actorMembershipId, string $organizationId): array
     {
         $this->authorize($actorMembershipId, $organizationId);
@@ -101,8 +173,8 @@ final class AdminService
         if (self::length($fullName) < 2 || self::length($fullName) > 190) {
             throw new InvalidArgumentException('Ime i prezime moraju imati 2 do 190 karaktera.');
         }
-        if ($initialPassword !== '' && (strlen($initialPassword) < 14 || strlen($initialPassword) > 4096)) {
-            throw new InvalidArgumentException('Početna lozinka mora imati najmanje 14 karaktera.');
+        if (strlen($initialPassword) > 4096) {
+            throw new InvalidArgumentException('Početna lozinka je predugačka.');
         }
 
         $db = Database::connection();
@@ -128,9 +200,7 @@ final class AdminService
                     throw new InvalidArgumentException('Korisnik je već član ove organizacije. Izmenite postojeći nalog.');
                 }
             } else {
-                if (strlen($initialPassword) < 14) {
-                    throw new InvalidArgumentException('Za novi korisnički nalog unesite početnu lozinku od najmanje 14 karaktera.');
-                }
+                PasswordPolicy::assertValid($initialPassword, PasswordPolicy::forOrganization($organizationId));
                 $userId = self::uuid();
                 $insertUser = $db->prepare(
                     'INSERT INTO users (id, email, password_hash, full_name, is_active, created_at, updated_at)
@@ -287,6 +357,51 @@ final class AdminService
         }
     }
 
+    public function setUserPassword(
+        string $actorMembershipId,
+        string $organizationId,
+        string $targetMembershipId,
+        string $newPassword,
+        bool $acknowledgeGlobalChange
+    ): void {
+        $this->authorize($actorMembershipId, $organizationId);
+        $this->authorizePasswordPolicy($actorMembershipId, $organizationId);
+        if (!$acknowledgeGlobalChange) {
+            throw new InvalidArgumentException('Potvrdite da promena utiče na prijavu korisnika u svim organizacijama.');
+        }
+        PasswordPolicy::assertValid($newPassword, PasswordPolicy::forOrganization($organizationId));
+        if (strlen($newPassword) > 4096) {
+            throw new InvalidArgumentException('Lozinka je predugačka.');
+        }
+
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $target = $db->prepare(
+                'SELECT u.id FROM memberships m
+                 INNER JOIN users u ON u.id = m.user_id
+                 WHERE m.id = :membership_id AND m.organization_id = :organization_id
+                   AND m.status = \'active\' AND u.is_active = 1 FOR UPDATE'
+            );
+            $target->execute(['membership_id' => $targetMembershipId, 'organization_id' => $organizationId]);
+            $userId = $target->fetchColumn();
+            if ($userId === false) {
+                throw new InvalidArgumentException('Aktivni korisnik nije pronađen u ovoj organizaciji.');
+            }
+            $db->prepare('UPDATE users SET password_hash = :password_hash, updated_at = UTC_TIMESTAMP() WHERE id = :id')
+                ->execute(['password_hash' => password_hash($newPassword, PASSWORD_DEFAULT), 'id' => $userId]);
+            AuditLogger::record(
+                $organizationId, $actorMembershipId, 'admin.user_password.updated',
+                'user', (string) $userId, null,
+                ['password_updated' => true, 'credential_scope' => 'all organizations']
+            );
+            $db->commit();
+        } catch (\Throwable $exception) {
+            if ($db->inTransaction()) { $db->rollBack(); }
+            throw $exception;
+        }
+    }
+
     private const INDIVIDUAL_PERMISSION_CODES = [
         'financial.view',
         'financial.invoice.manage',
@@ -414,6 +529,13 @@ final class AdminService
         $this->authorize($actorMembershipId, $organizationId);
         if (!$this->isOrgAdmin($actorMembershipId, $organizationId)) {
             throw new RuntimeException('Samo administrator organizacije može dodeljivati finansijske privilegije.');
+        }
+    }
+
+    private function authorizePasswordPolicy(string $actorMembershipId, string $organizationId): void
+    {
+        if (!$this->isOrgAdmin($actorMembershipId, $organizationId)) {
+            throw new RuntimeException('Samo administrator organizacije može menjati pravila za lozinke.');
         }
     }
 
@@ -551,3 +673,4 @@ final class AdminService
             substr($hex, 12, 4), substr($hex, 16, 4), substr($hex, 20, 12));
     }
 }
+

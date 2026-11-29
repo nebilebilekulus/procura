@@ -17,6 +17,50 @@ use RuntimeException;
  */
 final class ProductSearchService
 {
+    /** Return a small organization-scoped result set for requisition autocomplete. */
+    public function suggestForRequisition(string $membershipId, string $organizationId, string $query): array
+    {
+        if (!Authorization::allows($membershipId, $organizationId, 'requisition.create')) {
+            throw new RuntimeException('Nemate dozvolu za izbor proizvoda u trebovanju.');
+        }
+        $query = trim($query);
+        $length = function_exists('mb_strlen') ? mb_strlen($query, 'UTF-8') : strlen($query);
+        if ($length < 2 || $length > 100) {
+            return [];
+        }
+        $db = Database::connection();
+        $statement = $db->prepare(
+            'SELECT p.id, p.sku, p.name, p.base_unit_id,
+                    u.symbol AS unit_symbol, u.name AS unit_name
+             FROM products p
+             INNER JOIN units_of_measure u ON u.id = p.base_unit_id
+             WHERE p.organization_id = :organization_id AND p.is_active = 1
+               AND (p.name LIKE :contains_name ESCAPE \'!\'
+                    OR COALESCE(p.sku, \'\') LIKE :contains_sku ESCAPE \'!\'
+                    OR COALESCE(p.barcode, \'\') LIKE :contains_barcode ESCAPE \'!\'
+                    OR (:normalized_query <> \'\' AND EXISTS (SELECT 1 FROM product_search_aliases a
+                               WHERE a.organization_id = p.organization_id
+                                 AND a.product_id = p.id
+                                 AND a.normalized_alias LIKE :contains_alias ESCAPE \'!\')))
+             ORDER BY CASE WHEN p.name LIKE :prefix ESCAPE \'!\' THEN 0 ELSE 1 END,
+                      p.name ASC
+             LIMIT 15'
+        );
+        $escapeLike = static fn (string $value): string => str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value);
+        $normalized = self::normalize($query);
+        $contains = '%' . $escapeLike($query) . '%';
+        $statement->execute([
+            'organization_id' => $organizationId,
+            'contains_name' => $contains,
+            'contains_sku' => $contains,
+            'contains_barcode' => $contains,
+            'normalized_query' => $normalized,
+            'contains_alias' => '%' . $escapeLike($normalized) . '%',
+            'prefix' => $escapeLike($query) . '%',
+        ]);
+        return $statement->fetchAll();
+    }
+
     public static function normalize(string $value): string
     {
         $value = trim($value);
@@ -237,3 +281,4 @@ final class ProductSearchService
             substr($hex, 12, 4), substr($hex, 16, 4), substr($hex, 20, 12));
     }
 }
+

@@ -8,9 +8,10 @@ The first source is the Be Well prototype workbook. The ARTIKLI sheet columns ar
 2. Parse the configured ARTIKLI worksheet and preserve original row values, sheet and row number.
 3. Stage a versioned batch and row snapshots. Staging never writes to products or suppliers.
 4. Validate required names, source IDs, units, categories, supplier text and duplicates. Exact reference matching only; no fuzzy guesses.
-5. Explicitly resolve the category (including an explicit no-category decision), base unit, source-supplier disposition and active flag for every row.
-6. Approve the exact validated batch version; any subsequent mapping change invalidates approval.
-7. Apply all products in one transaction with row-level and batch-level audit events. A single conflict rolls back the entire batch.
+5. Pre-fill only unambiguous mappings: an exact active category match, a recognized canonical unit, a recognized active flag, an explicit no-category choice for blank category, and “no supplier link” for blank supplier. Leave ambiguous values unresolved; never infer a supplier link from free-text supplier names.
+6. Review and explicitly confirm the category (including an explicit no-category decision), base unit, source-supplier disposition and active flag for every row.
+7. Approve the exact validated batch version; any subsequent mapping change invalidates approval.
+8. Apply all products in one transaction with row-level and batch-level audit events. A single conflict rolls back the entire batch.
 
 The implementation now includes explicit row-level mapping, version-bound approval and one-transaction live apply. The database migration and runtime verification remain release gates.
 
@@ -29,3 +30,13 @@ Each batch stores source filename, SHA-256, uploader, timestamp, worksheet, row 
 
 ## Deployment prerequisites
 Install Composer dependencies with composer install --no-dev --optimize-autoloader. Ensure PHP extensions required by PhpSpreadsheet (including zip, xml, xmlreader, dom, and mbstring) are enabled. Keep storage/imports outside the public document root and writable only by the application account.
+
+
+## Mapping defaults and catalog visibility
+
+- Import mapping can preselect an exact category already present in the organization and a source unit that exactly matches an active canonical unit.
+- Recognized active values may be preselected. Unrecognized values require review.
+- A blank category is presented as an explicit “no category” selection. A blank supplier is presented as “no supplier link.”
+- Supplier names from the source workbook are never automatically linked by text similarity or name alone; resolve them deliberately.
+- Preselection is only a convenience. Each row still requires explicit mapping confirmation, and the exact batch version must then be approved before the separate apply action creates products in the live catalog.
+- A successfully mapped or approved batch is not itself proof that products were applied. Confirm the batch status and apply result, then search the active product catalog.

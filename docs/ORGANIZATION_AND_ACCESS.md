@@ -104,3 +104,10 @@ The Admin panel does not yet expose this proposed requisition visibility privile
 5. Deliver the Admin panel and privilege-assignment UI after the first operational release, as previously planned.
 
 The image/URL work in PR #5 remains separate; this document does not expand that PR's scope.
+
+
+## Dashboard and requisition product selection
+
+- The dashboard shows only module links allowed by the active membership's effective permissions. Hiding a link is a usability measure; each destination and mutation still enforces authorization server-side.
+- Requisition product selection uses a search field rather than rendering the full product catalog as a dropdown. Suggestions start after two typed characters, are capped at 15, and are scoped to active products in the current organization. The endpoint also requires an active membership and `requisition.create`.
+- A suggested product must be explicitly selected before the line is submitted; typing arbitrary text alone does not identify a catalog product.

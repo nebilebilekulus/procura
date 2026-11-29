@@ -646,3 +646,4 @@ final class CatalogImportService
             substr($hex, 12, 4), substr($hex, 16, 4), substr($hex, 20, 12));
     }
 }
+
