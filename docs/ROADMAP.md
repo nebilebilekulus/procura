@@ -112,6 +112,7 @@ Suggested permission key for the future narrow privilege: `requisition.view_orga
 ## Next version — User account management
 
 - [ ] Add an authorized administrator workflow to set/reset a user's password, with safe handling and audit logging.
+- [ ] Clarify the Serbian password-change acknowledgement; use: “Razumem da će nova lozinka važiti za ovaj nalog u svim organizacijama u kojima je član.”
 - [ ] Make organization membership activation/deactivation clear and easy to use; document that deactivation removes access to this organization only.
 - [ ] Define and implement safe account deletion rules, distinguishing removal of one organization's membership from deletion of a global account shared across organizations; preserve referential integrity and audit history.
 
