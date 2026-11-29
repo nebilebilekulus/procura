@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use Procura\Admin\AdminService;
 use Procura\Auth\AuthService;
 use Procura\Auth\Authorization;
 use Procura\Auth\LoginThrottle;
