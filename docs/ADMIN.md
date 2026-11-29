@@ -39,14 +39,26 @@ Only an active `org_admin` may grant or revoke the four approved individual fina
 
 ## Account creation
 
-For a new email, an initial password of at least 14 characters is required. The current first version does not send invitations or password setup links. For an email that already exists, leave the initial password blank; the existing credentials remain unchanged.
+For a new email, an initial password is checked against the active organization's password policy. The default minimum is 4 characters with no additional complexity requirement; an active organization administrator can raise the minimum and enable uppercase, lowercase, number or symbol requirements. For an email that already exists, leave the initial password blank; the existing credentials remain unchanged. The current flow does not send invitations or password setup links.
+
+An active organization administrator can set a new password for a member. This changes the global account credential, so the user will use the new password in every organization where that account is a member. The action is audited without recording the password. Password-policy settings are organization-scoped; a reset uses the policy of the active organization.
 
 ## Explicitly excluded
 
 - Platform-level Master Admin interface and configurable role/permission builder.
-- Password reset and invitation email delivery.
+- Invitation email delivery and permanent deletion of a global user identity. Membership deactivation remains organization-scoped.
 - Granting arbitrary permissions or the proposed `requisition.view_organization` privilege through the financial-grant controls.
 - Invoice, posting and payment workflows themselves; their services must enforce the corresponding write permission when implemented.
 - Functional organizational units and their scope administration.
 
 These remain separate follow-up work and are not implied by the basic Admin screen.
+
+
+## Password policy and account credential reset
+
+- Password policy settings are stored per organization and default to a four-character minimum with no complexity flags enabled.
+- Only an active organization administrator can change policy settings or reset a member's password.
+- New account creation and password resets validate against the active organization's current policy.
+- A password reset changes the shared global account password across all organization memberships. The confirmation in the UI must make this impact clear.
+- Audit records contain the actor, organization, target and action, never the password or its hash.
+- This flow does not send a reset/invitation email. Permanent deletion of a shared global identity is not offered by organization membership administration.
