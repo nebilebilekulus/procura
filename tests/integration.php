@@ -51,6 +51,35 @@ $assert('product_search_normalizes_latin_diacritics', ProductSearchService::norm
 $assert('product_search_normalizes_serbian_cyrillic', ProductSearchService::normalize('ЏЕМ ЉУТИ НЊ') === 'dzem ljuti nnj');
 $assert('product_search_normalizes_spacing_and_punctuation', ProductSearchService::normalize('  Coca   Cola-2L  ') === 'coca cola 2l');
 
+$assert('supplier_legal_registry_schema', (function () use ($db): bool {
+    $columns = $db->query('SHOW COLUMNS FROM suppliers')->fetchAll(PDO::FETCH_COLUMN);
+    foreach (['pib', 'registration_number', 'jbkjs', 'vat_registered', 'is_customer', 'is_supplier'] as $column) {
+        if (!in_array($column, $columns, true)) {
+            return false;
+        }
+    }
+    return true;
+})());
+
+$supplierMatcher = new \Procura\Suppliers\SupplierImportMatcher();
+$supplierPreview = $supplierMatcher->preview([
+    ['Naziv' => 'METRO', 'PIB' => '100000001', 'Dobavljač' => 'Da'],
+    ['Naziv' => 'Existing by name', 'PIB' => '', 'Dobavljač' => 'Da'],
+    ['Naziv' => 'Lokal', 'PIB' => '0', 'Dobavljač' => 'Da'],
+    ['Naziv' => 'Not a supplier', 'PIB' => '100000002', 'Dobavljač' => 'Ne'],
+], [
+    ['id' => 'supplier-pib-match', 'name' => 'Metro Cash & Carry', 'pib' => '100000001', 'registration_number' => null],
+    ['id' => 'supplier-name-candidate', 'name' => 'Existing by name', 'pib' => null, 'registration_number' => null],
+]);
+$assert('supplier_import_matches_by_pib_first', $supplierPreview[0]['status'] === 'matched'
+    && $supplierPreview[0]['match_method'] === 'pib'
+    && $supplierPreview[0]['match_supplier_id'] === 'supplier-pib-match');
+$assert('supplier_import_name_match_requires_manual_review', $supplierPreview[1]['status'] === 'manual_review'
+    && $supplierPreview[1]['match_method'] === 'exact_name_candidate');
+$assert('supplier_import_zero_pib_requires_manual_review', $supplierPreview[2]['status'] === 'manual_review');
+$assert('supplier_import_excludes_non_supplier_rows', $supplierPreview[3]['status'] === 'excluded');
+
+
 $outOfScopeSchemaTables = [
     'supplier_invoices',
     'supplier_invoice_deliveries',
