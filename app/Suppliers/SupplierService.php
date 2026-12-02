@@ -18,7 +18,8 @@ final class SupplierService
     {
         $this->authorize($membershipId, $organizationId, 'supplier.view');
 
-        $sql = 'SELECT id, code, name, contact_name, email, phone, address,
+        $sql = 'SELECT id, code, pib, registration_number, jbkjs, vat_registered,
+                       is_customer, is_supplier, name, contact_name, email, phone, address,
                        payment_terms, currency, is_active
                 FROM suppliers
                 WHERE organization_id = :organization_id';
