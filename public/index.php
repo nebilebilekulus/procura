@@ -809,6 +809,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                     '</td><td>' . Html::escape((string) ($data['Matični broj'] ?? '')) .
                     '</td><td>' . Html::escape($statusLabels[(string) $row['match_status']] ?? (string) $row['match_status']) .
                     '</td><td>' . Html::escape((string) $row['match_method']) .
+                    '</td><td>' . Html::escape((string) ($row['match_reason'] ?? '')) .
                     '</td><td>' . $decision . '</td><td>' . $decisionForm . '</td></tr>';
             }
             $previewHtml = '<section class="panel"><h2>Pregled uvoza: ' . Html::escape((string) $preview['source_filename']) . '</h2>
@@ -816,7 +817,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                 ' · Novi kandidati: ' . (int) $preview['new_rows'] . ' · Ručna provera: ' . (int) $preview['manual_review_rows'] .
                 ' · Izuzeti: ' . (int) $preview['excluded_rows'] . '</p>
                 <p>Poklapanje po PIB-u ili matičnom broju zadržava postojeći ID. Naziv sam po sebi nikada ne spaja zapise automatski. Redovi sa PIB-om 0 ne mogu se uvesti kao novi dobavljači; mogu se izuzeti ili ručno povezati sa postojećim zapisom. Pregled ne menja aktivni registar.</p>
-                <table><thead><tr><th>Excel red</th><th>Naziv</th><th>PIB</th><th>Matični broj</th><th>Rezultat</th><th>Metod</th><th>Odluka</th><th>Ručno rešavanje</th></tr></thead><tbody>' . ($rowsHtml ?: '<tr><td colspan="8">Nema redova.</td></tr>') . '</tbody></table></section>';
+                <table><thead><tr><th>Excel red</th><th>Naziv</th><th>PIB</th><th>Matični broj</th><th>Rezultat</th><th>Metod</th><th>Obrazloženje</th><th>Odluka</th><th>Ručno rešavanje</th></tr></thead><tbody>' . ($rowsHtml ?: '<tr><td colspan="9">Nema redova.</td></tr>') . '</tbody></table></section>';
 
             if ($preview['status'] === 'validated') {
                 $batchControls = '<section class="panel"><h3>Odobravanje</h3><p>Odobrava se tačno verzija ' . (int) $preview['version'] . '. Sve ručne provere moraju biti rešene pre odobravanja.</p>
