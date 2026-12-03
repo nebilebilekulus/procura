@@ -498,7 +498,14 @@ final class SupplierImportService
                     throw new InvalidArgumentException('A row has missing or unrecognized required values. Correct the workbook and upload it again.');
                 }
                 if ($pib === '0') {
-                    throw new InvalidArgumentException('PIB 0 is not accepted for regular supplier import.');
+                    if ($row['resolution'] === 'create_new') {
+                        throw new InvalidArgumentException('PIB 0 is not accepted for regular supplier import.');
+                    }
+                    $pib = null;
+                }
+                if (($pib !== null && strlen($pib) !== 9)
+                    || ($registration !== null && strlen($registration) !== 8)) {
+                    throw new InvalidArgumentException('A legal identifier has an invalid length. Correct the workbook before applying.');
                 }
 
                 if ($row['resolution'] === 'create_new') {
