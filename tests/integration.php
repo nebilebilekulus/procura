@@ -512,7 +512,21 @@ try {
            AND r.code = \'location_manager\' AND p.code = \'catalog.manage\''
     );
     $managerCatalogPermission->execute(['organization_id' => $organizationA]);
-    $assert('location_manager_can_manage_product_catalog', (int) $managerCatalogPermission->fetchColumn() === 1);
+    $assert('location_manager_role_has_catalog_manage_permission', (int) $managerCatalogPermission->fetchColumn() === 1);
+    $db->prepare(
+        'INSERT INTO membership_roles (organization_id, membership_id, role_id)
+         VALUES (:org, :membership, :role)'
+    )->execute(['org' => $organizationA, 'membership' => $newMemberId, 'role' => $managerRoleId]);
+    $managerHasEffectiveCatalogPermission = Authorization::allows($newMemberId, $organizationA, 'catalog.manage');
+    $managerCannotManageSupplierRegistry = !Authorization::allows($newMemberId, $organizationA, 'supplier.manage');
+    $managerCatalogService = new \\Procura\\Catalog\\CatalogService();
+    $managerTestCategoryId = $managerCatalogService->createCategory(
+        $newMemberId, $organizationA, 'Manager-created integration category'
+    );
+    $assert(
+        'location_manager_effective_catalog_access_is_allowed_but_supplier_admin_is_denied',
+        $managerHasEffectiveCatalogPermission && $managerCannotManageSupplierRegistry && $managerTestCategoryId !== ''
+    );
 
     // Catalog and supplier services enforce tenant scope and audit writes.
     foreach (['catalog.view', 'catalog.manage', 'supplier.view', 'supplier.manage'] as $code) {
