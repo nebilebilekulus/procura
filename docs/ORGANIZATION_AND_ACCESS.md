@@ -111,3 +111,13 @@ The image/URL work in PR #5 remains separate; this document does not expand that
 - The dashboard shows only module links allowed by the active membership's effective permissions. Hiding a link is a usability measure; each destination and mutation still enforces authorization server-side.
 - Requisition product selection uses a search field rather than rendering the full product catalog as a dropdown. Suggestions start after two typed characters, are capped at 15, and are scoped to active products in the current organization. The endpoint also requires an active membership and `requisition.create`.
 - A suggested product must be explicitly selected before the line is submitted; typing arbitrary text alone does not identify a catalog product.
+
+
+
+## Location manager catalog authority (PR #12)
+
+The `location_manager` role is granted `catalog.manage` for product and category maintenance. The permission covers product creation, product edits (including category reassignment), category creation/editing and product deactivation. The grant is applied by the role seed and by migration 0017 for existing location-manager roles across organizations.
+
+This catalog permission is deliberately separate from supplier administration. It does not grant `supplier.manage`, supplier import, supplier registry editing or product-supplier mapping management. Each supplier operation must continue to enforce its supplier-specific permission server-side.
+
+The PR #12 implementation includes an integration assertion for the manager catalog permission. Production permission state remains dependent on applying the migration to the production database.
