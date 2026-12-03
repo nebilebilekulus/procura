@@ -519,13 +519,22 @@ try {
     )->execute(['org' => $organizationA, 'membership' => $newMemberId, 'role' => $managerRoleId]);
     $managerHasEffectiveCatalogPermission = Authorization::allows($newMemberId, $organizationA, 'catalog.manage');
     $managerCannotManageSupplierRegistry = !Authorization::allows($newMemberId, $organizationA, 'supplier.manage');
-    $managerCatalogService = new \Procura\Catalog\CatalogService();
+    $managerCatalogService = new \\Procura\\Catalog\\CatalogService();
     $managerTestCategoryId = $managerCatalogService->createCategory(
         $newMemberId, $organizationA, 'Manager-created integration category'
     );
+    $managerSupplierMutationDenied = false;
+    try {
+        (new \\Procura\\Suppliers\\SupplierService())->createSupplier(
+            $newMemberId, $organizationA, 'Must not be created by location manager'
+        );
+    } catch (RuntimeException) {
+        $managerSupplierMutationDenied = true;
+    }
     $assert(
         'location_manager_effective_catalog_access_is_allowed_but_supplier_admin_is_denied',
-        $managerHasEffectiveCatalogPermission && $managerCannotManageSupplierRegistry && $managerTestCategoryId !== ''
+        $managerHasEffectiveCatalogPermission && $managerCannotManageSupplierRegistry
+        && $managerTestCategoryId !== '' && $managerSupplierMutationDenied
     );
 
     // Catalog and supplier services enforce tenant scope and audit writes.
