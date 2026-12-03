@@ -14,6 +14,7 @@ use Procura\Catalog\CatalogImportService;
 use Procura\Catalog\ProductMediaService;
 use Procura\Catalog\ProductSearchService;
 use Procura\Suppliers\SupplierService;
+use Procura\Suppliers\SupplierImportService;
 use Procura\Requisitions\RequisitionService;
 use Procura\Purchasing\PurchaseOrderService;
 use Procura\Receiving\DeliveryService;
@@ -633,10 +634,202 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         if (isset($_GET['mapped'])) { $notice = '<p class="notice">Veza proizvoda i dobavljača je sačuvana.</p>'; }
         if (isset($_GET['mapping_deactivated'])) { $notice = '<p class="notice">Veza je deaktivirana.</p>'; }
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
-        $content = '<div class="toolbar"><div><h2>Dobavljači i veze proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $supplierForm . $mappingForm .
+        $content = '<div class="toolbar"><div><h2>Dobavljači i veze proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/supplier-import">Uvoz dobavljača</a> · <a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $supplierForm . $mappingForm .
             '<section class="panel"><h2>Aktivni dobavljači (' . count($supplierRows) . ')</h2><table><thead><tr><th>Naziv</th><th>Šifra</th><th>Kontakt</th><th>Telefon</th><th>Valuta</th></tr></thead><tbody>' . ($supplierTable ?: '<tr><td colspan="5">Nema dobavljača.</td></tr>') . '</tbody></table></section>' .
             '<section class="panel"><h2>Veze proizvoda i dobavljača (' . count($mappings) . ')</h2><table><thead><tr><th>Proizvod</th><th>Dobavljač</th><th>Šifra dobavljača</th><th>Pakovanje</th><th>Preferirani</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . ($mappingTable ?: '<tr><td colspan="7">Nema veza.</td></tr>') . '</tbody></table></section>';
         renderPage('Dobavljači', $content, true);
+    }
+}
+
+
+
+// Staged Octopus supplier registry import.
+if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-import/resolve', '/supplier-import/approve', '/supplier-import/apply'], true)) {
+    if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+        redirectTo('/login');
+    }
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    $activeMembership = null;
+    foreach ($memberships as $membership) {
+        if (
+            hash_equals((string) $membership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $membership['organization_id'], (string) $_SESSION['organization_id'])
+        ) {
+            $activeMembership = $membership;
+            break;
+        }
+    }
+    if ($activeMembership === null) {
+        Session::destroy();
+        redirectTo('/login');
+    }
+
+    $membershipId = (string) $activeMembership['membership_id'];
+    $organizationId = (string) $activeMembership['organization_id'];
+    if (!Authorization::allows($membershipId, $organizationId, 'supplier.manage')) {
+        http_response_code(403);
+        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za uvoz dobavljača.</p>');
+    }
+
+    $importer = new SupplierImportService();
+    if ($method === 'POST' && !Csrf::verify($_POST['_csrf'] ?? null)) {
+        http_response_code(419);
+        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+    }
+
+    if ($path === '/supplier-import/upload' && $method === 'POST') {
+        try {
+            $file = $_FILES['workbook'] ?? null;
+            if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+                throw new RuntimeException('Izaberite XLSX fajl i proverite da li je upload uspešno završen.');
+            }
+            if ((int) ($file['size'] ?? 0) > 10 * 1024 * 1024) {
+                throw new RuntimeException('Maksimalna veličina fajla je 10 MB.');
+            }
+            $batchId = $importer->stageXlsx(
+                $membershipId, $organizationId,
+                (string) $file['tmp_name'], (string) $file['name']
+            );
+            redirectTo('/supplier-import?batch=' . rawurlencode($batchId) . '&staged=1');
+        } catch (Throwable $exception) {
+            redirectTo('/supplier-import?error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
+    if ($path === '/supplier-import/resolve' && $method === 'POST') {
+        try {
+            $importer->resolveRow(
+                $membershipId, $organizationId,
+                (string) ($_POST['batch_id'] ?? ''),
+                (int) ($_POST['source_row_number'] ?? 0),
+                (string) ($_POST['resolution'] ?? ''),
+                trim((string) ($_POST['supplier_id'] ?? '')) ?: null
+            );
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&resolved=1');
+        } catch (Throwable $exception) {
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
+    if ($path === '/supplier-import/approve' && $method === 'POST') {
+        try {
+            $importer->approveBatch(
+                $membershipId, $organizationId,
+                (string) ($_POST['batch_id'] ?? ''),
+                (int) ($_POST['version'] ?? 0)
+            );
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&approved=1');
+        } catch (Throwable $exception) {
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
+    if ($path === '/supplier-import/apply' && $method === 'POST') {
+        try {
+            $count = $importer->applyBatch(
+                $membershipId, $organizationId, (string) ($_POST['batch_id'] ?? '')
+            );
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&applied=' . $count);
+        } catch (Throwable $exception) {
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode($exception->getMessage()));
+        }
+    }
+
+    if ($path === '/supplier-import' && $method === 'GET') {
+        $batches = $importer->listBatches($membershipId, $organizationId);
+        $supplierRows = (new SupplierService())->listSuppliers($membershipId, $organizationId, true);
+        $selectedId = trim((string) ($_GET['batch'] ?? ''));
+        $preview = null;
+        if ($selectedId !== '') {
+            try {
+                $preview = $importer->getBatch($membershipId, $organizationId, $selectedId);
+            } catch (Throwable $exception) {
+                http_response_code(404);
+                renderPage('Uvoz nije pronađen', '<p class="error">Tražena uvozna serija nije pronađena.</p>');
+            }
+        }
+
+        $notice = '';
+        if (isset($_GET['staged'])) { $notice = '<p class="notice">Excel je učitan u privremeni pregled. Aktivni registar još nije menjan.</p>'; }
+        if (isset($_GET['resolved'])) { $notice = '<p class="notice">Odluka za red je sačuvana; prethodno odobrenje je poništeno.</p>'; }
+        if (isset($_GET['approved'])) { $notice = '<p class="notice">Tačna verzija uvozne serije je odobrena.</p>'; }
+        if (isset($_GET['applied'])) { $notice = '<p class="notice">Izmenjeno ili dodato dobavljača: ' . (int) $_GET['applied'] . '.</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+
+        $uploadForm = '<section class="panel"><h2>Učitaj Octopus registar dobavljača</h2>
+            <p>Prihvata se XLSX do 10 MB. Potrebna su polja PIB, Matični broj, JBKJS, Naziv, Adresa, Telefon, Email, Kupac, Dobavljač, U sistemu PDV i Aktivan. Prvi radni list se koristi za uvoz.</p>
+            <form method="post" action="/supplier-import/upload" enctype="multipart/form-data">
+            <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
+            <div class="field"><label for="workbook">Excel fajl (.xlsx)</label><input id="workbook" name="workbook" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></div>
+            <button type="submit">Učitaj i uporedi</button></form></section>';
+
+        $batchRows = '';
+        foreach ($batches as $batch) {
+            $batchRows .= '<tr><td><a href="/supplier-import?batch=' . rawurlencode((string) $batch['id']) . '">' . Html::escape((string) $batch['source_filename']) . '</a></td><td>' . Html::escape((string) $batch['created_at']) . '</td><td>' . Html::escape((string) $batch['status']) . '</td><td>' . (int) $batch['total_rows'] . '</td><td>' . (int) $batch['matched_rows'] . '</td><td>' . (int) $batch['new_rows'] . '</td><td>' . (int) $batch['manual_review_rows'] . '</td><td>' . (int) $batch['excluded_rows'] . '</td></tr>';
+        }
+        $batchTable = '<section class="panel"><h2>Uvozne serije</h2><table><thead><tr><th>Fajl</th><th>Vreme</th><th>Status</th><th>Ukupno</th><th>Poklopljeni</th><th>Novi</th><th>Provera</th><th>Izuzeti</th></tr></thead><tbody>' . ($batchRows ?: '<tr><td colspan="8">Nema uvoznih serija.</td></tr>') . '</tbody></table></section>';
+
+        $previewHtml = '';
+        $batchControls = '';
+        if ($preview !== null) {
+            $rowsHtml = '';
+            foreach ($preview['rows'] as $row) {
+                $original = json_decode((string) $row['original_data'], true) ?: [];
+                $data = json_decode((string) $row['normalized_data'], true) ?: [];
+                $statusLabels = [
+                    'matched' => 'Poklapanje po identifikatoru',
+                    'new_candidate' => 'Novi dobavljač',
+                    'manual_review' => 'Ručna provera',
+                    'excluded' => 'Nije dobavljač',
+                ];
+                $supplierOptions = '<option value="">Izaberite postojećeg dobavljača</option>';
+                foreach ($supplierRows as $supplier) {
+                    $selected = (string) ($row['matched_supplier_id'] ?? '') === (string) $supplier['id'] ? ' selected' : '';
+                    $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . '</option>';
+                }
+                $decision = Html::escape((string) $row['resolution']);
+                $decisionForm = '';
+                if ($row['resolution'] === 'pending' && $row['match_status'] !== 'excluded'
+                    && !in_array($preview['status'], ['approved', 'applied'], true)) {
+                    $decisionForm = '<form method="post" action="/supplier-import/resolve">
+                        <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
+                        <input type="hidden" name="batch_id" value="' . Html::escape((string) $preview['id']) . '">
+                        <input type="hidden" name="source_row_number" value="' . (int) $row['source_row_number'] . '">
+                        <select name="resolution" required>
+                            <option value="">Izaberite odluku</option>
+                            <option value="create_new">Uvezi kao novog dobavljača</option>
+                            <option value="update_existing">Poveži sa postojećim</option>
+                            <option value="exclude">Izuzmi iz uvoza</option>
+                        </select>
+                        <select name="supplier_id">' . $supplierOptions . '</select>
+                        <button class="inline" type="submit">Sačuvaj odluku</button></form>';
+                }
+                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td>' . Html::escape((string) ($data['Naziv'] ?? '')) .
+                    '</td><td>' . Html::escape((string) ($data['PIB'] ?? '')) .
+                    '</td><td>' . Html::escape((string) ($data['Matični broj'] ?? '')) .
+                    '</td><td>' . Html::escape($statusLabels[(string) $row['match_status']] ?? (string) $row['match_status']) .
+                    '</td><td>' . Html::escape((string) $row['match_method']) .
+                    '</td><td>' . $decision . '</td><td>' . $decisionForm . '</td></tr>';
+            }
+            $previewHtml = '<section class="panel"><h2>Pregled uvoza: ' . Html::escape((string) $preview['source_filename']) . '</h2>
+                <p>Ukupno: ' . (int) $preview['total_rows'] . ' · Poklopljeni: ' . (int) $preview['matched_rows'] .
+                ' · Novi kandidati: ' . (int) $preview['new_rows'] . ' · Ručna provera: ' . (int) $preview['manual_review_rows'] .
+                ' · Izuzeti: ' . (int) $preview['excluded_rows'] . '</p>
+                <p>Poklapanje po PIB-u ili matičnom broju zadržava postojeći ID. Naziv sam po sebi nikada ne spaja zapise automatski. Redovi sa PIB-om 0 moraju biti izuzeti ili ručno povezani. Pregled ne menja aktivni registar.</p>
+                <table><thead><tr><th>Excel red</th><th>Naziv</th><th>PIB</th><th>Matični broj</th><th>Rezultat</th><th>Metod</th><th>Odluka</th><th>Ručno rešavanje</th></tr></thead><tbody>' . ($rowsHtml ?: '<tr><td colspan="8">Nema redova.</td></tr>') . '</tbody></table></section>';
+
+            if ($preview['status'] === 'validated') {
+                $batchControls = '<section class="panel"><h3>Odobravanje</h3><p>Odobrava se tačno verzija ' . (int) $preview['version'] . '. Sve ručne provere moraju biti rešene pre odobravanja.</p>
+                    <form method="post" action="/supplier-import/approve"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="batch_id" value="' . Html::escape((string) $preview['id']) . '"><input type="hidden" name="version" value="' . (int) $preview['version'] . '"><button type="submit">Odobri ovu verziju</button></form></section>';
+            } elseif ($preview['status'] === 'approved') {
+                $batchControls = '<section class="panel"><h3>Primena</h3><p>Primena menja samo dobavljačke zapise. Postojeći ID-jevi i veze sa proizvodima ostaju sačuvani. Sve izmene se izvršavaju u jednoj transakciji.</p>
+                    <form method="post" action="/supplier-import/apply"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="batch_id" value="' . Html::escape((string) $preview['id']) . '"><button type="submit">Primeni odobreni registar</button></form></section>';
+            }
+        }
+
+        $content = '<div class="toolbar"><div><h2>Uvoz registra dobavljača</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/suppliers">Nazad na dobavljače</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
+            $notice . $uploadForm . $previewHtml . $batchControls . $batchTable;
+        renderPage('Uvoz dobavljača', $content, true);
     }
 }
 
