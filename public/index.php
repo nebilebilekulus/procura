@@ -1294,6 +1294,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
                     '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
                     '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
                 '<input type="hidden" name="idempotency_key" value="' . bin2hex(random_bytes(32)) . '">' .
+                '<input type="hidden" name="idempotency_key" value="' . bin2hex(random_bytes(32)) . '">' .
                     '<button class="inline" type="submit">Potvrdi slanje dobavljaču</button></form>';
             }
             if (in_array($status, ['draft', 'ordered'], true)
