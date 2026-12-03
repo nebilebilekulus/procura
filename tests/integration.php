@@ -1637,8 +1637,9 @@ try {
     $activeProductsForOrganizationA = $catalog->listProducts($membershipA, $organizationA);
     $assert(
         'catalog_product_list_is_tenant_scoped',
-        count($activeProductsForOrganizationA) === 3
+        count($activeProductsForOrganizationA) === 4
         && in_array($productId, array_column($activeProductsForOrganizationA, 'id'), true)
+        && in_array($concurrentProductId, array_column($activeProductsForOrganizationA, 'id'), true)
         && in_array($imported['id'], array_column($activeProductsForOrganizationA, 'id'), true)
         && in_array($rollbackConflictProductId, array_column($activeProductsForOrganizationA, 'id'), true)
     );
