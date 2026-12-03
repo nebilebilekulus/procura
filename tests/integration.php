@@ -1657,7 +1657,7 @@ try {
     $sheet->setTitle('DOBAVLJACI');
     $headers = ['PIB', 'Matični broj', 'JBKJS', 'Naziv', 'Adresa', 'Telefon', 'Email', 'Kupac', 'Dobavljač', 'U sistemu PDV', 'Aktivan'];
     foreach ($headers as $column => $header) {
-        $sheet->setCellValueByColumnAndRow($column + 1, 1, $header);
+        $sheet->setCellValue(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($column + 1) . '1', $header);
     }
     $supplierWorkbookRows = [
         ['109876543', '', '', 'Test dobavljač izmenjen', 'Test adresa 2', '+381222222', 'test-import@example.test', 'Ne', 'Da', 'Da', 'Da'],
@@ -1667,10 +1667,13 @@ try {
     ];
     foreach ($supplierWorkbookRows as $rowIndex => $values) {
         foreach ($values as $column => $value) {
-            $sheet->setCellValueByColumnAndRow($column + 1, $rowIndex + 2, $value);
+            $sheet->setCellValue(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($column + 1) . (string) ($rowIndex + 2), $value);
         }
     }
-    $temporaryWorkbook = tempnam(sys_get_temp_dir(), 'procura-supplier-') . '.xlsx';
+    $temporaryWorkbook = tempnam(sys_get_temp_dir(), 'procura-supplier-');
+    if ($temporaryWorkbook === false) { throw new RuntimeException('Could not create supplier import test file.'); }
+    unlink($temporaryWorkbook);
+    $temporaryWorkbook .= '.xlsx';
     (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($workbook))->save($temporaryWorkbook);
     $workbook->disconnectWorksheets();
 
@@ -1714,10 +1717,11 @@ try {
             $newSupplier !== false
             && $newSupplier['name'] === 'Novi Octopus dobavljač'
             && $newSupplier['pib'] === '222333444');
-        $assert('supplier_xlsx_import_marks_batch_applied',
-            $db->prepare('SELECT status FROM supplier_import_batches WHERE id = :id AND organization_id = :org')
-                ->execute(['id' => $supplierBatchId, 'org' => $organizationA])
-            && $db->query("SELECT status FROM supplier_import_batches WHERE id = " . $db->quote($supplierBatchId))->fetchColumn() === 'applied');
+        $batchStatusQuery = $db->prepare(
+            'SELECT status FROM supplier_import_batches WHERE id = :id AND organization_id = :org'
+        );
+        $batchStatusQuery->execute(['id' => $supplierBatchId, 'org' => $organizationA]);
+        $assert('supplier_xlsx_import_marks_batch_applied', $batchStatusQuery->fetchColumn() === 'applied');
     } finally {
         if (is_file($temporaryWorkbook)) {
             unlink($temporaryWorkbook);
