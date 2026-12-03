@@ -1437,9 +1437,13 @@ try {
     // holds the demand row lock, then commits the full reservation while the
     // child is waiting. The child must re-read committed allocations after the
     // lock is released and reject its now-excess reservation.
+    $concurrentProductId = $catalog->createProduct(
+        $membershipA, $organizationA, 'Concurrent reservation test product',
+        $unitId, $categoryId, 'CONC-' . bin2hex(random_bytes(4))
+    );
     $concurrentDemand = $requisitions->create(
-        $membershipA, $organizationA, $locationB,
-        [['product_id' => $productId, 'quantity' => '1', 'unit_id' => $unitId]],
+        $membershipA, $organizationA, $locationA,
+        [['product_id' => $concurrentProductId, 'quantity' => '1', 'unit_id' => $unitId]],
         'Concurrent reservation fixture'
     );
     $concurrentDemandId = $concurrentDemand['item_ids'][0];
@@ -1467,7 +1471,7 @@ try {
          VALUES (:id, :org, :po, :product, \'1.0000\', :unit, UTC_TIMESTAMP())'
     )->execute([
         'id' => $concurrentWinnerItemId, 'org' => $organizationA, 'po' => $concurrentWinnerPoId,
-        'product' => $productId, 'unit' => $unitId,
+        'product' => $concurrentProductId, 'unit' => $unitId,
     ]);
 
     $readyFile = tempnam(sys_get_temp_dir(), 'procura-concurrency-ready-');
@@ -1478,7 +1482,7 @@ try {
     $workerCommand = escapeshellarg(PHP_BINARY) . ' '
         . escapeshellarg(__DIR__ . '/purchase_order_concurrency_worker.php') . ' '
         . implode(' ', array_map('escapeshellarg', [
-            $membershipA, $organizationA, $supplierId, $productId, $unitId,
+            $membershipA, $organizationA, $supplierId, $concurrentProductId, $unitId,
             $concurrentDemandId, '0.01', $readyFile,
         ]));
     $workerPipes = [];
