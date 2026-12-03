@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
 
-use Procura\\Core\\Database;
-use Procura\\Purchasing\\PurchaseOrderService;
+use Procura\Core\Database;
+use Procura\Purchasing\PurchaseOrderService;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
 if ($argc !== 9) {
-    fwrite(STDERR, "Expected membership, organization, supplier, product, unit, demand, quantity and ready-file arguments.\\n");
+    fwrite(STDERR, "Expected membership, organization, supplier, product, unit, demand, quantity and ready-file arguments.\n");
     exit(2);
 }
 
@@ -31,12 +31,12 @@ try {
         ]],
         'Concurrent reservation integration test'
     );
-    echo "CREATED\\n";
+    echo "CREATED\n";
     exit(0);
 } catch (InvalidArgumentException $exception) {
-    echo "REJECTED\\n";
+    echo "REJECTED\n";
     exit(0);
 } catch (Throwable $exception) {
-    fwrite(STDERR, get_class($exception) . ': ' . $exception->getMessage() . "\\n");
+    fwrite(STDERR, get_class($exception) . ': ' . $exception->getMessage() . "\n");
     exit(2);
 }
