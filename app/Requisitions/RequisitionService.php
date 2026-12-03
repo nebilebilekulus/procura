@@ -14,6 +14,8 @@ use RuntimeException;
 
 final class RequisitionService
 {
+    private int $deadlockRetryDepth = 0;
+
     private const ACTIVE_STATUSES = ['requested', 'ordered_pending_delivery', 'on_hold'];
 
     /**
@@ -64,6 +66,7 @@ final class RequisitionService
         }
 
         $db = Database::connection();
+        $db->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         $db->beginTransaction();
         try {
             $this->assertActiveLocation($db, $organizationId, $locationId);
