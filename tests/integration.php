@@ -1608,6 +1608,7 @@ try {
         ['222333444', '12345678', '', 'Novi Octopus dobavljač', 'Nova adresa 1', '+381333333', 'novi@example.test', 'Da', 'Da', 'Ne', 'Da'],
         ['111222333', '', '', 'Red koji nije dobavljač', '', '', '', 'Ne', 'Ne', 'Ne', 'Da'],
         ['0', '', '', 'Lokal', '', '', '', 'Ne', 'Da', 'Ne', 'Da'],
+        ['', '', '', 'Drugi dobavljač iz Octopusa', 'Druga adresa', '', '', 'Ne', 'Da', 'Ne', 'Da'],
     ];
     foreach ($supplierWorkbookRows as $rowIndex => $values) {
         foreach ($values as $column => $value) {
@@ -1628,13 +1629,16 @@ try {
         );
         $supplierBatch = $supplierImporter->getBatch($membershipA, $organizationA, $supplierBatchId);
         $assert('supplier_xlsx_staging_detects_matches_new_manual_and_excluded_rows',
-            (int) $supplierBatch['total_rows'] === 4
+            (int) $supplierBatch['total_rows'] === 5
             && (int) $supplierBatch['matched_rows'] === 1
-            && (int) $supplierBatch['new_rows'] === 1
+            && (int) $supplierBatch['new_rows'] === 2
             && (int) $supplierBatch['manual_review_rows'] === 1
             && (int) $supplierBatch['excluded_rows'] === 1);
         $supplierImporter->resolveRow(
             $membershipA, $organizationA, $supplierBatchId, 5, 'exclude'
+        );
+        $supplierImporter->resolveRow(
+            $membershipA, $organizationA, $supplierBatchId, 6, 'update_existing', $secondSupplierId
         );
         $supplierBatch = $supplierImporter->getBatch($membershipA, $organizationA, $supplierBatchId);
         $supplierImporter->approveBatch(
@@ -1652,7 +1656,7 @@ try {
         $newSupplierCheck->execute(['org' => $organizationA, 'pib' => '222333444']);
         $newSupplier = $newSupplierCheck->fetch();
         $assert('supplier_xlsx_apply_updates_existing_supplier_without_changing_id',
-            $appliedSupplierCount === 2
+            $appliedSupplierCount === 3
             && $preservedSupplier !== false
             && $preservedSupplier['id'] === $supplierId
             && $preservedSupplier['name'] === 'Test dobavljač izmenjen'
@@ -1661,6 +1665,23 @@ try {
             $newSupplier !== false
             && $newSupplier['name'] === 'Novi Octopus dobavljač'
             && $newSupplier['pib'] === '222333444');
+        $reactivatedSupplierQuery = $db->prepare(
+            'SELECT id, name, is_active FROM suppliers WHERE id = :id AND organization_id = :org'
+        );
+        $reactivatedSupplierQuery->execute(['id' => $secondSupplierId, 'org' => $organizationA]);
+        $reactivatedSupplier = $reactivatedSupplierQuery->fetch();
+        $assert('supplier_xlsx_allows_manual_override_and_reactivation_of_existing_id',
+            $reactivatedSupplier !== false
+            && $reactivatedSupplier['id'] === $secondSupplierId
+            && $reactivatedSupplier['name'] === 'Drugi dobavljač iz Octopusa'
+            && (int) $reactivatedSupplier['is_active'] === 1);
+        $reactivatedSupplierMappings = array_values(array_filter(
+            $suppliers->listProductMappings($membershipA, $organizationA),
+            static fn (array $mapping): bool => $mapping['supplier_id'] === $secondSupplierId
+        ));
+        $assert('supplier_xlsx_reactivation_does_not_reactivate_old_product_mappings',
+            count($reactivatedSupplierMappings) === 1
+            && (int) $reactivatedSupplierMappings[0]['is_active'] === 0);
         $batchStatusQuery = $db->prepare(
             'SELECT status FROM supplier_import_batches WHERE id = :id AND organization_id = :org'
         );
