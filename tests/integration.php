@@ -519,7 +519,7 @@ try {
     )->execute(['org' => $organizationA, 'membership' => $newMemberId, 'role' => $managerRoleId]);
     $managerHasEffectiveCatalogPermission = Authorization::allows($newMemberId, $organizationA, 'catalog.manage');
     $managerCannotManageSupplierRegistry = !Authorization::allows($newMemberId, $organizationA, 'supplier.manage');
-    $managerCatalogService = new \\Procura\\Catalog\\CatalogService();
+    $managerCatalogService = new \Procura\Catalog\CatalogService();
     $managerTestCategoryId = $managerCatalogService->createCategory(
         $newMemberId, $organizationA, 'Manager-created integration category'
     );
