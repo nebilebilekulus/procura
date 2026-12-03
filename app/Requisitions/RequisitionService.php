@@ -16,8 +16,6 @@ final class RequisitionService
 {
     private int $deadlockRetryDepth = 0;
 
-    private int $deadlockRetryDepth = 0;
-
     private const ACTIVE_STATUSES = ['requested', 'ordered_pending_delivery', 'on_hold'];
 
     /**
@@ -140,6 +138,15 @@ final class RequisitionService
             return ['requisition_id' => $requisitionId, 'request_number' => $requestNumber, 'item_ids' => $itemIds];
         } catch (\Throwable $exception) {
             if ($db->inTransaction()) { $db->rollBack(); }
+            if (Database::isRetryableTransactionError($exception) && $this->deadlockRetryDepth < 2) {
+                $this->deadlockRetryDepth++;
+                Database::pauseBeforeTransactionRetry($this->deadlockRetryDepth);
+                try {
+                    return $this->create($membershipId, $organizationId, $locationId, $lines, $note);
+                } finally {
+                    $this->deadlockRetryDepth--;
+                }
+            }
             throw $exception;
         }
     }
