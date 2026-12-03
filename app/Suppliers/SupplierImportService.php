@@ -323,7 +323,13 @@ final class SupplierImportService
             if ($resolution !== 'exclude') {
                 $pib = self::nullableDigits($data['PIB'] ?? null);
                 $registration = self::nullableDigits($data['Matični broj'] ?? null);
-                if (($pib !== null && ($pib === '0' || strlen($pib) !== 9))
+                if ($pib === '0') {
+                    if ($resolution === 'create_new') {
+                        throw new InvalidArgumentException('PIB 0 cannot be imported as a new supplier.');
+                    }
+                    $pib = null;
+                }
+                if (($pib !== null && strlen($pib) !== 9)
                     || ($registration !== null && strlen($registration) !== 8)) {
                     throw new InvalidArgumentException('Correct the legal identifiers in the workbook before resolving this row.');
                 }
