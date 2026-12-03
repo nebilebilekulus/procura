@@ -91,11 +91,12 @@ final class DeliveryService
                 }
                 $statusQuery = $db->prepare('SELECT status FROM purchase_orders WHERE id = :po AND organization_id = :org');
                 $statusQuery->execute(['po' => $purchaseOrderId, 'org' => $organizationId]);
+                $currentPoStatus = (string) $statusQuery->fetchColumn();
                 $db->commit();
                 return [
                     'delivery_id' => (string) $existingDelivery['id'],
                     'delivery_number' => $existingDelivery['delivery_number'],
-                    'purchase_order_status' => (string) $statusQuery->fetchColumn(),
+                    'purchase_order_status' => $currentPoStatus,
                     'idempotent_replay' => true,
                 ];
             }
