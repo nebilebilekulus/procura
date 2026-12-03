@@ -1067,6 +1067,14 @@ try {
         $raceBlocked && $raceExit === 0 && trim($raceOutput) === 'REJECTED_DUPLICATE'
         && trim($raceError) === '' && (int) $raceCount->fetchColumn() === 1
     );
+    // Keep the concurrency fixture isolated from later workflow and catalog counts.
+    $db->prepare('DELETE FROM requisition_items WHERE requisition_id = :id AND organization_id = :org')
+        ->execute(['id' => $raceReqId, 'org' => $organizationA]);
+    $db->prepare('DELETE FROM requisitions WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $raceReqId, 'org' => $organizationA]);
+    $db->prepare('DELETE FROM requisition_demand_locks WHERE organization_id = :org AND location_id = :location AND product_id = :product')
+        ->execute(['org' => $organizationA, 'location' => $locationA, 'product' => $raceProductId]);
+    $catalog->deactivateProduct($membershipA, $organizationA, $raceProductId);
 
     $deadlockProbe = new PDOException('Synthetic InnoDB deadlock', 1213);
     $deadlockProbe->errorInfo = ['40001', 1213, 'Deadlock found'];
