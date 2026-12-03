@@ -80,8 +80,8 @@ final class SupplierImportService
             }
 
             $lastRow = $sheet->getHighestDataRow();
-            if ($lastRow > 10002) {
-                throw new InvalidArgumentException('Worksheet exceeds the 10,000-row import limit.');
+            if ($lastRow > 502) {
+                throw new InvalidArgumentException('Worksheet exceeds the 500-row import limit.');
             }
 
             $sourceRows = [];
