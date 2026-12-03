@@ -1573,6 +1573,195 @@ try {
         && (int) $concurrentWorkerOrderCount->fetchColumn() === 0
     );
 
+    // Deterministic two-connection races for cancellation and receiving.
+    $runOrderRace = static function (
+        string $mode, string $poId, string $poItemId, string $demandId,
+        string $quantity, string $waitingSql, callable $commitConcurrentChange
+    ) use ($db, $membershipA, $organizationA, $locationA, $unitId): array {
+        $ready = tempnam(sys_get_temp_dir(), 'procura-order-race-');
+        if ($ready === false) { throw new RuntimeException('Cannot create worker signal.'); }
+        unlink($ready);
+        $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/order_concurrency_worker.php') . ' '
+            . implode(' ', array_map('escapeshellarg', [
+                $mode, $membershipA, $organizationA, $poId, $locationA, $demandId, $poItemId, $unitId, $quantity, $ready,
+            ]));
+        $pipes = [];
+        $process = proc_open($command, [0 => ['pipe','r'], 1 => ['pipe','w'], 2 => ['pipe','w']], $pipes, PROCURA_ROOT);
+        if (!is_resource($process)) {
+            if (is_file($ready)) { unlink($ready); }
+            if ($db->inTransaction()) { $db->rollBack(); }
+            return ['blocked' => false, 'output' => '', 'error' => 'proc_open failed', 'exit' => 2];
+        }
+        fclose($pipes[0]);
+        $blocked = false;
+        $deadline = microtime(true) + 10;
+        while (!is_file($ready) && microtime(true) < $deadline) { usleep(20000); }
+        if (is_file($ready)) {
+            $workerId = (int) file_get_contents($ready);
+            $query = $db->prepare('SELECT INFO FROM information_schema.PROCESSLIST WHERE ID = :id');
+            $deadline = microtime(true) + 10;
+            while (microtime(true) < $deadline) {
+                $query->execute(['id' => $workerId]);
+                if (str_contains((string) ($query->fetchColumn() ?: ''), $waitingSql)) {
+                    $blocked = true;
+                    break;
+                }
+                usleep(20000);
+            }
+        }
+        if ($blocked) {
+            $commitConcurrentChange();
+            $db->commit();
+        } else {
+            proc_terminate($process);
+            if ($db->inTransaction()) { $db->rollBack(); }
+        }
+        $output = stream_get_contents($pipes[1]);
+        $error = stream_get_contents($pipes[2]);
+        fclose($pipes[1]); fclose($pipes[2]);
+        $exit = proc_close($process);
+        if (is_file($ready)) { unlink($ready); }
+        return ['blocked' => $blocked, 'output' => trim($output), 'error' => trim($error), 'exit' => $exit];
+    };
+    $insertConcurrentOrder = static function (string $note, string $status, string $productId, string $demandId)
+        use ($db, $uuid, $organizationA, $supplierId, $membershipA, $unitId): array {
+        $poId = $uuid(); $itemId = $uuid();
+        $db->prepare(
+            'INSERT INTO purchase_orders
+             (id, organization_id, supplier_id, order_number, status, created_by_membership_id,
+              ordered_at, currency, note, created_at, updated_at)
+             VALUES (:id, :org, :supplier, :number, :status, :member,
+                     UTC_TIMESTAMP(), \'RSD\', :note, UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+        )->execute([
+            'id' => $poId, 'org' => $organizationA, 'supplier' => $supplierId,
+            'number' => 'PO-RACE-' . strtoupper(bin2hex(random_bytes(4))),
+            'status' => $status, 'member' => $membershipA, 'note' => $note,
+        ]);
+        $db->prepare(
+            'INSERT INTO purchase_order_items
+             (id, organization_id, purchase_order_id, product_id, quantity, unit_id, created_at)
+             VALUES (:id, :org, :po, :product, \'1.0000\', :unit, UTC_TIMESTAMP())'
+        )->execute(['id' => $itemId, 'org' => $organizationA, 'po' => $poId, 'product' => $productId, 'unit' => $unitId]);
+        $db->prepare(
+            'INSERT INTO purchase_order_allocations
+             (id, organization_id, purchase_order_item_id, requisition_item_id, allocated_quantity, created_at)
+             VALUES (:id, :org, :item, :demand, \'1.0000\', UTC_TIMESTAMP())'
+        )->execute(['id' => $uuid(), 'org' => $organizationA, 'item' => $itemId, 'demand' => $demandId]);
+        return ['po' => $poId, 'item' => $itemId];
+    };
+
+    // Cancellation must not release a requisition when another order commits
+    // while cancel() is blocked on that requisition row.
+    $cancelRaceDemand = $requisitions->create(
+        $membershipA, $organizationA, $locationA,
+        [['product_id' => $concurrentProductId, 'quantity' => '2', 'unit_id' => $unitId]],
+        'Concurrent cancellation fixture'
+    );
+    $cancelRaceId = $cancelRaceDemand['item_ids'][0];
+    $cancelRacePo = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $concurrentProductId, 'quantity' => '1', 'unit_id' => $unitId,
+            'allocations' => [['requisition_item_id' => $cancelRaceId, 'quantity' => '1']],
+        ]],
+        'Concurrent cancellation target'
+    );
+    $purchaseOrders->markOrdered($membershipA, $organizationA, $cancelRacePo['purchase_order_id']);
+    $db->prepare(
+        'INSERT INTO role_permissions (organization_id, role_id, permission_id)
+         VALUES (:org, :role, :permission)'
+    )->execute(['org' => $organizationA, 'role' => $roleA, 'permission' => $cancelPermissionId]);
+    $db->beginTransaction();
+    $db->prepare('SELECT id FROM requisition_items WHERE id = :id FOR UPDATE')->execute(['id' => $cancelRaceId]);
+    $cancelRace = $runOrderRace(
+        'cancel', $cancelRacePo['purchase_order_id'], $cancelRacePo['item_ids'][0],
+        $cancelRaceId, '1', 'SELECT DISTINCT ri.id AS item_id',
+        static function () use ($insertConcurrentOrder, $concurrentProductId, $cancelRaceId): void {
+            $insertConcurrentOrder('Concurrent surviving order', 'ordered', $concurrentProductId, $cancelRaceId);
+        }
+    );
+    $db->prepare('DELETE FROM role_permissions WHERE organization_id = :org AND role_id = :role AND permission_id = :permission')
+        ->execute(['org' => $organizationA, 'role' => $roleA, 'permission' => $cancelPermissionId]);
+    $cancelRaceCheck = $db->prepare(
+        'SELECT ri.status, po.status AS cancelled_status,
+                (SELECT COUNT(*) FROM purchase_order_allocations a
+                 INNER JOIN purchase_order_items i ON i.id = a.purchase_order_item_id AND i.organization_id = a.organization_id
+                 INNER JOIN purchase_orders p ON p.id = i.purchase_order_id AND p.organization_id = i.organization_id
+                 WHERE a.requisition_item_id = ri.id AND p.status <> \'cancelled\') AS active_count
+         FROM requisition_items ri INNER JOIN purchase_orders po ON po.id = :po
+         WHERE ri.id = :item'
+    );
+    $cancelRaceCheck->execute(['po' => $cancelRacePo['purchase_order_id'], 'item' => $cancelRaceId]);
+    $cancelRaceRow = $cancelRaceCheck->fetch(PDO::FETCH_ASSOC);
+    $assert('purchase_order_concurrent_cancellation_preserves_other_live_allocation',
+        $cancelRace['blocked'] && $cancelRace['exit'] === 0 && $cancelRace['output'] === 'DONE'
+        && $cancelRace['error'] === '' && $cancelRaceRow !== false
+        && $cancelRaceRow['cancelled_status'] === 'cancelled'
+        && $cancelRaceRow['status'] === 'ordered_pending_delivery'
+        && (int) $cancelRaceRow['active_count'] === 1
+    );
+
+    // Receiving must see a receipt committed by a different order while it is
+    // blocked on the same demand row, and only then mark demand delivered.
+    $receiveRaceDemand = $requisitions->create(
+        $membershipA, $organizationA, $locationA,
+        [['product_id' => $concurrentProductId, 'quantity' => '2', 'unit_id' => $unitId]],
+        'Concurrent receiving fixture'
+    );
+    $receiveRaceId = $receiveRaceDemand['item_ids'][0];
+    $receiveRacePo = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $concurrentProductId, 'quantity' => '1', 'unit_id' => $unitId,
+            'allocations' => [['requisition_item_id' => $receiveRaceId, 'quantity' => '1']],
+        ]],
+        'Concurrent receiving worker order'
+    );
+    $purchaseOrders->markOrdered($membershipA, $organizationA, $receiveRacePo['purchase_order_id']);
+    $db->beginTransaction();
+    $db->prepare('SELECT id FROM requisition_items WHERE id = :id FOR UPDATE')->execute(['id' => $receiveRaceId]);
+    $receiveRace = $runOrderRace(
+        'receive', $receiveRacePo['purchase_order_id'], $receiveRacePo['item_ids'][0],
+        $receiveRaceId, '1', 'SELECT ri.requested_quantity',
+        static function () use ($db, $uuid, $organizationA, $membershipA, $locationA, $receiveRaceId, $concurrentProductId, $unitId, $insertConcurrentOrder): void {
+            $other = $insertConcurrentOrder('Concurrent already received order', 'received', $concurrentProductId, $receiveRaceId);
+            $deliveryId = $uuid(); $deliveryItemId = $uuid();
+            $db->prepare(
+                'INSERT INTO deliveries
+                 (id, organization_id, purchase_order_id, delivery_number, received_at,
+                  received_at_location_id, received_by_membership_id, note, created_at)
+                 VALUES (:id, :org, :po, :number, UTC_TIMESTAMP(), :location, :member, :note, UTC_TIMESTAMP())'
+            )->execute([
+                'id' => $deliveryId, 'org' => $organizationA, 'po' => $other['po'],
+                'number' => 'RACE-DEL-' . strtoupper(bin2hex(random_bytes(3))),
+                'location' => $locationA, 'member' => $membershipA, 'note' => 'Committed concurrent receipt',
+            ]);
+            $db->prepare(
+                'INSERT INTO delivery_items
+                 (id, organization_id, delivery_id, purchase_order_item_id, received_quantity, unit_id, discrepancy_note, created_at)
+                 VALUES (:id, :org, :delivery, :po_item, \'1.0000\', :unit, NULL, UTC_TIMESTAMP())'
+            )->execute(['id' => $deliveryItemId, 'org' => $organizationA, 'delivery' => $deliveryId, 'po_item' => $other['item'], 'unit' => $unitId]);
+            $db->prepare(
+                'INSERT INTO delivery_allocations
+                 (id, organization_id, delivery_item_id, requisition_item_id, allocated_received_quantity, destination_location_id, created_at)
+                 VALUES (:id, :org, :delivery_item, :demand, \'1.0000\', :location, UTC_TIMESTAMP())'
+            )->execute(['id' => $uuid(), 'org' => $organizationA, 'delivery_item' => $deliveryItemId, 'demand' => $receiveRaceId, 'location' => $locationA]);
+        }
+    );
+    $receiveRaceCheck = $db->prepare(
+        'SELECT ri.status,
+                (SELECT CAST(COALESCE(SUM(a.allocated_received_quantity), 0) AS DECIMAL(18,4))
+                 FROM delivery_allocations a WHERE a.requisition_item_id = ri.id) AS received_total
+         FROM requisition_items ri WHERE ri.id = :id'
+    );
+    $receiveRaceCheck->execute(['id' => $receiveRaceId]);
+    $receiveRaceRow = $receiveRaceCheck->fetch(PDO::FETCH_ASSOC);
+    $assert('delivery_concurrent_receiving_rechecks_committed_allocations_and_closes_demand',
+        $receiveRace['blocked'] && $receiveRace['exit'] === 0 && $receiveRace['output'] === 'DONE'
+        && $receiveRace['error'] === '' && $receiveRaceRow !== false
+        && $receiveRaceRow['status'] === 'delivered' && $receiveRaceRow['received_total'] === '2.0000'
+    );
+
     // Delivery-note confirmation is independent from physical receiving.
     $deliveryConfirmation = new \Procura\Receiving\DeliveryConfirmationService();
     $notificationRequired = false;
