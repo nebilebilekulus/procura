@@ -18,7 +18,7 @@ final class Database
             return false;
         }
         $driverCode = isset($exception->errorInfo[1]) ? (int) $exception->errorInfo[1] : 0;
-        return $exception->getCode() === '40001' || in_array($driverCode, [1205, 1213], true);
+        return (string) $exception->getCode() === '40001' || in_array($driverCode, [1205, 1213], true);
     }
 
     /** Small bounded jitter prevents competing transactions from immediately colliding again. */
