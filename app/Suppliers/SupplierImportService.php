@@ -320,16 +320,54 @@ final class SupplierImportService
             }
 
             $data = json_decode((string) $row['normalized_data'], true, 512, JSON_THROW_ON_ERROR);
-            if ($resolution === 'create_new') {
+            if ($resolution !== 'exclude') {
                 $pib = self::nullableDigits($data['PIB'] ?? null);
                 $registration = self::nullableDigits($data['Matični broj'] ?? null);
-                if ($pib === '0' || ($pib !== null && strlen($pib) !== 9)
+                if (($pib !== null && ($pib === '0' || strlen($pib) !== 9))
                     || ($registration !== null && strlen($registration) !== 8)) {
-                    throw new InvalidArgumentException('A row with PIB 0 cannot be imported as a regular supplier.');
+                    throw new InvalidArgumentException('Correct the legal identifiers in the workbook before resolving this row.');
                 }
                 if (trim((string) ($data['Naziv'] ?? '')) === '') {
                     throw new InvalidArgumentException('A supplier name is required.');
                 }
+
+                $batchRows = $db->prepare(
+                    'SELECT id, normalized_data FROM supplier_import_rows
+                     WHERE batch_id = :batch AND organization_id = :org AND id <> :row'
+                );
+                $batchRows->execute(['batch' => $batchId, 'org' => $organizationId, 'row' => $row['id']]);
+                foreach ($batchRows->fetchAll() as $otherRow) {
+                    $otherData = json_decode((string) $otherRow['normalized_data'], true, 512, JSON_THROW_ON_ERROR);
+                    $otherPib = self::nullableDigits($otherData['PIB'] ?? null);
+                    $otherRegistration = self::nullableDigits($otherData['Matični broj'] ?? null);
+                    if (($pib !== null && $pib !== '0' && $pib === $otherPib)
+                        || ($registration !== null && $registration === $otherRegistration)) {
+                        throw new InvalidArgumentException('This legal identifier appears more than once in the workbook. Exclude the duplicate row or correct the source file.');
+                    }
+                }
+
+                if ($pib !== null || $registration !== null) {
+                    $duplicates = $db->prepare(
+                        'SELECT id FROM suppliers
+                         WHERE organization_id = :org
+                           AND ((:pib_check IS NOT NULL AND pib = :pib_value)
+                             OR (:registration_check IS NOT NULL AND registration_number = :registration_value))
+                         LIMIT 10'
+                    );
+                    $duplicates->execute([
+                        'org' => $organizationId,
+                        'pib_check' => $pib, 'pib_value' => $pib,
+                        'registration_check' => $registration, 'registration_value' => $registration,
+                    ]);
+                    foreach ($duplicates->fetchAll(\\PDO::FETCH_COLUMN) as $duplicateId) {
+                        if ($resolution === 'create_new' || (string) $duplicateId !== (string) $supplierId) {
+                            throw new InvalidArgumentException('A PIB or registration number is already assigned to another supplier. Correct the source or choose the existing record.');
+                        }
+                    }
+                }
+            }
+            if ($resolution === 'create_new' && trim((string) ($data['Naziv'] ?? '')) === '') {
+                throw new InvalidArgumentException('A supplier name is required.');
             }
             if ($resolution === 'update_existing') {
                 $supplier = $db->prepare(
@@ -464,7 +502,7 @@ final class SupplierImportService
                     registration_number = COALESCE(:registration, registration_number),
                     jbkjs = COALESCE(:jbkjs, jbkjs),
                     vat_registered = COALESCE(:vat, vat_registered),
-                    is_customer = :customer,
+                    is_customer = COALESCE(:customer, is_customer),
                     is_supplier = 1,
                     name = :name,
                     email = COALESCE(:email, email),
@@ -491,10 +529,15 @@ final class SupplierImportService
                 $email = self::nullableTrim($data['Email'] ?? null);
                 $phone = self::nullableTrim($data['Telefon'] ?? null);
                 $address = self::nullableTrim($data['Adresa'] ?? null);
-                $customer = self::flag($data['Kupac'] ?? null) ?? 0;
+                $customer = self::flag($data['Kupac'] ?? null);
                 $vat = self::flag($data['U sistemu PDV'] ?? null);
                 $active = self::flag($data['Aktivan'] ?? null);
-                if ($name === '' || $active === null) {
+                if ($name === '' || $active === null
+                    || (function_exists('mb_strlen') ? mb_strlen($name, 'UTF-8') : strlen($name)) > 190
+                    || ($email !== null && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190))
+                    || ($phone !== null && mb_strlen($phone, 'UTF-8') > 80)
+                    || ($address !== null && mb_strlen($address, 'UTF-8') > 255)
+                    || ($jbkjs !== null && strlen($jbkjs) > 20)) {
                     throw new InvalidArgumentException('A row has missing or unrecognized required values. Correct the workbook and upload it again.');
                 }
                 if ($pib === '0') {
@@ -530,7 +573,7 @@ final class SupplierImportService
                     $insert->execute([
                         'id' => $supplierId, 'org' => $organizationId, 'pib' => $pib,
                         'registration' => $registration, 'jbkjs' => $jbkjs, 'vat' => $vat,
-                        'customer' => $customer, 'name' => $name, 'email' => $email,
+                        'customer' => $customer ?? 0, 'name' => $name, 'email' => $email,
                         'phone' => $phone, 'address' => $address, 'active' => $active,
                     ]);
                     AuditLogger::record(
@@ -555,8 +598,8 @@ final class SupplierImportService
                     );
                     $beforeQuery->execute(['id' => $supplierId, 'org' => $organizationId]);
                     $before = $beforeQuery->fetch();
-                    if (!$before) {
-                        throw new InvalidArgumentException('Target supplier no longer exists in this organization.');
+                    if (!$before || (int) $before['is_active'] !== 1) {
+                        throw new InvalidArgumentException('Target supplier is no longer active in this organization. Reload and review the batch.');
                     }
                     $update->execute([
                         'pib' => $pib, 'registration' => $registration, 'jbkjs' => $jbkjs,
