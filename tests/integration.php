@@ -1064,6 +1064,45 @@ try {
         ]],
         'Test porudžbenica'
     );
+
+    // A draft allocation reserves the full quantity before goods arrive.
+    $overAllocationRejected = false;
+    try {
+        $purchaseOrders->createDraft(
+            $membershipA, $organizationA, $supplierId,
+            [[
+                'product_id' => $productId, 'quantity' => '0.01', 'unit_id' => $unitId,
+                'allocations' => [[
+                    'requisition_item_id' => $createdRequisition['item_ids'][0], 'quantity' => '0.01',
+                ]],
+            ]],
+            'Must exceed remaining demand'
+        );
+    } catch (InvalidArgumentException) {
+        $overAllocationRejected = true;
+    }
+    $assert('purchase_order_draft_reservation_prevents_overallocation_before_receipt', $overAllocationRejected);
+
+    // markOrdered must enforce its permission in the service, not only in the HTTP route.
+    $removeManageForMarkOrdered = $db->prepare(
+        'DELETE rp FROM role_permissions rp
+         INNER JOIN permissions p ON p.id = rp.permission_id
+         WHERE rp.organization_id = :org AND rp.role_id = :role AND p.code = \'purchase_order.manage\''
+    );
+    $removeManageForMarkOrdered->execute(['org' => $organizationA, 'role' => $roleA]);
+    $markOrderedDeniedWithoutPermission = false;
+    try {
+        $purchaseOrders->markOrdered($membershipA, $organizationA, $draftOrder['purchase_order_id']);
+    } catch (RuntimeException) {
+        $markOrderedDeniedWithoutPermission = true;
+    }
+    $restoreManageForMarkOrdered = $db->prepare(
+        'INSERT INTO role_permissions (organization_id, role_id, permission_id)
+         SELECT :org, :role, id FROM permissions WHERE code = \'purchase_order.manage\''
+    );
+    $restoreManageForMarkOrdered->execute(['org' => $organizationA, 'role' => $roleA]);
+    $assert('purchase_order_mark_ordered_requires_manage_permission_at_service_layer', $markOrderedDeniedWithoutPermission);
+
     $removeManageForCreator = $db->prepare(
         'DELETE rp FROM role_permissions rp
          INNER JOIN permissions p ON p.id = rp.permission_id
