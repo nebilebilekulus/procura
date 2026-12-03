@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace Procura\\Suppliers;
+namespace Procura\Suppliers;
 
 /**
  * Deterministic, non-mutating matching rules for Octopus supplier imports.
