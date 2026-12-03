@@ -35,6 +35,7 @@ CREATE TABLE supplier_import_rows (
  normalized_data JSON NOT NULL,
  match_status VARCHAR(30) NOT NULL,
  match_method VARCHAR(40) NULL,
+ match_reason TEXT NULL,
  matched_supplier_id CHAR(36) NULL,
  resolution VARCHAR(30) NOT NULL DEFAULT 'pending',
  applied_supplier_id CHAR(36) NULL,
