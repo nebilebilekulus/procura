@@ -443,7 +443,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 $supplierOptions = '<option value="">Izaberi dobavljača</option>';
                 foreach ($supplierRows as $supplier) {
                     $selected = ($row['mapped_supplier_id'] ?? null) === $supplier['id'] ? ' selected' : '';
-                    $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . ((int) $supplier['is_active'] === 1 ? '' : ' (neaktivan)') . '</option>';
+                    $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . '</option>';
                 }
                 $resolved = (int) ($row['mapping_confirmed'] ?? 0) === 1;
                 $mapping = $resolved ? '<span class="status">Mapiranje potvrđeno</span>' : '';
