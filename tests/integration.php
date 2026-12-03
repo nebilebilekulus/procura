@@ -1592,6 +1592,7 @@ try {
     }
 
     // Exercise the complete staged supplier XLSX import against the isolated test database.
+    $productMappingCountBeforeSupplierImport = count($suppliers->listProductMappings($membershipA, $organizationA));
     $db->prepare('UPDATE suppliers SET pib = :pib WHERE id = :id AND organization_id = :org')
         ->execute(['pib' => '109876543', 'id' => $supplierId, 'org' => $organizationA]);
     $workbook = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
@@ -1664,6 +1665,8 @@ try {
         );
         $batchStatusQuery->execute(['id' => $supplierBatchId, 'org' => $organizationA]);
         $assert('supplier_xlsx_import_marks_batch_applied', $batchStatusQuery->fetchColumn() === 'applied');
+        $assert('supplier_xlsx_import_preserves_product_supplier_mappings',
+            count($suppliers->listProductMappings($membershipA, $organizationA)) === $productMappingCountBeforeSupplierImport);
     } finally {
         if (is_file($temporaryWorkbook)) {
             unlink($temporaryWorkbook);
