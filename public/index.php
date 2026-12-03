@@ -785,7 +785,8 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                 $supplierOptions = '<option value="">Izaberite postojećeg dobavljača</option>';
                 foreach ($supplierRows as $supplier) {
                     $selected = (string) ($row['matched_supplier_id'] ?? '') === (string) $supplier['id'] ? ' selected' : '';
-                    $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . '</option>';
+                    $inactiveLabel = (int) $supplier['is_active'] === 1 ? '' : ' (neaktivan)';
+                    $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . $inactiveLabel . '</option>';
                 }
                 $decision = Html::escape((string) $row['resolution']);
                 $decisionForm = '';
