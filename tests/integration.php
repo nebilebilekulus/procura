@@ -78,6 +78,40 @@ $assert('supplier_import_name_match_requires_manual_review', $supplierPreview[1]
     && $supplierPreview[1]['match_method'] === 'exact_name_candidate');
 $assert('supplier_import_zero_pib_requires_manual_review', $supplierPreview[2]['status'] === 'manual_review');
 $assert('supplier_import_excludes_non_supplier_rows', $supplierPreview[3]['status'] === 'excluded');
+$assert('supplier_import_uses_excel_row_numbers', $supplierPreview[0]['row'] === 2 && $supplierPreview[3]['row'] === 5);
+$registrationPreview = $supplierMatcher->preview([
+    ['Naziv' => 'Matched by MB', 'PIB' => '', 'Matični broj' => '12345678', 'Dobavljač' => 'Da'],
+], [
+    ['id' => 'supplier-mb-match', 'name' => 'Existing entity', 'pib' => null, 'registration_number' => '12345678'],
+]);
+$assert('supplier_import_matches_by_registration_number', $registrationPreview[0]['status'] === 'matched'
+    && $registrationPreview[0]['match_method'] === 'registration_number'
+    && $registrationPreview[0]['match_supplier_id'] === 'supplier-mb-match');
+$conflictPreview = $supplierMatcher->preview([
+    ['Naziv' => 'Conflicting identity', 'PIB' => '100000001', 'Matični broj' => '12345678', 'Dobavljač' => 'Da'],
+], [
+    ['id' => 'supplier-pib', 'name' => 'First entity', 'pib' => '100000001', 'registration_number' => null],
+    ['id' => 'supplier-mb', 'name' => 'Second entity', 'pib' => null, 'registration_number' => '12345678'],
+]);
+$assert('supplier_import_rejects_conflicting_legal_identifiers', $conflictPreview[0]['status'] === 'manual_review');
+$duplicateSourcePreview = $supplierMatcher->preview([
+    ['Naziv' => 'Duplicate A', 'PIB' => '100000001', 'Dobavljač' => 'Da'],
+    ['Naziv' => 'Duplicate B', 'PIB' => '100000001', 'Dobavljač' => 'Da'],
+], []);
+$assert('supplier_import_detects_duplicate_source_identifiers', $duplicateSourcePreview[0]['status'] === 'manual_review'
+    && $duplicateSourcePreview[1]['status'] === 'manual_review');
+$invalidIdentifierPreview = $supplierMatcher->preview([
+    ['Naziv' => 'Bad PIB', 'PIB' => '1234', 'Dobavljač' => 'Da'],
+], []);
+$assert('supplier_import_rejects_malformed_legal_identifier', $invalidIdentifierPreview[0]['status'] === 'manual_review');
+$scriptMatchPreview = $supplierMatcher->preview([
+    ['Naziv' => 'Џонини', 'PIB' => '', 'Dobavljač' => 'Da'],
+], [
+    ['id' => 'supplier-cyrillic-name', 'name' => 'Džonini', 'pib' => null, 'registration_number' => null],
+]);
+$assert('supplier_import_normalizes_serbian_cyrillic_names', $scriptMatchPreview[0]['status'] === 'manual_review'
+    && $scriptMatchPreview[0]['match_method'] === 'exact_name_candidate');
+
 
 
 $outOfScopeSchemaTables = [
