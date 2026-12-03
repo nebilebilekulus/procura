@@ -381,7 +381,7 @@ final class SupplierImportService
             if ($resolution === 'update_existing') {
                 $supplier = $db->prepare(
                     'SELECT id FROM suppliers
-                     WHERE id = :id AND organization_id = :org AND is_active = 1'
+                     WHERE id = :id AND organization_id = :org'
                 );
                 $supplier->execute(['id' => $supplierId, 'org' => $organizationId]);
                 if ($supplier->fetchColumn() === false) {
@@ -628,8 +628,8 @@ final class SupplierImportService
                     );
                     $beforeQuery->execute(['id' => $supplierId, 'org' => $organizationId]);
                     $before = $beforeQuery->fetch();
-                    if (!$before || (int) $before['is_active'] !== 1) {
-                        throw new InvalidArgumentException('Target supplier is no longer active in this organization. Reload and review the batch.');
+                    if (!$before) {
+                        throw new InvalidArgumentException('Target supplier no longer exists in this organization. Reload and review the batch.');
                     }
                     if ($pib !== null || $registration !== null) {
                         $duplicate = $db->prepare(
