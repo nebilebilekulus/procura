@@ -182,3 +182,13 @@ Verified on the feature branch with two independent PHP processes and database c
 - Destination authorization: direct `receive()` calls must enforce access to every destination location, matching the receivable worklist filter; access to the physical receiving location alone is insufficient.
 
 The verified integration suite reported 136 passed and 0 failed on PHP 8.4 and PHP 8.5. This does not cover every possible deadlock ordering or client retry/idempotency scenario.
+
+
+## Idempotent receiving and transaction retry (migration 0018)
+
+- Apply migration 0018 only after verifying the isolated test schema and migration ledger.
+- Every receiving form submits a fresh 64-character random idempotency key. A browser/network retry of the same form must return the original delivery ID without creating a second delivery.
+- Reusing the same key with changed order, location, lines, quantities, allocations, delivery number, received-at value or note must be rejected.
+- Different forms/receipts use different keys; supplier delivery-note numbers are not assumed globally unique.
+- InnoDB deadlocks (1213 / SQLSTATE 40001) and lock-wait timeouts (1205) roll back and retry the entire transaction at most twice after the initial attempt. All other exceptions fail immediately.
+- Verify duplicate-key replay, changed-payload rejection, bounded retry classification and the two-process duplicate-requisition test against MariaDB.
