@@ -622,7 +622,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         }
         $supplierTable = '';
         foreach ($supplierRows as $supplier) {
-            $supplierTable .= '<tr><td>' . Html::escape((string) $supplier['name']) . '</td><td>' . Html::escape((string) ($supplier['code'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['contact_name'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['phone'] ?? '—')) . '</td><td>' . Html::escape((string) $supplier['currency']) . '</td></tr>';
+            $supplierTable .= '<tr><td>' . Html::escape((string) $supplier['name']) . '</td><td>' . Html::escape((string) ($supplier['pib'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['registration_number'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['jbkjs'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['contact_name'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['phone'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['email'] ?? '—')) . '</td><td>' . ((int) ($supplier['is_customer'] ?? 0) === 1 ? 'Da' : 'Ne') . '</td><td>' . (($supplier['vat_registered'] ?? null) === null ? '—' : ((int) $supplier['vat_registered'] === 1 ? 'Da' : 'Ne')) . '</td><td>' . Html::escape((string) $supplier['currency']) . '</td></tr>';
         }
         $mappingTable = '';
         foreach ($mappings as $mapping) {
@@ -635,7 +635,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         if (isset($_GET['mapping_deactivated'])) { $notice = '<p class="notice">Veza je deaktivirana.</p>'; }
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Dobavljači i veze proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/supplier-import">Uvoz dobavljača</a> · <a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $supplierForm . $mappingForm .
-            '<section class="panel"><h2>Aktivni dobavljači (' . count($supplierRows) . ')</h2><table><thead><tr><th>Naziv</th><th>Šifra</th><th>Kontakt</th><th>Telefon</th><th>Valuta</th></tr></thead><tbody>' . ($supplierTable ?: '<tr><td colspan="5">Nema dobavljača.</td></tr>') . '</tbody></table></section>' .
+            '<section class="panel"><h2>Aktivni dobavljači (' . count($supplierRows) . ')</h2><table><thead><tr><th>Naziv</th><th>PIB</th><th>Matični broj</th><th>JBKJS</th><th>Kontakt</th><th>Telefon</th><th>Email</th><th>Kupac</th><th>PDV</th><th>Valuta</th></tr></thead><tbody>' . ($supplierTable ?: '<tr><td colspan="10">Nema dobavljača.</td></tr>') . '</tbody></table></section>' .
             '<section class="panel"><h2>Veze proizvoda i dobavljača (' . count($mappings) . ')</h2><table><thead><tr><th>Proizvod</th><th>Dobavljač</th><th>Šifra dobavljača</th><th>Pakovanje</th><th>Preferirani</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . ($mappingTable ?: '<tr><td colspan="7">Nema veza.</td></tr>') . '</tbody></table></section>';
         renderPage('Dobavljači', $content, true);
     }
