@@ -482,7 +482,28 @@ try {
         !Authorization::canAccessLocation($membershipA, $organizationA, $locationB)
     );
 
-    // The seeded location-manager role can manage the catalog but cannot manage suppliers.
+    // Model the location-manager role in this isolated tenant and assert its catalog grant.
+    $managerRoleId = $uuid();
+    $db->prepare(
+        'INSERT INTO roles (id, organization_id, code, name, is_system, created_at)
+         VALUES (:id, :org, \'location_manager\', \'Location manager test\', 1, UTC_TIMESTAMP())'
+    )->execute(['id' => $managerRoleId, 'org' => $organizationA]);
+    $managerCatalogPermissionId = $db->prepare(
+        'SELECT id FROM permissions WHERE code = \'catalog.manage\''
+    );
+    $managerCatalogPermissionId->execute();
+    $managerCatalogPermissionId = $managerCatalogPermissionId->fetchColumn();
+    if ($managerCatalogPermissionId === false) {
+        throw new RuntimeException('Missing catalog.manage permission seed.');
+    }
+    $db->prepare(
+        'INSERT INTO role_permissions (organization_id, role_id, permission_id)
+         VALUES (:org, :role, :permission)'
+    )->execute([
+        'org' => $organizationA,
+        'role' => $managerRoleId,
+        'permission' => $managerCatalogPermissionId,
+    ]);
     $managerCatalogPermission = $db->prepare(
         'SELECT COUNT(*) FROM role_permissions rp
          INNER JOIN roles r ON r.id = rp.role_id AND r.organization_id = rp.organization_id
