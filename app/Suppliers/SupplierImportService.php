@@ -397,11 +397,18 @@ final class SupplierImportService
                 'id' => $row['id'],
                 'org' => $organizationId,
             ]);
+            $pendingQuery = $db->prepare(
+                'SELECT COUNT(*) FROM supplier_import_rows
+                 WHERE batch_id = :batch AND organization_id = :org AND resolution = \'pending\''
+            );
+            $pendingQuery->execute(['batch' => $batchId, 'org' => $organizationId]);
+            $pendingCount = (int) $pendingQuery->fetchColumn();
             $db->prepare(
                 'UPDATE supplier_import_batches SET version = version + 1,
-                 status = \'validated\', approved_version = NULL, approved_at = NULL
+                 manual_review_rows = :pending, status = \'validated\',
+                 approved_version = NULL, approved_at = NULL
                  WHERE id = :id AND organization_id = :org'
-            )->execute(['id' => $batchId, 'org' => $organizationId]);
+            )->execute(['pending' => $pendingCount, 'id' => $batchId, 'org' => $organizationId]);
             AuditLogger::record(
                 $organizationId, $membershipId, 'supplier.import.row_resolved',
                 'supplier_import_batch', $batchId, null,
@@ -614,6 +621,13 @@ final class SupplierImportService
                         'email' => $email, 'phone' => $phone, 'address' => $address,
                         'active' => $active, 'id' => $supplierId, 'org' => $organizationId,
                     ]);
+                    if ($active === 0) {
+                        $db->prepare(
+                            'UPDATE product_suppliers
+                             SET is_active = 0, is_preferred = 0, updated_at = UTC_TIMESTAMP()
+                             WHERE supplier_id = :supplier AND organization_id = :org'
+                        )->execute(['supplier' => $supplierId, 'org' => $organizationId]);
+                    }
                     AuditLogger::record(
                         $organizationId, $membershipId, 'supplier.updated_from_import',
                         'supplier', $supplierId, $before,
