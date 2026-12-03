@@ -170,3 +170,15 @@ Verify:
 ## PR #12 release evidence
 
 The recorded feature-branch head `b713766cb977269adc3672c6015a714b19963b95` passed the GitHub Actions CI runs on PHP 8.4 and PHP 8.5; latest recorded run: [47153103603](https://github.com/nebilebilekulus/procura/actions/runs/47153103603). Re-check CI against the exact head SHA before merge. CI does not replace production backup/restore rehearsal, migration execution, live data reconciliation or user acceptance.
+
+## Functional concurrency review (2026-12-04)
+
+Verified on the feature branch with two independent PHP processes and database connections:
+
+- Concurrent reservation: one transaction holds the requisition-item lock, another attempts a reservation, and the first commits the full quantity. The waiting reservation must reject the excess quantity.
+- Concurrent cancellation: while cancellation waits on the requisition-item lock, another sent purchase order is committed. Cancellation must preserve `ordered_pending_delivery` while that other sent allocation remains active.
+- Cancellation with a surviving draft: cancelling the last sent order returns demand to `requested`; a draft reservation does not count as a sent order. The draft can subsequently be marked ordered.
+- Concurrent receiving: while one receipt waits on the requisition-item lock, a receipt allocated to another purchase order is committed. The waiting receipt must see the committed allocation and close demand only when total received equals requested quantity.
+- Destination authorization: direct `receive()` calls must enforce access to every destination location, matching the receivable worklist filter; access to the physical receiving location alone is insufficient.
+
+The verified integration suite reported 136 passed and 0 failed on PHP 8.4 and PHP 8.5. This does not cover every possible deadlock ordering or client retry/idempotency scenario.
