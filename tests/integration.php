@@ -1286,6 +1286,35 @@ try {
     );
 
     $deliveries = new DeliveryService();
+    // Direct receive calls must enforce the same destination-location boundary
+    // as listReceivable(), not merely access to the physical receiving location.
+    $db->prepare('UPDATE memberships SET location_access_scope = \'assigned\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationC, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $hiddenCrossLocationReceivable = $deliveries->listReceivable($membershipA, $organizationA) === [];
+    $directCrossLocationReceiveDenied = false;
+    try {
+        $deliveries->receive(
+            $membershipA, $organizationA, $draftOrder['purchase_order_id'], $locationA,
+            [[
+                'purchase_order_item_id' => $draftOrder['item_ids'][0],
+                'received_quantity' => '0.1',
+                'unit_id' => $unitId,
+                'allocations' => [['requisition_item_id' => $createdRequisition['item_ids'][0], 'quantity' => '0.1']],
+            ]],
+            'OUT-OF-SCOPE-RECEIPT'
+        );
+    } catch (RuntimeException) {
+        $directCrossLocationReceiveDenied = true;
+    }
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationA, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $db->prepare('UPDATE memberships SET location_access_scope = \'all\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $assert('delivery_receive_enforces_destination_location_access',
+        $hiddenCrossLocationReceivable && $directCrossLocationReceiveDenied
+    );
     $receivableOrders = $deliveries->listReceivable($membershipA, $organizationA);
     $receivableLine = $receivableOrders[0]['items'][0] ?? null;
     $assert(
