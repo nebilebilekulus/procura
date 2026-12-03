@@ -388,7 +388,7 @@ final class PurchaseOrderService
                          INNER JOIN purchase_orders po
                            ON po.id = poi.purchase_order_id AND po.organization_id = poi.organization_id
                          WHERE poa.requisition_item_id = :item AND poa.organization_id = :org
-                           AND po.id <> :cancelled_po AND po.status <> \'cancelled\''
+                           AND po.id <> :cancelled_po AND po.status IN (\'ordered\', \'partially_received\')'
                     );
                     $remainingQuery->execute([
                         'item' => $line['item_id'], 'org' => $organizationId,
