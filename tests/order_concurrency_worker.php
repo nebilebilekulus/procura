@@ -1,14 +1,14 @@
 <?php
 declare(strict_types=1);
 
-use Procura\\Core\\Database;
-use Procura\\Purchasing\\PurchaseOrderService;
-use Procura\\Receiving\\DeliveryService;
+use Procura\Core\Database;
+use Procura\Purchasing\PurchaseOrderService;
+use Procura\Receiving\DeliveryService;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
 if ($argc !== 11) {
-    fwrite(STDERR, "Expected mode, membership, organization, order, location, demand, PO item, unit, quantity and ready-file arguments.\\n");
+    fwrite(STDERR, "Expected mode, membership, organization, order, location, demand, PO item, unit, quantity and ready-file arguments.\n");
     exit(2);
 }
 
@@ -39,9 +39,9 @@ try {
     } else {
         throw new InvalidArgumentException('Unknown concurrency test mode.');
     }
-    echo "DONE\\n";
+    echo "DONE\n";
     exit(0);
 } catch (Throwable $exception) {
-    fwrite(STDERR, get_class($exception) . ': ' . $exception->getMessage() . "\\n");
+    fwrite(STDERR, get_class($exception) . ': ' . $exception->getMessage() . "\n");
     exit(2);
 }
