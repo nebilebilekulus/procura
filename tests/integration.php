@@ -65,7 +65,7 @@ $supplierMatcher = new \Procura\Suppliers\SupplierImportMatcher();
 $supplierPreview = $supplierMatcher->preview([
     ['Naziv' => 'METRO', 'PIB' => '100000001', 'Dobavljač' => 'Da'],
     ['Naziv' => 'Existing by name', 'PIB' => '', 'Dobavljač' => 'Da'],
-    ['Naziv' => 'Lokal', 'PIB' => '0', 'Dobavljač' => 'Da'],
+    ['Naziv' => 'Lokal', 'PIB' => '000000000', 'Dobavljač' => 'Da'],
     ['Naziv' => 'Not a supplier', 'PIB' => '100000002', 'Dobavljač' => 'Ne'],
 ], [
     ['id' => 'supplier-pib-match', 'name' => 'Metro Cash & Carry', 'pib' => '100000001', 'registration_number' => null],
@@ -77,6 +77,7 @@ $assert('supplier_import_matches_by_pib_first', $supplierPreview[0]['status'] ==
 $assert('supplier_import_name_match_requires_manual_review', $supplierPreview[1]['status'] === 'manual_review'
     && $supplierPreview[1]['match_method'] === 'exact_name_candidate');
 $assert('supplier_import_zero_pib_requires_manual_review', $supplierPreview[2]['status'] === 'manual_review');
+$assert('supplier_import_zero_padded_pib_requires_manual_review', $supplierPreview[2]['reason'] === 'PIB is zero; do not import as a regular legal supplier.');
 $assert('supplier_import_excludes_non_supplier_rows', $supplierPreview[3]['status'] === 'excluded');
 $assert('supplier_import_uses_excel_row_numbers', $supplierPreview[0]['row'] === 2 && $supplierPreview[3]['row'] === 5);
 $registrationPreview = $supplierMatcher->preview([
