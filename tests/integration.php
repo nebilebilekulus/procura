@@ -482,6 +482,17 @@ try {
         !Authorization::canAccessLocation($membershipA, $organizationA, $locationB)
     );
 
+    // The seeded location-manager role can manage the catalog but cannot manage suppliers.
+    $managerCatalogPermission = $db->prepare(
+        'SELECT COUNT(*) FROM role_permissions rp
+         INNER JOIN roles r ON r.id = rp.role_id AND r.organization_id = rp.organization_id
+         INNER JOIN permissions p ON p.id = rp.permission_id
+         WHERE r.organization_id = :organization_id
+           AND r.code = \'location_manager\' AND p.code = \'catalog.manage\''
+    );
+    $managerCatalogPermission->execute(['organization_id' => $organizationA]);
+    $assert('location_manager_can_manage_product_catalog', (int) $managerCatalogPermission->fetchColumn() === 1);
+
     // Catalog and supplier services enforce tenant scope and audit writes.
     foreach (['catalog.view', 'catalog.manage', 'supplier.view', 'supplier.manage'] as $code) {
         // Permission codes are global and may already exist from the pilot seed.
