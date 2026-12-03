@@ -34,7 +34,7 @@ try {
                     'quantity' => $quantity,
                 ]],
             ]],
-            'CONCURRENT-' . strtoupper(bin2hex(random_bytes(3)))
+            'CONCURRENT-' . strtoupper(bin2hex(random_bytes(3))), null, null, bin2hex(random_bytes(32))
         );
     } else {
         throw new InvalidArgumentException('Unknown concurrency test mode.');
