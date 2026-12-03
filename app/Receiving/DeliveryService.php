@@ -44,6 +44,9 @@ final class DeliveryService
         $receivedAt = self::dateTime($receivedAt);
 
         $db = Database::connection();
+        // Receiving recalculates cumulative receipt totals after locking demand
+        // rows; READ COMMITTED prevents a stale snapshot after waiting on another PO.
+        $db->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         $db->beginTransaction();
         try {
             $poQuery = $db->prepare(
