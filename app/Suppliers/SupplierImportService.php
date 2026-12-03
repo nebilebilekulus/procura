@@ -169,9 +169,9 @@ final class SupplierImportService
                     'INSERT INTO supplier_import_rows
                      (id, organization_id, batch_id, source_sheet, source_row_number,
                       original_data, normalized_data, match_status, match_method,
-                      matched_supplier_id, resolution, created_at)
+                      matched_supplier_id, match_reason, resolution, created_at)
                      VALUES (:id, :org, :batch, :sheet, :row, :original, :normalized,
-                             :match_status, :match_method, :matched_supplier_id, :resolution, UTC_TIMESTAMP())'
+                             :match_status, :match_method, :matched_supplier_id, :match_reason, :resolution, UTC_TIMESTAMP())'
                 );
                 $counts = ['matched' => 0, 'new_candidate' => 0, 'manual_review' => 0, 'excluded' => 0];
                 foreach ($sourceRows as $index => $source) {
@@ -194,6 +194,7 @@ final class SupplierImportService
                         'match_status' => $match['status'],
                         'match_method' => $match['match_method'],
                         'matched_supplier_id' => $match['match_supplier_id'],
+                        'match_reason' => $match['reason'],
                         'resolution' => $resolution,
                     ]);
                 }
@@ -265,7 +266,7 @@ final class SupplierImportService
 
         $rows = $db->prepare(
             'SELECT source_row_number, original_data, normalized_data, match_status,
-                    match_method, matched_supplier_id, resolution, applied_supplier_id
+                    match_method, matched_supplier_id, match_reason, resolution, applied_supplier_id
              FROM supplier_import_rows
              WHERE batch_id = :batch AND organization_id = :org
              ORDER BY source_row_number ASC LIMIT 500'
