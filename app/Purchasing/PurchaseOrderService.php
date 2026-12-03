@@ -193,9 +193,7 @@ final class PurchaseOrderService
     /** Confirm the order was sent; only this advances allocated demand to ordered-pending. */
     public function markOrdered(string $membershipId, string $organizationId, string $purchaseOrderId): void
     {
-        if (!Authorization::isActiveMembership($membershipId, $organizationId)) {
-            throw new RuntimeException('Active organization membership is required.');
-        }
+        $this->authorize($membershipId, $organizationId, 'purchase_order.manage');
         $db = Database::connection();
         $db->beginTransaction();
         try {
