@@ -359,7 +359,7 @@ final class SupplierImportService
                         'pib_check' => $pib, 'pib_value' => $pib,
                         'registration_check' => $registration, 'registration_value' => $registration,
                     ]);
-                    foreach ($duplicates->fetchAll(\\PDO::FETCH_COLUMN) as $duplicateId) {
+                    foreach ($duplicates->fetchAll(\PDO::FETCH_COLUMN) as $duplicateId) {
                         if ($resolution === 'create_new' || (string) $duplicateId !== (string) $supplierId) {
                             throw new InvalidArgumentException('A PIB or registration number is already assigned to another supplier. Correct the source or choose the existing record.');
                         }
