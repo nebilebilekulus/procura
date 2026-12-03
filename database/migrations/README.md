@@ -37,3 +37,10 @@ Migration files are immutable after application. If an applied migration needs c
 ### Hosting limitation
 
 The repository migration runner is CLI-only. A cPanel/phpMyAdmin-only deployment without SSH or another approved CLI execution path cannot safely be assumed to run it. Do not paste migration SQL manually into phpMyAdmin as a substitute for the runner unless a separately reviewed, checksum-safe web/hosting procedure is added and explicitly approved. Resolve the execution path before scheduling production deployment.
+
+
+## Receiving idempotency (PR #12 follow-up)
+
+- `0018_delivery_idempotency.sql` adds a nullable 64-character request key and payload fingerprint to deliveries, unique per organization, purchase order and receiving membership.
+- Existing delivery rows remain valid with NULL keys. New application receipts require a key.
+- The key is generated per receiving form and retained across a browser/network retry. It is not derived from the supplier's delivery-note number.
