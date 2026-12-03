@@ -1366,6 +1366,73 @@ try {
         && (string) $completedWorklistLine['received_quantity'] === '3.7500'
     );
 
+    // A single purchase-order line can aggregate demand from several locations,
+    // while one demand line can be split across multiple purchase orders.
+    $splitDemandA = $requisitions->create(
+        $membershipA, $organizationA, $locationA,
+        [['product_id' => $productId, 'quantity' => '2', 'unit_id' => $unitId]],
+        'Split allocation fixture A'
+    );
+    $splitDemandC = $requisitions->create(
+        $membershipA, $organizationA, $locationC,
+        [['product_id' => $productId, 'quantity' => '3', 'unit_id' => $unitId]],
+        'Split allocation fixture C'
+    );
+    $splitPoOne = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $productId, 'quantity' => '1.25', 'unit_id' => $unitId,
+            'allocations' => [[
+                'requisition_item_id' => $splitDemandA['item_ids'][0], 'quantity' => '1.25',
+            ]],
+        ]],
+        'Split demand first order'
+    );
+    $splitPoTwo = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $productId, 'quantity' => '3.75', 'unit_id' => $unitId,
+            'allocations' => [
+                ['requisition_item_id' => $splitDemandA['item_ids'][0], 'quantity' => '0.75'],
+                ['requisition_item_id' => $splitDemandC['item_ids'][0], 'quantity' => '3'],
+            ],
+        ]],
+        'Combined demand second order'
+    );
+    $splitWorklist = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $splitLineA = array_values(array_filter(
+        $splitWorklist, static fn (array $row): bool => $row['item_id'] === $splitDemandA['item_ids'][0]
+    ))[0] ?? null;
+    $splitLineC = array_values(array_filter(
+        $splitWorklist, static fn (array $row): bool => $row['item_id'] === $splitDemandC['item_ids'][0]
+    ))[0] ?? null;
+    $assert(
+        'purchase_order_allocations_support_split_demand_and_multi_demand_lines',
+        $splitLineA !== null && $splitLineC !== null
+        && (string) $splitLineA['draft_quantity'] === '2.0000'
+        && (string) $splitLineA['remaining_quantity'] === '0.0000'
+        && (string) $splitLineC['draft_quantity'] === '3.0000'
+        && (string) $splitLineC['remaining_quantity'] === '0.0000'
+    );
+    $splitOverAllocationRejected = false;
+    try {
+        $purchaseOrders->createDraft(
+            $membershipA, $organizationA, $supplierId,
+            [[
+                'product_id' => $productId, 'quantity' => '0.01', 'unit_id' => $unitId,
+                'allocations' => [[
+                    'requisition_item_id' => $splitDemandA['item_ids'][0], 'quantity' => '0.01',
+                ]],
+            ]],
+            'Must exceed split demand'
+        );
+    } catch (InvalidArgumentException) {
+        $splitOverAllocationRejected = true;
+    }
+    $assert('purchase_order_cumulative_reservation_prevents_overallocation_across_orders', $splitOverAllocationRejected);
+    $purchaseOrders->cancel($membershipA, $organizationA, $splitPoOne['purchase_order_id']);
+    $purchaseOrders->cancel($membershipA, $organizationA, $splitPoTwo['purchase_order_id']);
+
     // Delivery-note confirmation is independent from physical receiving.
     $deliveryConfirmation = new \Procura\Receiving\DeliveryConfirmationService();
     $notificationRequired = false;
