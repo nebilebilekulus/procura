@@ -71,7 +71,7 @@ final class SupplierImportService
                 $normalizedHeader = self::headerKey($label);
                 $column = $headerMap[$normalizedHeader] ?? null;
                 if ($column === null && $key === 'vat_registered') {
-                    $column = $headerMap['usistemupdvau'] ?? null;
+                    $column = $headerMap['usistemupdva'] ?? $headerMap['usistemupdvau'] ?? null;
                 }
                 if ($column === null) {
                     throw new InvalidArgumentException('Missing required supplier column: ' . $label);
@@ -126,6 +126,13 @@ final class SupplierImportService
             $matches = (new SupplierImportMatcher())->preview($matcherRows, $existing);
             foreach ($matches as $index => &$match) {
                 $match['row'] = $sourceRows[$index]['source_row_number'];
+                if (!in_array(mb_strtolower(trim((string) ($sourceRows[$index]['normalized_data']['Dobavljač'] ?? '')), 'UTF-8'), ['da', 'yes', '1', 'true'], true)
+                    && !in_array(mb_strtolower(trim((string) ($sourceRows[$index]['normalized_data']['Dobavljač'] ?? '')), 'UTF-8'), ['ne', 'no', '0', 'false'], true)) {
+                    $match['status'] = 'manual_review';
+                    $match['reason'] = 'Supplier flag is missing or unrecognized.';
+                    $match['match_supplier_id'] = null;
+                    $match['match_method'] = null;
+                }
                 if ($match['status'] === 'matched') {
                     foreach ($existing as $supplier) {
                         if ((string) $supplier['id'] === (string) $match['match_supplier_id']
@@ -314,7 +321,10 @@ final class SupplierImportService
 
             $data = json_decode((string) $row['normalized_data'], true, 512, JSON_THROW_ON_ERROR);
             if ($resolution === 'create_new') {
-                if (self::digits($data['PIB'] ?? '') === '0') {
+                $pib = self::nullableDigits($data['PIB'] ?? null);
+                $registration = self::nullableDigits($data['Matični broj'] ?? null);
+                if ($pib === '0' || ($pib !== null && strlen($pib) !== 9)
+                    || ($registration !== null && strlen($registration) !== 8)) {
                     throw new InvalidArgumentException('A row with PIB 0 cannot be imported as a regular supplier.');
                 }
                 if (trim((string) ($data['Naziv'] ?? '')) === '') {
@@ -481,10 +491,10 @@ final class SupplierImportService
                 $email = self::nullableTrim($data['Email'] ?? null);
                 $phone = self::nullableTrim($data['Telefon'] ?? null);
                 $address = self::nullableTrim($data['Adresa'] ?? null);
-                $customer = self::flag($data['Kupac'] ?? null);
+                $customer = self::flag($data['Kupac'] ?? null) ?? 0;
                 $vat = self::flag($data['U sistemu PDV'] ?? null);
                 $active = self::flag($data['Aktivan'] ?? null);
-                if ($name === '' || $active === null || $customer === null || $vat === null) {
+                if ($name === '' || $active === null) {
                     throw new InvalidArgumentException('A row has missing or unrecognized required values. Correct the workbook and upload it again.');
                 }
                 if ($pib === '0') {
@@ -496,14 +506,14 @@ final class SupplierImportService
                         $duplicate = $db->prepare(
                             'SELECT id FROM suppliers
                              WHERE organization_id = :org
-                               AND ((:pib IS NOT NULL AND pib = :pib)
-                                 OR (:registration IS NOT NULL AND registration_number = :registration))
+                               AND ((:pib_check IS NOT NULL AND pib = :pib_value)
+                                 OR (:registration_check IS NOT NULL AND registration_number = :registration_value))
                              LIMIT 1 FOR UPDATE'
                         );
                         $duplicate->execute([
                             'org' => $organizationId,
-                            'pib' => $pib,
-                            'registration' => $registration,
+                            'pib_check' => $pib, 'pib_value' => $pib,
+                            'registration_check' => $registration, 'registration_value' => $registration,
                         ]);
                         if ($duplicate->fetchColumn() !== false) {
                             throw new InvalidArgumentException('A supplier with this PIB or registration number now exists. Review the batch again; no rows were applied.');
@@ -524,6 +534,9 @@ final class SupplierImportService
                          'vat_registered' => $vat, 'is_active' => $active]
                     );
                 } elseif ($row['resolution'] === 'update_existing') {
+                    if (($pib !== null && strlen($pib) !== 9) || ($registration !== null && strlen($registration) !== 8)) {
+                        throw new InvalidArgumentException('A legal identifier has an invalid length. Correct the workbook before applying.');
+                    }
                     $supplierId = (string) ($row['matched_supplier_id'] ?? '');
                     if ($supplierId === '') {
                         throw new InvalidArgumentException('An update decision is missing its target supplier.');
