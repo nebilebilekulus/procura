@@ -15,6 +15,8 @@ use Throwable;
 
 final class PurchaseOrderService
 {
+    private int $deadlockRetryDepth = 0;
+
     /**
      * Each PO line is allocated in full to location demand. A draft does not
      * change requisition status; only markOrdered() commits the demand state.
@@ -191,6 +193,15 @@ final class PurchaseOrderService
             return ['purchase_order_id' => $poId, 'order_number' => $poNumber, 'item_ids' => $poItemIds];
         } catch (Throwable $exception) {
             if ($db->inTransaction()) { $db->rollBack(); }
+            if (Database::isRetryableTransactionError($exception) && $this->deadlockRetryDepth < 2) {
+                $this->deadlockRetryDepth++;
+                Database::pauseBeforeTransactionRetry($this->deadlockRetryDepth);
+                try {
+                    return $this->createDraft($membershipId, $organizationId, $supplierId, $items, $note, $expectedDeliveryAt);
+                } finally {
+                    $this->deadlockRetryDepth--;
+                }
+            }
             throw $exception;
         }
     }
@@ -424,6 +435,16 @@ final class PurchaseOrderService
             $db->commit();
         } catch (Throwable $exception) {
             if ($db->inTransaction()) { $db->rollBack(); }
+            if (Database::isRetryableTransactionError($exception) && $this->deadlockRetryDepth < 2) {
+                $this->deadlockRetryDepth++;
+                Database::pauseBeforeTransactionRetry($this->deadlockRetryDepth);
+                try {
+                    $this->cancel($membershipId, $organizationId, $purchaseOrderId);
+                    return;
+                } finally {
+                    $this->deadlockRetryDepth--;
+                }
+            }
             throw $exception;
         }
     }
