@@ -805,20 +805,26 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                         <select name="supplier_id">' . $supplierOptions . '</select>
                         <button class="inline" type="submit">Sačuvaj odluku</button></form>';
                 }
-                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td>' . Html::escape((string) ($data['Naziv'] ?? '')) .
-                    '</td><td>' . Html::escape((string) ($data['PIB'] ?? '')) .
-                    '</td><td>' . Html::escape((string) ($data['Matični broj'] ?? '')) .
+                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td><strong>' . Html::escape((string) ($data['Naziv'] ?? '')) .
+                    '</strong><br><small>' . Html::escape((string) ($data['Adresa'] ?? '')) . '</small></td><td>PIB: ' . Html::escape((string) ($data['PIB'] ?? '')) .
+                    '<br>MB: ' . Html::escape((string) ($data['Matični broj'] ?? '')) .
+                    '<br>JBKJS: ' . Html::escape((string) ($data['JBKJS'] ?? '')) .
+                    '</td><td>Telefon: ' . Html::escape((string) ($data['Telefon'] ?? '')) .
+                    '<br>Email: ' . Html::escape((string) ($data['Email'] ?? '')) .
+                    '</td><td>Kupac: ' . Html::escape((string) ($data['Kupac'] ?? '')) .
+                    '<br>PDV: ' . Html::escape((string) ($data['U sistemu PDV'] ?? '')) .
+                    '<br>Aktivan: ' . Html::escape((string) ($data['Aktivan'] ?? '')) .
                     '</td><td>' . Html::escape($statusLabels[(string) $row['match_status']] ?? (string) $row['match_status']) .
                     '</td><td>' . Html::escape((string) $row['match_method']) .
-                    '</td><td>' . Html::escape((string) ($row['match_reason'] ?? '')) .
-                    '</td><td>' . $decision . '</td><td>' . $decisionForm . '</td></tr>';
+                    '<br><small>' . Html::escape((string) ($row['match_reason'] ?? '')) . '</small></td>' .
+                    '<td>' . $decision . '</td><td>' . $decisionForm . '</td></tr>';
             }
             $previewHtml = '<section class="panel"><h2>Pregled uvoza: ' . Html::escape((string) $preview['source_filename']) . '</h2>
                 <p>Ukupno: ' . (int) $preview['total_rows'] . ' · Poklopljeni: ' . (int) $preview['matched_rows'] .
                 ' · Novi kandidati: ' . (int) $preview['new_rows'] . ' · Ručna provera: ' . (int) $preview['manual_review_rows'] .
                 ' · Izuzeti: ' . (int) $preview['excluded_rows'] . '</p>
                 <p>Poklapanje po PIB-u ili matičnom broju zadržava postojeći ID. Naziv sam po sebi nikada ne spaja zapise automatski. Redovi sa PIB-om 0 ne mogu se uvesti kao novi dobavljači; mogu se izuzeti ili ručno povezati sa postojećim zapisom. Pregled ne menja aktivni registar.</p>
-                <table><thead><tr><th>Excel red</th><th>Naziv</th><th>PIB</th><th>Matični broj</th><th>Rezultat</th><th>Metod</th><th>Obrazloženje</th><th>Odluka</th><th>Ručno rešavanje</th></tr></thead><tbody>' . ($rowsHtml ?: '<tr><td colspan="9">Nema redova.</td></tr>') . '</tbody></table></section>';
+                <table><thead><tr><th>Excel red</th><th>Dobavljač i adresa</th><th>Pravni identifikatori</th><th>Kontakt</th><th>Uloge i status</th><th>Rezultat</th><th>Metod / obrazloženje</th><th>Odluka</th><th>Ručno rešavanje</th></tr></thead><tbody>' . ($rowsHtml ?: '<tr><td colspan="9">Nema redova.</td></tr>') . '</tbody></table></section>';
 
             if ($preview['status'] === 'validated') {
                 $batchControls = '<section class="panel"><h3>Odobravanje</h3><p>Odobrava se tačno verzija ' . (int) $preview['version'] . '. Sve ručne provere moraju biti rešene pre odobravanja.</p>
