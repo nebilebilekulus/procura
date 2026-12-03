@@ -325,6 +325,9 @@ final class PurchaseOrderService
             throw new RuntimeException('Active organization membership is required.');
         }
         $db = Database::connection();
+        // Cancellation rechecks remaining reservations after locking demand rows.
+        // Use a fresh committed view if another order commits while this waits.
+        $db->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         $db->beginTransaction();
         try {
             $poQuery = $db->prepare(
