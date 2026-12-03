@@ -815,7 +815,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                 <p>Ukupno: ' . (int) $preview['total_rows'] . ' · Poklopljeni: ' . (int) $preview['matched_rows'] .
                 ' · Novi kandidati: ' . (int) $preview['new_rows'] . ' · Ručna provera: ' . (int) $preview['manual_review_rows'] .
                 ' · Izuzeti: ' . (int) $preview['excluded_rows'] . '</p>
-                <p>Poklapanje po PIB-u ili matičnom broju zadržava postojeći ID. Naziv sam po sebi nikada ne spaja zapise automatski. Redovi sa PIB-om 0 moraju biti izuzeti ili ručno povezani. Pregled ne menja aktivni registar.</p>
+                <p>Poklapanje po PIB-u ili matičnom broju zadržava postojeći ID. Naziv sam po sebi nikada ne spaja zapise automatski. Redovi sa PIB-om 0 ne mogu se uvesti kao novi dobavljači; mogu se izuzeti ili ručno povezati sa postojećim zapisom. Pregled ne menja aktivni registar.</p>
                 <table><thead><tr><th>Excel red</th><th>Naziv</th><th>PIB</th><th>Matični broj</th><th>Rezultat</th><th>Metod</th><th>Odluka</th><th>Ručno rešavanje</th></tr></thead><tbody>' . ($rowsHtml ?: '<tr><td colspan="8">Nema redova.</td></tr>') . '</tbody></table></section>';
 
             if ($preview['status'] === 'validated') {
