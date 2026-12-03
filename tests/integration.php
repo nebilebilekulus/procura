@@ -975,6 +975,104 @@ try {
         && $duplicateDetails['selected_supplier_id'] === $supplierId
     );
 
+    // A second PHP process must wait on the same organization/location/product
+    // demand key and reject creation after the first transaction commits.
+    $raceProductId = $catalog->createProduct(
+        $membershipA, $organizationA, 'Concurrent duplicate requisition product',
+        $unitId, $categoryId, 'REQ-RACE-' . bin2hex(random_bytes(4))
+    );
+    $db->beginTransaction();
+    $db->prepare(
+        'INSERT IGNORE INTO requisition_demand_locks (organization_id, location_id, product_id, created_at)
+         VALUES (:org, :location, :product, UTC_TIMESTAMP())'
+    )->execute(['org' => $organizationA, 'location' => $locationA, 'product' => $raceProductId]);
+    $db->prepare(
+        'SELECT product_id FROM requisition_demand_locks
+         WHERE organization_id = :org AND location_id = :location AND product_id = :product FOR UPDATE'
+    )->execute(['org' => $organizationA, 'location' => $locationA, 'product' => $raceProductId]);
+    $raceReady = tempnam(sys_get_temp_dir(), 'procura-requisition-race-');
+    if ($raceReady === false) { throw new RuntimeException('Cannot create requisition race signal.'); }
+    unlink($raceReady);
+    $raceCommand = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/requisition_concurrency_worker.php') . ' '
+        . implode(' ', array_map('escapeshellarg', [
+            $membershipA, $organizationA, $locationA, $raceProductId, $unitId, '1', $raceReady,
+        ]));
+    $racePipes = [];
+    $raceProcess = proc_open($raceCommand, [0 => ['pipe','r'], 1 => ['pipe','w'], 2 => ['pipe','w']], $racePipes, PROCURA_ROOT);
+    $raceBlocked = false;
+    if (is_resource($raceProcess)) {
+        fclose($racePipes[0]);
+        $raceDeadline = microtime(true) + 10;
+        while (!is_file($raceReady) && microtime(true) < $raceDeadline) { usleep(20000); }
+        if (is_file($raceReady)) {
+            $raceWorkerId = (int) file_get_contents($raceReady);
+            $raceProcessQuery = $db->prepare('SELECT INFO FROM information_schema.PROCESSLIST WHERE ID = :id');
+            $raceDeadline = microtime(true) + 10;
+            while (microtime(true) < $raceDeadline) {
+                $raceProcessQuery->execute(['id' => $raceWorkerId]);
+                if (str_contains((string) ($raceProcessQuery->fetchColumn() ?: ''), 'INSERT IGNORE INTO requisition_demand_locks')) {
+                    $raceBlocked = true;
+                    break;
+                }
+                usleep(20000);
+            }
+        }
+        if ($raceBlocked) {
+            $raceReqId = $uuid();
+            $raceItemId = $uuid();
+            $raceRequestNumber = 'REQ-RACE-' . strtoupper(bin2hex(random_bytes(4)));
+            $db->prepare(
+                'INSERT INTO requisitions
+                 (id, organization_id, location_id, requested_by_membership_id, request_number, requested_at, note, created_at, updated_at)
+                 VALUES (:id, :org, :location, :member, :number, UTC_TIMESTAMP(), :note, UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+            )->execute([
+                'id' => $raceReqId, 'org' => $organizationA, 'location' => $locationA,
+                'member' => $membershipA, 'number' => $raceRequestNumber, 'note' => 'Concurrent requisition winner',
+            ]);
+            $db->prepare(
+                'INSERT INTO requisition_items
+                 (id, organization_id, requisition_id, product_id, requested_quantity, unit_id, status, created_at, updated_at)
+                 VALUES (:id, :org, :req, :product, 1.0000, :unit, \'requested\', UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+            )->execute([
+                'id' => $raceItemId, 'org' => $organizationA, 'req' => $raceReqId,
+                'product' => $raceProductId, 'unit' => $unitId,
+            ]);
+            $db->commit();
+        } else {
+            proc_terminate($raceProcess);
+            if ($db->inTransaction()) { $db->rollBack(); }
+        }
+        $raceOutput = stream_get_contents($racePipes[1]);
+        $raceError = stream_get_contents($racePipes[2]);
+        fclose($racePipes[1]); fclose($racePipes[2]);
+        $raceExit = proc_close($raceProcess);
+    } else {
+        if ($db->inTransaction()) { $db->rollBack(); }
+        $raceOutput = ''; $raceError = 'proc_open failed'; $raceExit = 2;
+    }
+    if (is_file($raceReady)) { unlink($raceReady); }
+    $raceCount = $db->prepare(
+        'SELECT COUNT(*) FROM requisition_items ri
+         INNER JOIN requisitions r ON r.id = ri.requisition_id AND r.organization_id = ri.organization_id
+         WHERE ri.organization_id = :org AND r.location_id = :location
+           AND ri.product_id = :product AND ri.status IN (\'requested\', \'ordered_pending_delivery\', \'on_hold\')'
+    );
+    $raceCount->execute(['org' => $organizationA, 'location' => $locationA, 'product' => $raceProductId]);
+    $assert('requisition_concurrent_duplicate_creation_is_serialized',
+        $raceBlocked && $raceExit === 0 && trim($raceOutput) === 'REJECTED_DUPLICATE'
+        && trim($raceError) === '' && (int) $raceCount->fetchColumn() === 1
+    );
+
+    $deadlockProbe = new PDOException('Synthetic InnoDB deadlock', '40001');
+    $deadlockProbe->errorInfo = ['40001', 1213, 'Deadlock found'];
+    $timeoutProbe = new PDOException('Synthetic lock timeout', 'HY000');
+    $timeoutProbe->errorInfo = ['HY000', 1205, 'Lock wait timeout'];
+    $assert('database_deadlock_and_lock_timeout_errors_are_retryable',
+        Database::isRetryableTransactionError($deadlockProbe)
+        && Database::isRetryableTransactionError($timeoutProbe)
+        && !Database::isRetryableTransactionError(new RuntimeException('Business validation failure'))
+    );
+
     $adjustmentId = $requisitions->requestAdditionalQuantity(
         $membershipA, $organizationA, $createdRequisition['item_ids'][0], '1.25',
         'Povećana potrošnja u lokalu'
@@ -1348,6 +1446,7 @@ try {
         && (string) $receivableLine['allocations'][0]['remaining_quantity'] === '3.7500'
     );
     $poItemId = $draftOrder['item_ids'][0];
+    $firstDeliveryKey = bin2hex(random_bytes(32));
     $firstDelivery = $deliveries->receive(
         $membershipA, $organizationA, $draftOrder['purchase_order_id'], $locationA,
         [[
@@ -1360,8 +1459,56 @@ try {
                 'quantity' => '1.25',
             ]],
         ]],
-        'OT-001', null, null, bin2hex(random_bytes(32))
+        'OT-001', null, null, $firstDeliveryKey
     );
+    $replayedDelivery = $deliveries->receive(
+        $membershipA, $organizationA, $draftOrder['purchase_order_id'], $locationA,
+        [[
+            'purchase_order_item_id' => $poItemId,
+            'received_quantity' => '1.25',
+            'unit_id' => $unitId,
+            'discrepancy_note' => 'Delimična isporuka',
+            'allocations' => [[
+                'requisition_item_id' => $createdRequisition['item_ids'][0],
+                'quantity' => '1.25',
+            ]],
+        ]],
+        'OT-001', null, null, $firstDeliveryKey
+    );
+    $changedReplayRejected = false;
+    try {
+        $deliveries->receive(
+            $membershipA, $organizationA, $draftOrder['purchase_order_id'], $locationA,
+            [[
+                'purchase_order_item_id' => $poItemId,
+                'received_quantity' => '1.24',
+                'unit_id' => $unitId,
+                'allocations' => [[
+                    'requisition_item_id' => $createdRequisition['item_ids'][0],
+                    'quantity' => '1.24',
+                ]],
+            ]],
+            'OT-001', null, null, $firstDeliveryKey
+        );
+    } catch (InvalidArgumentException) {
+        $changedReplayRejected = true;
+    }
+    $idempotentDeliveryCount = $db->prepare(
+        'SELECT COUNT(*) FROM deliveries
+         WHERE organization_id = :org AND purchase_order_id = :po
+           AND received_by_membership_id = :member AND idempotency_key = :key'
+    );
+    $idempotentDeliveryCount->execute([
+        'org' => $organizationA, 'po' => $draftOrder['purchase_order_id'],
+        'member' => $membershipA, 'key' => $firstDeliveryKey,
+    ]);
+    $assert('delivery_receive_is_idempotent_and_rejects_changed_payload',
+        $replayedDelivery['idempotent_replay'] === true
+        && $replayedDelivery['delivery_id'] === $firstDelivery['delivery_id']
+        && $changedReplayRejected
+        && (int) $idempotentDeliveryCount->fetchColumn() === 1
+    );
+
     $demandBeforeFinalDelivery = $db->prepare(
         'SELECT status FROM requisition_items WHERE id = :id AND organization_id = :org'
     );
