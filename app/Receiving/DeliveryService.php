@@ -153,6 +153,12 @@ final class DeliveryService
                         || $demand['status'] !== 'ordered_pending_delivery') {
                         throw new InvalidArgumentException('Received quantity must map to an ordered requisition line with the same product and unit.');
                     }
+                    // The receivable worklist hides orders unless every destination
+                    // is accessible. Enforce the same boundary in the service so a
+                    // direct call cannot bypass the worklist's location filtering.
+                    if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $demand['location_id'])) {
+                        throw new RuntimeException('You are not authorized for every destination location included in this delivery.');
+                    }
 
                     $poAllocationQuery = $db->prepare(
                         'SELECT CAST(COALESCE(SUM(allocated_quantity), 0) AS DECIMAL(18,4))
