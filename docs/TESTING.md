@@ -59,6 +59,7 @@ substitute for using an isolated database.
 - Expand cross-tenant isolation tests to catalog, requisition, order and receiving queries.
 - Password setup/reset and administrator provisioning tests.
 - Duplicate requisition concurrency tests.
+- Purchase-order reservation concurrency: use two independent DB connections, hold the demand-row lock, commit a full reservation from one connection, and verify the waiting `createDraft()` rejects an additional allocation and leaves the cumulative reservation within requested quantity.
 - Allocation and partial-receipt invariants.
 - Backup restore rehearsal.
 - Mobile browser acceptance test at each pilot location.
