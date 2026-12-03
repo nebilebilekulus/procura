@@ -385,7 +385,7 @@ final class SupplierImportService
                 );
                 $supplier->execute(['id' => $supplierId, 'org' => $organizationId]);
                 if ($supplier->fetchColumn() === false) {
-                    throw new InvalidArgumentException('Selected supplier is not active in this organization.');
+                    throw new InvalidArgumentException('Selected supplier was not found in this organization.');
                 }
             }
 
