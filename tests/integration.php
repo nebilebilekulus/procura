@@ -147,6 +147,11 @@ $assert(
     && in_array('confirmed_by_membership_id', $deliveryColumns, true)
     && in_array('confirmed_at', $deliveryColumns, true)
 );
+$assert(
+    'delivery_idempotency_schema',
+    in_array('idempotency_key', $deliveryColumns, true)
+    && in_array('request_fingerprint', $deliveryColumns, true)
+);
 
 $uuid = static function (): string {
     $bytes = random_bytes(16);
