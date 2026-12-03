@@ -789,7 +789,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                 }
                 $decision = Html::escape((string) $row['resolution']);
                 $decisionForm = '';
-                if ($row['resolution'] === 'pending' && $row['match_status'] !== 'excluded'
+                if ($row['match_status'] !== 'excluded'
                     && !in_array($preview['status'], ['approved', 'applied'], true)) {
                     $decisionForm = '<form method="post" action="/supplier-import/resolve">
                         <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
@@ -797,9 +797,9 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                         <input type="hidden" name="source_row_number" value="' . (int) $row['source_row_number'] . '">
                         <select name="resolution" required>
                             <option value="">Izaberite odluku</option>
-                            <option value="create_new">Uvezi kao novog dobavljača</option>
-                            <option value="update_existing">Poveži sa postojećim</option>
-                            <option value="exclude">Izuzmi iz uvoza</option>
+                            <option value="create_new"' . ($row['resolution'] === 'create_new' ? ' selected' : '') . '>Uvezi kao novog dobavljača</option>
+                            <option value="update_existing"' . ($row['resolution'] === 'update_existing' ? ' selected' : '') . '>Poveži sa postojećim</option>
+                            <option value="exclude"' . ($row['resolution'] === 'exclude' ? ' selected' : '') . '>Izuzmi iz uvoza</option>
                         </select>
                         <select name="supplier_id">' . $supplierOptions . '</select>
                         <button class="inline" type="submit">Sačuvaj odluku</button></form>';
