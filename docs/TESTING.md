@@ -138,3 +138,32 @@ Passing these grant-management checks does not verify invoice, posting or paymen
 - Verify draft creator cancellation succeeds without purchase_order.manage, sent-order cancellation requires purchase_order.cancel_any, and partially/fully received orders remain blocked.
 - Verify cancellation permission is role-derived for Procurement, Finance and organization Admin, not inferred from hard-coded role names in application code.
 - Verify a member with `purchase_order.cancel_any` can cancel a sent order whose allocations include another active organization location outside that member's assigned-location scope; active membership and tenant isolation must still be enforced.
+
+
+
+## Supplier registry and Octopus import (PR #12)
+
+Run the integration suite against a disposable MariaDB database with migrations through 0017. Do not use the production database as a test fixture.
+
+Verify:
+- Migrations 0015 and 0016 create the supplier legal-identity fields, indexes and import staging structures without dropping or rewriting existing supplier/product-supplier data.
+- Migration 0017 grants `catalog.manage` to every existing `location_manager` role across organizations, without granting `supplier.manage`.
+- The seed grants the same catalog permission to newly seeded location-manager roles.
+- A location manager can create/update products, reassign a product category, create/update categories and deactivate products through authorized application paths.
+- A location manager cannot access supplier-registry administration, supplier import or product-supplier mapping mutations without `supplier.manage`.
+- XLSX staging accepts no more than 500 data rows (worksheet row 501 including the header) and rejects larger sheets clearly.
+- The two source rows not marked as suppliers are not automatically created as suppliers.
+- Matching prefers valid PIB, then registration number; name-only candidates and ambiguous/placeholder identifiers require explicit review.
+- PIB `000000000` is treated as a placeholder requiring manual review; zero-padded identifiers are normalized without silently changing legal identity.
+- Manual link/create/exclude decisions are validated and retained with the batch's match reason.
+- Approval applies only to the current batch version; changing a staged row invalidates stale approval.
+- Applying an approved batch is atomic; force a conflict and verify no partial supplier writes remain.
+- A matched supplier retains its original primary key and existing references.
+- Existing product-supplier mappings are not deleted by import or supplier deactivation.
+- Deactivation disables related mappings and clears preferred status; reactivation does not silently reactivate mappings.
+- A batch cannot be applied twice; cross-organization batch/supplier/product references are rejected.
+- Audit events and business changes commit or roll back together where the service defines them as one transaction.
+
+## PR #12 release evidence
+
+The recorded feature-branch head `b713766cb977269adc3672c6015a714b19963b95` passed the GitHub Actions CI runs on PHP 8.4 and PHP 8.5; latest recorded run: [47153103603](https://github.com/nebilebilekulus/procura/actions/runs/47153103603). Re-check CI against the exact head SHA before merge. CI does not replace production backup/restore rehearsal, migration execution, live data reconciliation or user acceptance.
