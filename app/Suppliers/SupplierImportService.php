@@ -475,8 +475,14 @@ final class SupplierImportService
     {
         $this->authorize($membershipId, $organizationId);
         $db = Database::connection();
-        $db->beginTransaction();
+        $lockName = 'procura_supplier_import_' . substr(hash('sha256', $organizationId), 0, 32);
+        $lockQuery = $db->prepare('SELECT GET_LOCK(:name, 10)');
+        $lockQuery->execute(['name' => $lockName]);
+        if ((int) $lockQuery->fetchColumn() !== 1) {
+            throw new RuntimeException('Could not obtain the supplier import lock. Try again.');
+        }
         try {
+            $db->beginTransaction();
             $batchQuery = $db->prepare(
                 'SELECT version, approved_version, status
                  FROM supplier_import_batches
@@ -625,6 +631,23 @@ final class SupplierImportService
                     if (!$before || (int) $before['is_active'] !== 1) {
                         throw new InvalidArgumentException('Target supplier is no longer active in this organization. Reload and review the batch.');
                     }
+                    if ($pib !== null || $registration !== null) {
+                        $duplicate = $db->prepare(
+                            'SELECT id FROM suppliers
+                             WHERE organization_id = :org AND id <> :target
+                               AND ((:pib_check IS NOT NULL AND pib = :pib_value)
+                                 OR (:registration_check IS NOT NULL AND registration_number = :registration_value))
+                             LIMIT 1 FOR UPDATE'
+                        );
+                        $duplicate->execute([
+                            'org' => $organizationId, 'target' => $supplierId,
+                            'pib_check' => $pib, 'pib_value' => $pib,
+                            'registration_check' => $registration, 'registration_value' => $registration,
+                        ]);
+                        if ($duplicate->fetchColumn() !== false) {
+                            throw new InvalidArgumentException('A legal identifier is now assigned to another supplier. Review the batch again; no rows were applied.');
+                        }
+                    }
                     $update->execute([
                         'pib' => $pib, 'registration' => $registration, 'jbkjs' => $jbkjs,
                         'vat' => $vat, 'customer' => $customer, 'name' => $name,
@@ -674,6 +697,9 @@ final class SupplierImportService
                 $db->rollBack();
             }
             throw $exception;
+        } finally {
+            $releaseLock = $db->prepare('SELECT RELEASE_LOCK(:name)');
+            $releaseLock->execute(['name' => $lockName]);
         }
     }
 
