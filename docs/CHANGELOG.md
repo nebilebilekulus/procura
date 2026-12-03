@@ -121,3 +121,11 @@ This file records material repository, release, product-scope and pilot mileston
 - Added integration coverage for supplier staging/matching/manual resolution/approval/apply, data preservation, lifecycle behavior and manager catalog permissions.
 - Latest recorded feature-branch head: `b713766cb977269adc3672c6015a714b19963b95`; CI run [47153103603](https://github.com/nebilebilekulus/procura/actions/runs/47153103603) completed successfully. Re-check the exact current head before merge.
 - PR #12 remains a draft and has not been merged or deployed. No production migration or Octopus import is recorded. Backup, production migration execution path, live-data reconciliation, independent security review and operational acceptance remain outstanding.
+
+
+## 2026-12-04 — Receiving idempotency and transaction reliability
+
+- Added per-form idempotency keys and payload fingerprints for delivery receipts. Identical retries return the original delivery; reusing a key with changed data is rejected.
+- Added bounded full-transaction retries for InnoDB deadlocks and lock-wait timeouts to requisition creation, purchase-order draft creation/confirmation/cancellation and delivery receiving.
+- Added two-process concurrency coverage for duplicate requisition creation, plus integration checks for idempotent delivery replay and retryable database error classification.
+- Added migration `0018_delivery_idempotency.sql`; existing delivery rows remain compatible with nullable request keys.
