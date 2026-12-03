@@ -324,15 +324,17 @@ final class SupplierImportService
             if ($resolution !== 'exclude') {
                 $pib = self::nullableDigits($data['PIB'] ?? null);
                 $registration = self::nullableDigits($data['Matični broj'] ?? null);
-                if ($pib === '0') {
-                    if ($resolution === 'create_new') {
-                        throw new InvalidArgumentException('PIB 0 cannot be imported as a new supplier.');
-                    }
+                $zeroPib = $pib !== null && trim($pib, '0') === '';
+                $invalidPib = $pib !== null && !$zeroPib && strlen($pib) !== 9;
+                $invalidRegistration = $registration !== null && strlen($registration) !== 8;
+                if ($resolution === 'create_new' && ($zeroPib || $invalidPib || $invalidRegistration)) {
+                    throw new InvalidArgumentException('A new supplier requires a valid 9-digit PIB and 8-digit registration number, or blank identifiers.');
+                }
+                if ($resolution === 'update_existing' && ($zeroPib || $invalidPib)) {
                     $pib = null;
                 }
-                if (($pib !== null && strlen($pib) !== 9)
-                    || ($registration !== null && strlen($registration) !== 8)) {
-                    throw new InvalidArgumentException('Correct the legal identifiers in the workbook before resolving this row.');
+                if ($resolution === 'update_existing' && $invalidRegistration) {
+                    $registration = null;
                 }
                 if (trim((string) ($data['Naziv'] ?? '')) === '') {
                     throw new InvalidArgumentException('A supplier name is required.');
@@ -347,8 +349,8 @@ final class SupplierImportService
                     $otherData = json_decode((string) $otherRow['normalized_data'], true, 512, JSON_THROW_ON_ERROR);
                     $otherPib = self::nullableDigits($otherData['PIB'] ?? null);
                     $otherRegistration = self::nullableDigits($otherData['Matični broj'] ?? null);
-                    if (($pib !== null && $pib !== '0' && $pib === $otherPib)
-                        || ($registration !== null && $registration === $otherRegistration)) {
+                    if (($pib !== null && trim($pib, '0') !== '' && $pib === $otherPib)
+                        || ($registration !== null && strlen($registration) === 8 && $registration === $otherRegistration)) {
                         throw new InvalidArgumentException('This legal identifier appears more than once in the workbook. Exclude the duplicate row or correct the source file.');
                     }
                 }
@@ -554,15 +556,23 @@ final class SupplierImportService
                     || ($jbkjs !== null && strlen($jbkjs) > 20)) {
                     throw new InvalidArgumentException('A row has missing or unrecognized required values. Correct the workbook and upload it again.');
                 }
-                if ($pib === '0') {
+                if ($pib !== null && trim($pib, '0') === '') {
                     if ($row['resolution'] === 'create_new') {
                         throw new InvalidArgumentException('PIB 0 is not accepted for regular supplier import.');
                     }
                     $pib = null;
                 }
-                if (($pib !== null && strlen($pib) !== 9)
-                    || ($registration !== null && strlen($registration) !== 8)) {
-                    throw new InvalidArgumentException('A legal identifier has an invalid length. Correct the workbook before applying.');
+                if ($pib !== null && strlen($pib) !== 9) {
+                    if ($row['resolution'] === 'create_new') {
+                        throw new InvalidArgumentException('A new supplier requires a valid 9-digit PIB.');
+                    }
+                    $pib = null;
+                }
+                if ($registration !== null && strlen($registration) !== 8) {
+                    if ($row['resolution'] === 'create_new') {
+                        throw new InvalidArgumentException('A new supplier requires a valid 8-digit registration number.');
+                    }
+                    $registration = null;
                 }
 
                 if ($row['resolution'] === 'create_new') {
