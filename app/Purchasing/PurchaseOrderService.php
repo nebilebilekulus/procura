@@ -34,6 +34,11 @@ final class PurchaseOrderService
             throw new InvalidArgumentException('A purchase order must contain between 1 and 100 lines.');
         }
         $db = Database::connection();
+        // The demand row lock serializes reservations. READ COMMITTED ensures the
+        // following allocation SUM sees reservations committed while this
+        // transaction was waiting for that lock (REPEATABLE READ could use a
+        // snapshot established by the earlier product lookup).
+        $db->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         $db->beginTransaction();
         try {
             $supplierQuery = $db->prepare(
