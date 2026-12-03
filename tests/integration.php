@@ -1653,7 +1653,7 @@ try {
     // Cancellation must not release a requisition when another order commits
     // while cancel() is blocked on that requisition row.
     $cancelRaceDemand = $requisitions->create(
-        $membershipA, $organizationA, $locationA,
+        $membershipA, $organizationA, $locationC,
         [['product_id' => $concurrentProductId, 'quantity' => '2', 'unit_id' => $unitId]],
         'Concurrent cancellation fixture'
     );
@@ -1703,16 +1703,20 @@ try {
 
     // A draft reservation is not a sent order. Cancelling the only sent PO
     // must release ordered_pending_delivery even when another draft remains.
+    $draftAfterCancelProductId = $catalog->createProduct(
+        $membershipA, $organizationA, 'Draft survivor test product',
+        $unitId, $categoryId, 'DRAFT-RACE-' . bin2hex(random_bytes(4))
+    );
     $draftAfterCancelDemand = $requisitions->create(
         $membershipA, $organizationA, $locationA,
-        [['product_id' => $concurrentProductId, 'quantity' => '2', 'unit_id' => $unitId]],
+        [['product_id' => $draftAfterCancelProductId, 'quantity' => '2', 'unit_id' => $unitId]],
         'Draft remains after sent order cancellation'
     );
     $draftAfterCancelId = $draftAfterCancelDemand['item_ids'][0];
     $sentBeforeDraft = $purchaseOrders->createDraft(
         $membershipA, $organizationA, $supplierId,
         [[
-            'product_id' => $concurrentProductId, 'quantity' => '1', 'unit_id' => $unitId,
+            'product_id' => $draftAfterCancelProductId, 'quantity' => '1', 'unit_id' => $unitId,
             'allocations' => [['requisition_item_id' => $draftAfterCancelId, 'quantity' => '1']],
         ]],
         'Sent order to cancel while draft remains'
@@ -1720,7 +1724,7 @@ try {
     $draftSurvivor = $purchaseOrders->createDraft(
         $membershipA, $organizationA, $supplierId,
         [[
-            'product_id' => $concurrentProductId, 'quantity' => '1', 'unit_id' => $unitId,
+            'product_id' => $draftAfterCancelProductId, 'quantity' => '1', 'unit_id' => $unitId,
             'allocations' => [['requisition_item_id' => $draftAfterCancelId, 'quantity' => '1']],
         ]],
         'Draft survivor'
@@ -1746,16 +1750,20 @@ try {
 
     // Receiving must see a receipt committed by a different order while it is
     // blocked on the same demand row, and only then mark demand delivered.
+    $receiveRaceProductId = $catalog->createProduct(
+        $membershipA, $organizationA, 'Concurrent receiving test product',
+        $unitId, $categoryId, 'RECEIVE-RACE-' . bin2hex(random_bytes(4))
+    );
     $receiveRaceDemand = $requisitions->create(
         $membershipA, $organizationA, $locationA,
-        [['product_id' => $concurrentProductId, 'quantity' => '2', 'unit_id' => $unitId]],
+        [['product_id' => $receiveRaceProductId, 'quantity' => '2', 'unit_id' => $unitId]],
         'Concurrent receiving fixture'
     );
     $receiveRaceId = $receiveRaceDemand['item_ids'][0];
     $receiveRacePo = $purchaseOrders->createDraft(
         $membershipA, $organizationA, $supplierId,
         [[
-            'product_id' => $concurrentProductId, 'quantity' => '1', 'unit_id' => $unitId,
+            'product_id' => $receiveRaceProductId, 'quantity' => '1', 'unit_id' => $unitId,
             'allocations' => [['requisition_item_id' => $receiveRaceId, 'quantity' => '1']],
         ]],
         'Concurrent receiving worker order'
@@ -1766,8 +1774,8 @@ try {
     $receiveRace = $runOrderRace(
         'receive', $receiveRacePo['purchase_order_id'], $receiveRacePo['item_ids'][0],
         $receiveRaceId, '1', 'SELECT ri.requested_quantity',
-        static function () use ($db, $uuid, $organizationA, $membershipA, $locationA, $receiveRaceId, $concurrentProductId, $unitId, $insertConcurrentOrder): void {
-            $other = $insertConcurrentOrder('Concurrent already received order', 'received', $concurrentProductId, $receiveRaceId);
+        static function () use ($db, $uuid, $organizationA, $membershipA, $locationA, $receiveRaceId, $receiveRaceProductId, $unitId, $insertConcurrentOrder): void {
+            $other = $insertConcurrentOrder('Concurrent already received order', 'received', $receiveRaceProductId, $receiveRaceId);
             $deliveryId = $uuid(); $deliveryItemId = $uuid();
             $db->prepare(
                 'INSERT INTO deliveries
@@ -1869,9 +1877,11 @@ try {
     $activeProductsForOrganizationA = $catalog->listProducts($membershipA, $organizationA);
     $assert(
         'catalog_product_list_is_tenant_scoped',
-        count($activeProductsForOrganizationA) === 4
+        count($activeProductsForOrganizationA) === 6
         && in_array($productId, array_column($activeProductsForOrganizationA, 'id'), true)
         && in_array($concurrentProductId, array_column($activeProductsForOrganizationA, 'id'), true)
+        && in_array($draftAfterCancelProductId, array_column($activeProductsForOrganizationA, 'id'), true)
+        && in_array($receiveRaceProductId, array_column($activeProductsForOrganizationA, 'id'), true)
         && in_array($imported['id'], array_column($activeProductsForOrganizationA, 'id'), true)
         && in_array($rollbackConflictProductId, array_column($activeProductsForOrganizationA, 'id'), true)
     );
