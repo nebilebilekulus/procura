@@ -16,6 +16,8 @@ final class RequisitionService
 {
     private int $deadlockRetryDepth = 0;
 
+    private int $deadlockRetryDepth = 0;
+
     private const ACTIVE_STATUSES = ['requested', 'ordered_pending_delivery', 'on_hold'];
 
     /**
