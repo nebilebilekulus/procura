@@ -1648,6 +1648,82 @@ try {
     fwrite(STDERR, 'Integration test error: ' . $exception->getMessage() . PHP_EOL);
 }
 
+
+    // Exercise the complete staged supplier XLSX import against the isolated test database.
+    $db->prepare('UPDATE suppliers SET pib = :pib WHERE id = :id AND organization_id = :org')
+        ->execute(['pib' => '109876543', 'id' => $supplierId, 'org' => $organizationA]);
+    $workbook = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+    $sheet = $workbook->getActiveSheet();
+    $sheet->setTitle('DOBAVLJACI');
+    $headers = ['PIB', 'Matični broj', 'JBKJS', 'Naziv', 'Adresa', 'Telefon', 'Email', 'Kupac', 'Dobavljač', 'U sistemu PDV', 'Aktivan'];
+    foreach ($headers as $column => $header) {
+        $sheet->setCellValueByColumnAndRow($column + 1, 1, $header);
+    }
+    $supplierWorkbookRows = [
+        ['109876543', '', '', 'Test dobavljač izmenjen', 'Test adresa 2', '+381222222', 'test-import@example.test', 'Ne', 'Da', 'Da', 'Da'],
+        ['222333444', '12345678', '', 'Novi Octopus dobavljač', 'Nova adresa 1', '+381333333', 'novi@example.test', 'Da', 'Da', 'Ne', 'Da'],
+        ['111222333', '', '', 'Red koji nije dobavljač', '', '', '', 'Ne', 'Ne', 'Ne', 'Da'],
+        ['0', '', '', 'Lokal', '', '', '', 'Ne', 'Da', 'Ne', 'Da'],
+    ];
+    foreach ($supplierWorkbookRows as $rowIndex => $values) {
+        foreach ($values as $column => $value) {
+            $sheet->setCellValueByColumnAndRow($column + 1, $rowIndex + 2, $value);
+        }
+    }
+    $temporaryWorkbook = tempnam(sys_get_temp_dir(), 'procura-supplier-') . '.xlsx';
+    (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($workbook))->save($temporaryWorkbook);
+    $workbook->disconnectWorksheets();
+
+    try {
+        $supplierImporter = new \Procura\Suppliers\SupplierImportService();
+        $supplierBatchId = $supplierImporter->stageXlsx(
+            $membershipA, $organizationA, $temporaryWorkbook, 'Dobavljaci-test.xlsx'
+        );
+        $supplierBatch = $supplierImporter->getBatch($membershipA, $organizationA, $supplierBatchId);
+        $assert('supplier_xlsx_staging_detects_matches_new_manual_and_excluded_rows',
+            (int) $supplierBatch['total_rows'] === 4
+            && (int) $supplierBatch['matched_rows'] === 1
+            && (int) $supplierBatch['new_rows'] === 1
+            && (int) $supplierBatch['manual_review_rows'] === 1
+            && (int) $supplierBatch['excluded_rows'] === 1);
+        $supplierImporter->resolveRow(
+            $membershipA, $organizationA, $supplierBatchId, 5, 'exclude'
+        );
+        $supplierBatch = $supplierImporter->getBatch($membershipA, $organizationA, $supplierBatchId);
+        $supplierImporter->approveBatch(
+            $membershipA, $organizationA, $supplierBatchId, (int) $supplierBatch['version']
+        );
+        $appliedSupplierCount = $supplierImporter->applyBatch($membershipA, $organizationA, $supplierBatchId);
+        $existingSupplierCheck = $db->prepare(
+            'SELECT id, name, pib FROM suppliers WHERE id = :id AND organization_id = :org'
+        );
+        $existingSupplierCheck->execute(['id' => $supplierId, 'org' => $organizationA]);
+        $preservedSupplier = $existingSupplierCheck->fetch();
+        $newSupplierCheck = $db->prepare(
+            'SELECT id, name, pib FROM suppliers WHERE organization_id = :org AND pib = :pib'
+        );
+        $newSupplierCheck->execute(['org' => $organizationA, 'pib' => '222333444']);
+        $newSupplier = $newSupplierCheck->fetch();
+        $assert('supplier_xlsx_apply_updates_existing_supplier_without_changing_id',
+            $appliedSupplierCount === 2
+            && $preservedSupplier !== false
+            && $preservedSupplier['id'] === $supplierId
+            && $preservedSupplier['name'] === 'Test dobavljač izmenjen'
+            && $preservedSupplier['pib'] === '109876543');
+        $assert('supplier_xlsx_apply_creates_new_supplier_after_approval',
+            $newSupplier !== false
+            && $newSupplier['name'] === 'Novi Octopus dobavljač'
+            && $newSupplier['pib'] === '222333444');
+        $assert('supplier_xlsx_import_marks_batch_applied',
+            $db->prepare('SELECT status FROM supplier_import_batches WHERE id = :id AND organization_id = :org')
+                ->execute(['id' => $supplierBatchId, 'org' => $organizationA])
+            && $db->query("SELECT status FROM supplier_import_batches WHERE id = " . $db->quote($supplierBatchId))->fetchColumn() === 'applied');
+    } finally {
+        if (is_file($temporaryWorkbook)) {
+            unlink($temporaryWorkbook);
+        }
+    }
+
 $failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
 foreach ($checks as $name => $passed) {
     echo ($passed ? 'PASS ' : 'FAIL ') . $name . PHP_EOL;
