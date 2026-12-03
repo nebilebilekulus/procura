@@ -60,6 +60,8 @@ substitute for using an isolated database.
 - Password setup/reset and administrator provisioning tests.
 - Duplicate requisition concurrency tests.
 - Purchase-order reservation concurrency: use two independent DB connections, hold the demand-row lock, commit a full reservation from one connection, and verify the waiting `createDraft()` rejects an additional allocation and leaves the cumulative reservation within requested quantity.
+- Concurrent order cancellation must re-evaluate other active reservations after acquiring the demand-row lock; a remaining order must keep the requisition in `ordered_pending_delivery`.
+- Concurrent receiving across different purchase orders must re-evaluate cumulative receipt totals after acquiring the demand-row lock so the final receipt closes the requisition.
 - Allocation and partial-receipt invariants.
 - Backup restore rehearsal.
 - Mobile browser acceptance test at each pilot location.
