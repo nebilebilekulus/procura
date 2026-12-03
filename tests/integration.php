@@ -519,13 +519,13 @@ try {
     )->execute(['org' => $organizationA, 'membership' => $newMemberId, 'role' => $managerRoleId]);
     $managerHasEffectiveCatalogPermission = Authorization::allows($newMemberId, $organizationA, 'catalog.manage');
     $managerCannotManageSupplierRegistry = !Authorization::allows($newMemberId, $organizationA, 'supplier.manage');
-    $managerCatalogService = new \\Procura\\Catalog\\CatalogService();
+    $managerCatalogService = new \Procura\Catalog\CatalogService();
     $managerTestCategoryId = $managerCatalogService->createCategory(
         $newMemberId, $organizationA, 'Manager-created integration category'
     );
     $managerSupplierMutationDenied = false;
     try {
-        (new \\Procura\\Suppliers\\SupplierService())->createSupplier(
+        (new \Procura\Suppliers\SupplierService())->createSupplier(
             $newMemberId, $organizationA, 'Must not be created by location manager'
         );
     } catch (RuntimeException) {
