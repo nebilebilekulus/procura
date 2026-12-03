@@ -443,7 +443,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 $supplierOptions = '<option value="">Izaberi dobavljača</option>';
                 foreach ($supplierRows as $supplier) {
                     $selected = ($row['mapped_supplier_id'] ?? null) === $supplier['id'] ? ' selected' : '';
-                    $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . '</option>';
+                    $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . ((int) $supplier['is_active'] === 1 ? '' : ' (neaktivan)') . '</option>';
                 }
                 $resolved = (int) ($row['mapping_confirmed'] ?? 0) === 1;
                 $mapping = $resolved ? '<span class="status">Mapiranje potvrđeno</span>' : '';
@@ -737,7 +737,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
 
     if ($path === '/supplier-import' && $method === 'GET') {
         $batches = $importer->listBatches($membershipId, $organizationId);
-        $supplierRows = (new SupplierService())->listSuppliers($membershipId, $organizationId, true);
+        $supplierRows = (new SupplierService())->listSuppliers($membershipId, $organizationId, false);
         $selectedId = trim((string) ($_GET['batch'] ?? ''));
         $preview = null;
         if ($selectedId !== '') {
