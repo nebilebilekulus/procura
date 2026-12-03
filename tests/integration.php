@@ -1591,64 +1591,6 @@ try {
         $assert('catalog_write_rejects_cross_tenant_membership', true);
     }
 
-    // A revoked membership must disappear from subsequent access checks.
-    $db->prepare('UPDATE memberships SET status = \'revoked\', updated_at = NOW() WHERE id = :id')
-        ->execute(['id' => $membershipB]);
-    $activeMemberships = $auth->activeMembershipsForUser($userId);
-    $assert('revoked_membership_is_not_returned', count($activeMemberships) === 1);
-    $assert(
-        'revoked_membership_is_not_authorized',
-        !Authorization::allows($membershipB, $organizationB, $permissionCode)
-    );
-
-    // Deactivating the account removes all active organization context.
-    $db->prepare('UPDATE users SET is_active = 0, updated_at = NOW() WHERE id = :id')
-        ->execute(['id' => $userId]);
-    $assert('deactivated_user_has_no_active_memberships', $auth->activeMembershipsForUser($userId) === []);
-    $assert(
-        'deactivated_user_loses_permission_access',
-        !Authorization::allows($membershipA, $organizationA, $permissionCode)
-    );
-    $assert(
-        'deactivated_user_loses_location_access',
-        !Authorization::canAccessLocation($membershipA, $organizationA, $locationA)
-    );
-
-    // Audit snapshots must preserve Serbian Unicode and valid JSON encoding.
-    AuditLogger::record(
-        $organizationA,
-        $membershipA,
-        'integration.test',
-        'integration_fixture',
-        $userId,
-        ['name' => 'Kafić – pre izmene'],
-        ['name' => 'Kafić – posle izmene']
-    );
-    $auditQuery = $db->prepare(
-        'SELECT before_data, after_data
-         FROM audit_logs
-         WHERE organization_id = :organization_id
-           AND entity_id = :entity_id
-           AND action = \'integration.test\'
-         ORDER BY created_at DESC
-         LIMIT 1'
-    );
-    $auditQuery->execute(['organization_id' => $organizationA, 'entity_id' => $userId]);
-    $audit = $auditQuery->fetch();
-    $before = $audit ? json_decode($audit['before_data'], true) : null;
-    $after = $audit ? json_decode($audit['after_data'], true) : null;
-    $assert('audit_event_is_written', is_array($audit));
-    $assert(
-        'audit_snapshots_preserve_unicode',
-        ($before['name'] ?? null) === 'Kafić – pre izmene'
-        && ($after['name'] ?? null) === 'Kafić – posle izmene'
-    );
-} catch (Throwable $exception) {
-    $checks['integration_setup_or_execution'] = false;
-    fwrite(STDERR, 'Integration test error: ' . $exception->getMessage() . PHP_EOL);
-}
-
-
     // Exercise the complete staged supplier XLSX import against the isolated test database.
     $db->prepare('UPDATE suppliers SET pib = :pib WHERE id = :id AND organization_id = :org')
         ->execute(['pib' => '109876543', 'id' => $supplierId, 'org' => $organizationA]);
@@ -1727,6 +1669,65 @@ try {
             unlink($temporaryWorkbook);
         }
     }
+
+
+    // A revoked membership must disappear from subsequent access checks.
+    $db->prepare('UPDATE memberships SET status = \'revoked\', updated_at = NOW() WHERE id = :id')
+        ->execute(['id' => $membershipB]);
+    $activeMemberships = $auth->activeMembershipsForUser($userId);
+    $assert('revoked_membership_is_not_returned', count($activeMemberships) === 1);
+    $assert(
+        'revoked_membership_is_not_authorized',
+        !Authorization::allows($membershipB, $organizationB, $permissionCode)
+    );
+
+    // Deactivating the account removes all active organization context.
+    $db->prepare('UPDATE users SET is_active = 0, updated_at = NOW() WHERE id = :id')
+        ->execute(['id' => $userId]);
+    $assert('deactivated_user_has_no_active_memberships', $auth->activeMembershipsForUser($userId) === []);
+    $assert(
+        'deactivated_user_loses_permission_access',
+        !Authorization::allows($membershipA, $organizationA, $permissionCode)
+    );
+    $assert(
+        'deactivated_user_loses_location_access',
+        !Authorization::canAccessLocation($membershipA, $organizationA, $locationA)
+    );
+
+    // Audit snapshots must preserve Serbian Unicode and valid JSON encoding.
+    AuditLogger::record(
+        $organizationA,
+        $membershipA,
+        'integration.test',
+        'integration_fixture',
+        $userId,
+        ['name' => 'Kafić – pre izmene'],
+        ['name' => 'Kafić – posle izmene']
+    );
+    $auditQuery = $db->prepare(
+        'SELECT before_data, after_data
+         FROM audit_logs
+         WHERE organization_id = :organization_id
+           AND entity_id = :entity_id
+           AND action = \'integration.test\'
+         ORDER BY created_at DESC
+         LIMIT 1'
+    );
+    $auditQuery->execute(['organization_id' => $organizationA, 'entity_id' => $userId]);
+    $audit = $auditQuery->fetch();
+    $before = $audit ? json_decode($audit['before_data'], true) : null;
+    $after = $audit ? json_decode($audit['after_data'], true) : null;
+    $assert('audit_event_is_written', is_array($audit));
+    $assert(
+        'audit_snapshots_preserve_unicode',
+        ($before['name'] ?? null) === 'Kafić – pre izmene'
+        && ($after['name'] ?? null) === 'Kafić – posle izmene'
+    );
+} catch (Throwable $exception) {
+    $checks['integration_setup_or_execution'] = false;
+    fwrite(STDERR, 'Integration test error: ' . $exception->getMessage() . PHP_EOL);
+}
+
 
 $failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
 foreach ($checks as $name => $passed) {
