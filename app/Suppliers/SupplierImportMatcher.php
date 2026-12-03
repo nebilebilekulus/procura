@@ -43,7 +43,7 @@ final class SupplierImportMatcher
             }
             $pib = self::identifier($row['PIB'] ?? null);
             $registration = self::identifier($row['Matični broj'] ?? $row['Maticni broj'] ?? null);
-            if ($pib !== null && $pib !== '0') {
+            if ($pib !== null && trim($pib, '0') !== '') {
                 $sourceIdentifierCounts['pib'][$pib] = ($sourceIdentifierCounts['pib'][$pib] ?? 0) + 1;
             }
             if ($registration !== null) {
@@ -73,7 +73,7 @@ final class SupplierImportMatcher
             if (!$isSupplier) {
                 $item['status'] = 'excluded';
                 $item['reason'] = 'Row is not marked as a supplier in Octopus.';
-            } elseif ($pib === '0') {
+            } elseif ($pib !== null && trim($pib, '0') === '') {
                 $item['status'] = 'manual_review';
                 $item['reason'] = 'PIB is zero; do not import as a regular legal supplier.';
             } elseif ($name === '') {
