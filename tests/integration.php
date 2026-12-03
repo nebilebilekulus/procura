@@ -1438,7 +1438,7 @@ try {
     // child is waiting. The child must re-read committed allocations after the
     // lock is released and reject its now-excess reservation.
     $concurrentDemand = $requisitions->create(
-        $membershipA, $organizationA, $locationA,
+        $membershipA, $organizationA, $locationB,
         [['product_id' => $productId, 'quantity' => '1', 'unit_id' => $unitId]],
         'Concurrent reservation fixture'
     );
