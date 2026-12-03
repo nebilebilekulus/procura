@@ -279,6 +279,16 @@ final class PurchaseOrderService
             $db->commit();
         } catch (Throwable $exception) {
             if ($db->inTransaction()) { $db->rollBack(); }
+            if (Database::isRetryableTransactionError($exception) && $this->deadlockRetryDepth < 2) {
+                $this->deadlockRetryDepth++;
+                Database::pauseBeforeTransactionRetry($this->deadlockRetryDepth);
+                try {
+                    $this->markOrdered($membershipId, $organizationId, $purchaseOrderId);
+                    return;
+                } finally {
+                    $this->deadlockRetryDepth--;
+                }
+            }
             throw $exception;
         }
     }
