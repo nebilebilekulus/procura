@@ -7,7 +7,7 @@ use Procura\\Receiving\\DeliveryService;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
-if ($argc !== 10) {
+if ($argc !== 11) {
     fwrite(STDERR, "Expected mode, membership, organization, order, location, demand, PO item, unit, quantity and ready-file arguments.\\n");
     exit(2);
 }
