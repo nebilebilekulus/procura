@@ -1433,6 +1433,142 @@ try {
     $purchaseOrders->cancel($membershipA, $organizationA, $splitPoOne['purchase_order_id']);
     $purchaseOrders->cancel($membershipA, $organizationA, $splitPoTwo['purchase_order_id']);
 
+    // Two independent connections race to reserve the same demand. The parent
+    // holds the demand row lock, then commits the full reservation while the
+    // child is waiting. The child must re-read committed allocations after the
+    // lock is released and reject its now-excess reservation.
+    $concurrentDemand = $requisitions->create(
+        $membershipA, $organizationA, $locationA,
+        [['product_id' => $productId, 'quantity' => '1', 'unit_id' => $unitId]],
+        'Concurrent reservation fixture'
+    );
+    $concurrentDemandId = $concurrentDemand['item_ids'][0];
+    $concurrentWinnerPoId = $uuid();
+    $concurrentWinnerItemId = $uuid();
+    $concurrentWinnerNumber = 'PO-CONC-' . strtoupper(bin2hex(random_bytes(4)));
+    $db->beginTransaction();
+    $lockDemand = $db->prepare(
+        'SELECT id FROM requisition_items WHERE id = :item AND organization_id = :org FOR UPDATE'
+    );
+    $lockDemand->execute(['item' => $concurrentDemandId, 'org' => $organizationA]);
+    $db->prepare(
+        'INSERT INTO purchase_orders
+         (id, organization_id, supplier_id, order_number, status, created_by_membership_id,
+          currency, note, created_at, updated_at)
+         VALUES (:id, :org, :supplier, :number, \'draft\', :member, \'RSD\',
+                 \'Concurrent winner reservation\', UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+    )->execute([
+        'id' => $concurrentWinnerPoId, 'org' => $organizationA, 'supplier' => $supplierId,
+        'number' => $concurrentWinnerNumber, 'member' => $membershipA,
+    ]);
+    $db->prepare(
+        'INSERT INTO purchase_order_items
+         (id, organization_id, purchase_order_id, product_id, quantity, unit_id, created_at)
+         VALUES (:id, :org, :po, :product, \'1.0000\', :unit, UTC_TIMESTAMP())'
+    )->execute([
+        'id' => $concurrentWinnerItemId, 'org' => $organizationA, 'po' => $concurrentWinnerPoId,
+        'product' => $productId, 'unit' => $unitId,
+    ]);
+
+    $readyFile = tempnam(sys_get_temp_dir(), 'procura-concurrency-ready-');
+    if ($readyFile === false) {
+        throw new RuntimeException('Could not create concurrency-test signal file.');
+    }
+    unlink($readyFile);
+    $workerCommand = escapeshellarg(PHP_BINARY) . ' '
+        . escapeshellarg(__DIR__ . '/purchase_order_concurrency_worker.php') . ' '
+        . implode(' ', array_map('escapeshellarg', [
+            $membershipA, $organizationA, $supplierId, $productId, $unitId,
+            $concurrentDemandId, '0.01', $readyFile,
+        ]));
+    $workerPipes = [];
+    $workerProcess = proc_open(
+        $workerCommand,
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $workerPipes,
+        PROCURA_ROOT
+    );
+    $workerReachedDemandLock = false;
+    $workerOutput = '';
+    $workerError = '';
+    $workerExit = 2;
+    if (is_resource($workerProcess)) {
+        fclose($workerPipes[0]);
+        $readyDeadline = microtime(true) + 10;
+        while (!is_file($readyFile) && microtime(true) < $readyDeadline) {
+            usleep(20000);
+        }
+        if (is_file($readyFile)) {
+            $workerConnectionId = (int) file_get_contents($readyFile);
+            $waitDeadline = microtime(true) + 10;
+            $processQuery = $db->prepare(
+                'SELECT INFO FROM information_schema.PROCESSLIST WHERE ID = :id'
+            );
+            while (microtime(true) < $waitDeadline) {
+                $processQuery->execute(['id' => $workerConnectionId]);
+                $activeSql = (string) ($processQuery->fetchColumn() ?: '');
+                if (str_contains($activeSql, 'SELECT ri.product_id')) {
+                    $workerReachedDemandLock = true;
+                    break;
+                }
+                usleep(20000);
+            }
+        }
+        if ($workerReachedDemandLock) {
+            $db->prepare(
+                'INSERT INTO purchase_order_allocations
+                 (id, organization_id, purchase_order_item_id, requisition_item_id, allocated_quantity, created_at)
+                 VALUES (:id, :org, :po_item, :req_item, \'1.0000\', UTC_TIMESTAMP())'
+            )->execute([
+                'id' => $uuid(), 'org' => $organizationA, 'po_item' => $concurrentWinnerItemId,
+                'req_item' => $concurrentDemandId,
+            ]);
+            $db->commit();
+            $workerOutput = stream_get_contents($workerPipes[1]);
+            $workerError = stream_get_contents($workerPipes[2]);
+            fclose($workerPipes[1]);
+            fclose($workerPipes[2]);
+            $workerExit = proc_close($workerProcess);
+        } else {
+            proc_terminate($workerProcess);
+            if ($db->inTransaction()) { $db->rollBack(); }
+            $workerOutput = stream_get_contents($workerPipes[1]);
+            $workerError = stream_get_contents($workerPipes[2]);
+            fclose($workerPipes[1]);
+            fclose($workerPipes[2]);
+            proc_close($workerProcess);
+        }
+    } else {
+        if ($db->inTransaction()) { $db->rollBack(); }
+    }
+    if (is_file($readyFile)) { unlink($readyFile); }
+    $concurrentReservations = $db->prepare(
+        'SELECT COALESCE(SUM(poa.allocated_quantity), 0)
+         FROM purchase_order_allocations poa
+         INNER JOIN purchase_order_items poi
+           ON poi.id = poa.purchase_order_item_id AND poi.organization_id = poa.organization_id
+         INNER JOIN purchase_orders po
+           ON po.id = poi.purchase_order_id AND po.organization_id = poi.organization_id
+         WHERE poa.requisition_item_id = :item AND poa.organization_id = :org
+           AND po.status <> \'cancelled\''
+    );
+    $concurrentReservations->execute(['item' => $concurrentDemandId, 'org' => $organizationA]);
+    $concurrentReservedQuantity = (string) $concurrentReservations->fetchColumn();
+    $concurrentWorkerOrderCount = $db->prepare(
+        'SELECT COUNT(*) FROM purchase_orders
+         WHERE organization_id = :org AND note = \'Concurrent reservation integration test\''
+    );
+    $concurrentWorkerOrderCount->execute(['org' => $organizationA]);
+    $assert(
+        'purchase_order_concurrent_reservations_serialize_and_recheck_committed_quantity',
+        $workerReachedDemandLock
+        && $workerExit === 0
+        && trim($workerOutput) === 'REJECTED'
+        && $workerError === ''
+        && $concurrentReservedQuantity === '1.0000'
+        && (int) $concurrentWorkerOrderCount->fetchColumn() === 0
+    );
+
     // Delivery-note confirmation is independent from physical receiving.
     $deliveryConfirmation = new \Procura\Receiving\DeliveryConfirmationService();
     $notificationRequired = false;
