@@ -62,3 +62,19 @@ These remain separate follow-up work and are not implied by the basic Admin scre
 - A password reset changes the shared global account password across all organization memberships. The confirmation in the UI must make this impact clear.
 - Audit records contain the actor, organization, target and action, never the password or its hash.
 - This flow does not send a reset/invitation email. Permanent deletion of a shared global identity is not offered by organization membership administration.
+
+
+
+## Location manager catalog permissions (PR #12)
+
+The `location_manager` role receives `catalog.manage` so an authorized location manager can maintain the product catalog needed for their operation. This includes:
+- creating products;
+- editing existing products, including changing their category;
+- creating and editing catalog categories;
+- deactivating products.
+
+The permission is assigned by the role seed for new role setup and by migration `0017_location_manager_catalog_management.sql` for existing organizations with a `location_manager` role. The migration is organization-aware; it does not hard-code one organization.
+
+**Boundary:** `catalog.manage` is not `supplier.manage`. It does not authorize supplier registry maintenance, supplier import, or product-supplier mapping administration. Those operations continue to require the supplier-specific permission and their own server-side checks.
+
+This is documented as implemented and CI-verified on the PR #12 feature branch. It is not a statement that migration 0017 has been applied to production.
