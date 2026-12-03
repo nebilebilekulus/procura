@@ -95,3 +95,29 @@ The initial procurement worklist (PR #1) was merged to `main` and deployed to th
 - /health returns an application status only.
 - /health does not connect to the database and reveals no infrastructure details.
 - Login requires migration 0002, a unique APP_KEY and the reviewed Be Well role seed.
+
+
+## PR #12 — supplier registry and location-manager catalog permissions
+
+PR #12 (`feat/supplier-registry-octopus`) adds migrations 0015–0017 and the staged Octopus supplier import. It is a draft feature increment and is not merged or deployed. Do not apply these migrations or run the supplier import in production until the PR is reviewed, approved and a deployment path is confirmed.
+
+### Additional pre-deployment checks
+
+- Confirm the exact approved PR #12 head SHA and successful CI on that SHA (PHP 8.4 and PHP 8.5).
+- Export and verify a fresh backup of the dedicated PROCURA database and private import/storage files.
+- Inspect the production `schema_migrations` ledger; determine whether migrations 0015, 0016 or 0017 are already recorded. Never assume they are absent.
+- Review the existing supplier records and product-supplier mappings. Record baseline counts and preserve all existing supplier IDs and valid references.
+- Verify the source Octopus workbook and all ambiguous legal-identity matches. PIB `000000000`, name-only candidates and the two agricultural holding records with unusual PIB lengths require manual review.
+- Confirm the migration runner can be executed safely on the actual hosting account. The repository runner is CLI-only. If the cPanel account has no SSH or approved CLI execution facility, stop: do not substitute ad-hoc SQL pasted into phpMyAdmin. A separate reviewed and tested execution mechanism is required.
+- Confirm that the approved import workbook is no larger than 500 data rows per batch, or split it into separately reviewed batches.
+
+### Post-deployment verification
+
+- Confirm migrations 0015–0017 are recorded exactly once and the expected columns, staging tables and permission grant exist.
+- Confirm supplier count, supplier IDs and product-supplier mapping count/references match the pre-deployment baseline except for explicitly approved changes.
+- Confirm `catalog.manage` is present for the intended location-manager roles and `supplier.manage` has not been added to those roles by migration 0017.
+- Test product/category create, edit, category reassignment and deactivation using a location-manager account; test denial for supplier registry/import/mapping operations.
+- Run the Octopus import first against a disposable database. Verify match decisions, exclusions, approval/version checks, rollback behavior and preservation of existing mappings before considering a production batch.
+- Record the exact release SHA, applied migration versions, import batch identifier, operator, timestamp and acceptance outcome.
+
+No production deployment, production migration or live Octopus import is recorded for PR #12.

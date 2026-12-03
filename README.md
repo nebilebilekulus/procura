@@ -12,7 +12,7 @@ The application must remain modular and API-first so business rules and the data
 
 ## Repository status
 
-The repository contains the procurement pilot workflow from catalog and supplier setup through requisitions, purchase orders and delivery receiving, with tenant/location authorization, audit history and exact DECIMAL(18,4) quantity arithmetic. The initial procurement worklist (PR #1) is deployed to the Be Well pilot hosting and has passed an initial authenticated production smoke/hold-action test. PR #2, which adds visible hold reasons and distinct procurement lifecycle stages, is merged to `main` and passed CI on PHP 8.4 and 8.5, but has not yet been deployed or functionally verified in production. Broader user acceptance at all three locations, backup/restore rehearsal and independent security review remain open.
+The repository contains the procurement pilot workflow from catalog and supplier setup through requisitions, purchase orders and delivery receiving, with tenant/location authorization, audit history and exact DECIMAL(18,4) quantity arithmetic. The initial procurement worklist (PR #1) is deployed to the Be Well pilot hosting and has passed an initial authenticated production smoke/hold-action test. PR #2, which adds visible hold reasons and distinct procurement lifecycle stages, is merged to `main` and passed CI on PHP 8.4 and 8.5, but has not yet been deployed or functionally verified in production. Broader user acceptance at all three locations, backup/restore rehearsal and independent security review remain open. PR #12 is a separate draft feature branch for the supplier legal registry/Octopus import and location-manager catalog permissions; it is CI-verified but not merged or deployed. See [Supplier registry and Octopus import](docs/SUPPLIER_REGISTRY.md).
 
 ## Core principles
 
@@ -33,6 +33,7 @@ The repository contains the procurement pilot workflow from catalog and supplier
 - [Deployment](docs/DEPLOYMENT.md)
 - [Testing](docs/TESTING.md)
 - [Catalog import policy](docs/CATALOG_IMPORT.md)
+- [Supplier registry and Octopus import](docs/SUPPLIER_REGISTRY.md)
 - [Product search and aliases](docs/PRODUCT_SEARCH.md)
 - [Delivery confirmation](docs/DELIVERY_CONFIRMATION.md)
 - [Organization, roles and access](docs/ORGANIZATION_AND_ACCESS.md)

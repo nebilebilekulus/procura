@@ -98,3 +98,15 @@ Every tenant-owned record must carry an organization scope directly or through a
 7. Cut over only after a verified backup and defined downtime window.
 
 No production cutover without a tested rollback plan.
+
+
+
+## Supplier registry and controlled import
+
+The supplier record carries legal identity and classification attributes (PIB, registration number, JBKJS, VAT registration, customer/supplier flags) alongside operational contact and commercial information. Supplier identity is organization-scoped.
+
+Supplier workbook imports use a staging-and-approval workflow. Matching uses valid legal identifiers before names; ambiguous or placeholder identifiers require an explicit human decision. A source row can be linked to an existing supplier, create a new supplier or be excluded, subject to validation. Applying a batch is version/approval checked and transactional.
+
+Existing supplier primary keys and foreign-key references must be preserved when a legal record is matched or corrected. Product-supplier mappings are independent business relationships: import must not delete them. Deactivation disables related mappings and preferred status without deleting the mapping rows; reactivation does not automatically reactivate those relationships.
+
+Supplier administration and import require `supplier.manage`. The `catalog.manage` permission granted to location managers is intentionally narrower and does not imply supplier administration.

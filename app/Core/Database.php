@@ -11,6 +11,22 @@ final class Database
 {
     private static ?PDO $connection = null;
 
+    /** Return true for InnoDB deadlocks and lock-wait timeouts that require a full transaction retry. */
+    public static function isRetryableTransactionError(\Throwable $exception): bool
+    {
+        if (!$exception instanceof PDOException) {
+            return false;
+        }
+        $driverCode = isset($exception->errorInfo[1]) ? (int) $exception->errorInfo[1] : 0;
+        return (string) $exception->getCode() === '40001' || in_array($driverCode, [1205, 1213], true);
+    }
+
+    /** Small bounded jitter prevents competing transactions from immediately colliding again. */
+    public static function pauseBeforeTransactionRetry(int $attempt): void
+    {
+        usleep(random_int(50000, 150000) * max(1, min($attempt, 3)));
+    }
+
     public static function connection(): PDO
     {
         if (self::$connection instanceof PDO) {

@@ -21,3 +21,29 @@
 4. **Production readiness:** complete the independent security review, backup/restore rehearsal, performance checks and deployment rehearsal. No production deployment has been performed.
 
 A passing CI run confirms the tested code paths, not production readiness or real-world acceptance.
+
+
+
+## Supplier registry, XLSX import and catalog permission review — PR #12
+
+### Controls implemented on the feature branch
+
+- Supplier registry and import operations are protected by the supplier-specific `supplier.manage` permission; catalog management is not treated as supplier administration.
+- Import is staged and reviewed before apply. Matching reasons are retained; ambiguous/name-only and placeholder identifier cases require human resolution rather than an automatic legal-entity merge.
+- Apply is approval/version checked, uses transaction and row-locking protections, and validates identity conflicts before changing supplier records.
+- Matched suppliers retain their existing IDs. Existing product-supplier mappings are preserved; deactivation disables mappings rather than deleting them, and reactivation does not silently restore them.
+- Batch size is capped at 500 data rows, consistent with the preview limit.
+- The location-manager catalog grant is limited to `catalog.manage`; it does not include `supplier.manage`.
+
+### Required verification / residual risks
+
+- Review every supplier route and mutation endpoint for active membership, tenant scope, permission and CSRF enforcement; UI visibility alone is not a security boundary.
+- Run the XLSX parser and import tests against malformed, oversized and adversarial workbooks on the production PHP version.
+- Verify legal identifiers against authoritative source documentation before approving ambiguous matches; the workbook itself is not proof of legal identity.
+- Test concurrent apply attempts and stale approvals against MariaDB.
+- Verify the live database backup can be restored before migration or import.
+- Review production storage, uploaded workbook retention and access controls; imported source files may contain business contact information.
+- Confirm production migration 0017 has been applied before relying on the manager permission grant.
+- Complete independent security review and production acceptance. No production deployment or live Octopus import is recorded for PR #12.
+
+The CI success recorded for the feature branch is evidence only for the automated paths exercised by that run; it is not a substitute for the checks above.

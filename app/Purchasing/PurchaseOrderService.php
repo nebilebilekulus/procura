@@ -15,6 +15,8 @@ use Throwable;
 
 final class PurchaseOrderService
 {
+    private int $deadlockRetryDepth = 0;
+
     /**
      * Each PO line is allocated in full to location demand. A draft does not
      * change requisition status; only markOrdered() commits the demand state.
@@ -34,6 +36,11 @@ final class PurchaseOrderService
             throw new InvalidArgumentException('A purchase order must contain between 1 and 100 lines.');
         }
         $db = Database::connection();
+        // The demand row lock serializes reservations. READ COMMITTED ensures the
+        // following allocation SUM sees reservations committed while this
+        // transaction was waiting for that lock (REPEATABLE READ could use a
+        // snapshot established by the earlier product lookup).
+        $db->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         $db->beginTransaction();
         try {
             $supplierQuery = $db->prepare(
@@ -186,6 +193,15 @@ final class PurchaseOrderService
             return ['purchase_order_id' => $poId, 'order_number' => $poNumber, 'item_ids' => $poItemIds];
         } catch (Throwable $exception) {
             if ($db->inTransaction()) { $db->rollBack(); }
+            if (Database::isRetryableTransactionError($exception) && $this->deadlockRetryDepth < 2) {
+                $this->deadlockRetryDepth++;
+                Database::pauseBeforeTransactionRetry($this->deadlockRetryDepth);
+                try {
+                    return $this->createDraft($membershipId, $organizationId, $supplierId, $items, $note, $expectedDeliveryAt);
+                } finally {
+                    $this->deadlockRetryDepth--;
+                }
+            }
             throw $exception;
         }
     }
@@ -193,9 +209,7 @@ final class PurchaseOrderService
     /** Confirm the order was sent; only this advances allocated demand to ordered-pending. */
     public function markOrdered(string $membershipId, string $organizationId, string $purchaseOrderId): void
     {
-        if (!Authorization::isActiveMembership($membershipId, $organizationId)) {
-            throw new RuntimeException('Active organization membership is required.');
-        }
+        $this->authorize($membershipId, $organizationId, 'purchase_order.manage');
         $db = Database::connection();
         $db->beginTransaction();
         try {
@@ -265,6 +279,16 @@ final class PurchaseOrderService
             $db->commit();
         } catch (Throwable $exception) {
             if ($db->inTransaction()) { $db->rollBack(); }
+            if (Database::isRetryableTransactionError($exception) && $this->deadlockRetryDepth < 2) {
+                $this->deadlockRetryDepth++;
+                Database::pauseBeforeTransactionRetry($this->deadlockRetryDepth);
+                try {
+                    $this->markOrdered($membershipId, $organizationId, $purchaseOrderId);
+                    return;
+                } finally {
+                    $this->deadlockRetryDepth--;
+                }
+            }
             throw $exception;
         }
     }
@@ -322,6 +346,9 @@ final class PurchaseOrderService
             throw new RuntimeException('Active organization membership is required.');
         }
         $db = Database::connection();
+        // Cancellation rechecks remaining reservations after locking demand rows.
+        // Use a fresh committed view if another order commits while this waits.
+        $db->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         $db->beginTransaction();
         try {
             $poQuery = $db->prepare(
@@ -382,7 +409,7 @@ final class PurchaseOrderService
                          INNER JOIN purchase_orders po
                            ON po.id = poi.purchase_order_id AND po.organization_id = poi.organization_id
                          WHERE poa.requisition_item_id = :item AND poa.organization_id = :org
-                           AND po.id <> :cancelled_po AND po.status <> \'cancelled\''
+                           AND po.id <> :cancelled_po AND po.status IN (\'ordered\', \'partially_received\')'
                     );
                     $remainingQuery->execute([
                         'item' => $line['item_id'], 'org' => $organizationId,
@@ -418,6 +445,16 @@ final class PurchaseOrderService
             $db->commit();
         } catch (Throwable $exception) {
             if ($db->inTransaction()) { $db->rollBack(); }
+            if (Database::isRetryableTransactionError($exception) && $this->deadlockRetryDepth < 2) {
+                $this->deadlockRetryDepth++;
+                Database::pauseBeforeTransactionRetry($this->deadlockRetryDepth);
+                try {
+                    $this->cancel($membershipId, $organizationId, $purchaseOrderId);
+                    return;
+                } finally {
+                    $this->deadlockRetryDepth--;
+                }
+            }
             throw $exception;
         }
     }

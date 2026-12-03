@@ -40,7 +40,7 @@ INSERT INTO role_permissions (organization_id, role_id, permission_id)
 SELECT '10000000-0000-4000-8000-000000000001', '41000000-0000-4000-8000-000000000002', p.id
 FROM permissions p
 WHERE p.code IN ('dashboard.view', 'requisition.create', 'requisition.view_own', 'requisition.view_location',
-                 'requisition.manage_location', 'catalog.view', 'supplier.view', 'reports.view')
+                 'requisition.manage_location', 'catalog.view', 'catalog.manage', 'supplier.view', 'reports.view')
 ON DUPLICATE KEY UPDATE permission_id = VALUES(permission_id);
 
 -- Procurement

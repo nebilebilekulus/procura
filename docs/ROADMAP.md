@@ -171,3 +171,31 @@ The user-facing scope was brought forward for the current pilot: organization ad
 - The organization communication channel is currently stored per organization but has no application setting UI. Add its management to the Admin panel in a future version; do not add it to this release.
 - Supplier invoices, accounting postings, payments and external-system integration schemas/services are not part of the current release. Integrations remain future work.
 - The organization Admin panel and individual financial permission controls are implemented in PR #7 but are not in production until the PR is merged and deployed. Production availability must be verified separately.
+
+
+
+## Supplier registry and location-manager catalog maintenance — PR #12
+
+**Implemented on the feature branch; not merged or deployed.**
+
+- [x] Add legal registry fields for suppliers: PIB, registration number, JBKJS, VAT status, customer and supplier flags (migration 0015).
+- [x] Add organization-scoped supplier import staging and match-reason tracking (migration 0016).
+- [x] Implement staged XLSX supplier matching, explicit manual resolution, approval and transactional apply.
+- [x] Preserve matched supplier IDs and existing product-supplier mappings during import.
+- [x] Make supplier deactivation disable mappings without deleting them; do not automatically reactivate mappings when the supplier is reactivated.
+- [x] Align import batch maximum with preview capacity: 500 data rows.
+- [x] Grant location managers `catalog.manage` for product and category maintenance across existing organizations (migration 0017 and seed).
+- [x] Keep `catalog.manage` separate from `supplier.manage`.
+- [x] Add integration assertions for the new import and permission paths; recorded branch CI passed on PHP 8.4 and 8.5.
+
+### Remaining before merge / production use
+
+- [ ] Re-check all changed route-level permission, tenant and CSRF boundaries.
+- [ ] Complete source-level functional audit of catalog, supplier, requisition, purchase-order, receiving and report workflows.
+- [ ] Verify actual production category assignments (including the previously reported “Higijena” mapping) against a safe database export; source code alone cannot prove live data is corrected.
+- [ ] Confirm a safe, supported way to execute the CLI-only migration runner on the cPanel hosting account.
+- [ ] Complete backup/restore rehearsal and production migration rehearsal.
+- [ ] Complete independent security review and user acceptance.
+- [ ] Obtain explicit approval before merge and a separate explicit approval before production deployment.
+
+Do not mark these remaining gates complete based on CI success alone.

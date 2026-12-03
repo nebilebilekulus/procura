@@ -51,6 +51,70 @@ $assert('product_search_normalizes_latin_diacritics', ProductSearchService::norm
 $assert('product_search_normalizes_serbian_cyrillic', ProductSearchService::normalize('ЏЕМ ЉУТИ НЊ') === 'dzem ljuti nnj');
 $assert('product_search_normalizes_spacing_and_punctuation', ProductSearchService::normalize('  Coca   Cola-2L  ') === 'coca cola 2l');
 
+$assert('supplier_legal_registry_schema', (function () use ($db): bool {
+    $columns = $db->query('SHOW COLUMNS FROM suppliers')->fetchAll(PDO::FETCH_COLUMN);
+    foreach (['pib', 'registration_number', 'jbkjs', 'vat_registered', 'is_customer', 'is_supplier'] as $column) {
+        if (!in_array($column, $columns, true)) {
+            return false;
+        }
+    }
+    return true;
+})());
+
+$supplierMatcher = new \Procura\Suppliers\SupplierImportMatcher();
+$supplierPreview = $supplierMatcher->preview([
+    ['Naziv' => 'METRO', 'PIB' => '100000001', 'Dobavljač' => 'Da'],
+    ['Naziv' => 'Existing by name', 'PIB' => '', 'Dobavljač' => 'Da'],
+    ['Naziv' => 'Lokal', 'PIB' => '000000000', 'Dobavljač' => 'Da'],
+    ['Naziv' => 'Not a supplier', 'PIB' => '100000002', 'Dobavljač' => 'Ne'],
+], [
+    ['id' => 'supplier-pib-match', 'name' => 'Metro Cash & Carry', 'pib' => '100000001', 'registration_number' => null],
+    ['id' => 'supplier-name-candidate', 'name' => 'Existing by name', 'pib' => null, 'registration_number' => null],
+]);
+$assert('supplier_import_matches_by_pib_first', $supplierPreview[0]['status'] === 'matched'
+    && $supplierPreview[0]['match_method'] === 'pib'
+    && $supplierPreview[0]['match_supplier_id'] === 'supplier-pib-match');
+$assert('supplier_import_name_match_requires_manual_review', $supplierPreview[1]['status'] === 'manual_review'
+    && $supplierPreview[1]['match_method'] === 'exact_name_candidate');
+$assert('supplier_import_zero_pib_requires_manual_review', $supplierPreview[2]['status'] === 'manual_review');
+$assert('supplier_import_zero_padded_pib_requires_manual_review', $supplierPreview[2]['reason'] === 'PIB is zero; do not import as a regular legal supplier.');
+$assert('supplier_import_excludes_non_supplier_rows', $supplierPreview[3]['status'] === 'excluded');
+$assert('supplier_import_uses_excel_row_numbers', $supplierPreview[0]['row'] === 2 && $supplierPreview[3]['row'] === 5);
+$registrationPreview = $supplierMatcher->preview([
+    ['Naziv' => 'Matched by MB', 'PIB' => '', 'Matični broj' => '12345678', 'Dobavljač' => 'Da'],
+], [
+    ['id' => 'supplier-mb-match', 'name' => 'Existing entity', 'pib' => null, 'registration_number' => '12345678'],
+]);
+$assert('supplier_import_matches_by_registration_number', $registrationPreview[0]['status'] === 'matched'
+    && $registrationPreview[0]['match_method'] === 'registration_number'
+    && $registrationPreview[0]['match_supplier_id'] === 'supplier-mb-match');
+$conflictPreview = $supplierMatcher->preview([
+    ['Naziv' => 'Conflicting identity', 'PIB' => '100000001', 'Matični broj' => '12345678', 'Dobavljač' => 'Da'],
+], [
+    ['id' => 'supplier-pib', 'name' => 'First entity', 'pib' => '100000001', 'registration_number' => null],
+    ['id' => 'supplier-mb', 'name' => 'Second entity', 'pib' => null, 'registration_number' => '12345678'],
+]);
+$assert('supplier_import_rejects_conflicting_legal_identifiers', $conflictPreview[0]['status'] === 'manual_review');
+$duplicateSourcePreview = $supplierMatcher->preview([
+    ['Naziv' => 'Duplicate A', 'PIB' => '100000001', 'Dobavljač' => 'Da'],
+    ['Naziv' => 'Duplicate B', 'PIB' => '100000001', 'Dobavljač' => 'Da'],
+], []);
+$assert('supplier_import_detects_duplicate_source_identifiers', $duplicateSourcePreview[0]['status'] === 'manual_review'
+    && $duplicateSourcePreview[1]['status'] === 'manual_review');
+$invalidIdentifierPreview = $supplierMatcher->preview([
+    ['Naziv' => 'Bad PIB', 'PIB' => '1234', 'Dobavljač' => 'Da'],
+], []);
+$assert('supplier_import_rejects_malformed_legal_identifier', $invalidIdentifierPreview[0]['status'] === 'manual_review');
+$scriptMatchPreview = $supplierMatcher->preview([
+    ['Naziv' => 'Џонини', 'PIB' => '', 'Dobavljač' => 'Da'],
+], [
+    ['id' => 'supplier-cyrillic-name', 'name' => 'Džonini', 'pib' => null, 'registration_number' => null],
+]);
+$assert('supplier_import_normalizes_serbian_cyrillic_names', $scriptMatchPreview[0]['status'] === 'manual_review'
+    && $scriptMatchPreview[0]['match_method'] === 'exact_name_candidate');
+
+
+
 $outOfScopeSchemaTables = [
     'supplier_invoices',
     'supplier_invoice_deliveries',
@@ -82,6 +146,11 @@ $assert(
     in_array('communication_notified', $deliveryColumns, true)
     && in_array('confirmed_by_membership_id', $deliveryColumns, true)
     && in_array('confirmed_at', $deliveryColumns, true)
+);
+$assert(
+    'delivery_idempotency_schema',
+    in_array('idempotency_key', $deliveryColumns, true)
+    && in_array('request_fingerprint', $deliveryColumns, true)
 );
 
 $uuid = static function (): string {
@@ -416,6 +485,61 @@ try {
     $assert(
         'location_denied_for_other_organization_location',
         !Authorization::canAccessLocation($membershipA, $organizationA, $locationB)
+    );
+
+    // Model the location-manager role in this isolated tenant and assert its catalog grant.
+    $managerRoleId = $uuid();
+    $db->prepare(
+        'INSERT INTO roles (id, organization_id, code, name, is_system, created_at)
+         VALUES (:id, :org, \'location_manager\', \'Location manager test\', 1, UTC_TIMESTAMP())'
+    )->execute(['id' => $managerRoleId, 'org' => $organizationA]);
+    $managerCatalogPermissionId = $db->prepare(
+        'SELECT id FROM permissions WHERE code = \'catalog.manage\''
+    );
+    $managerCatalogPermissionId->execute();
+    $managerCatalogPermissionId = $managerCatalogPermissionId->fetchColumn();
+    if ($managerCatalogPermissionId === false) {
+        throw new RuntimeException('Missing catalog.manage permission seed.');
+    }
+    $db->prepare(
+        'INSERT INTO role_permissions (organization_id, role_id, permission_id)
+         VALUES (:org, :role, :permission)'
+    )->execute([
+        'org' => $organizationA,
+        'role' => $managerRoleId,
+        'permission' => $managerCatalogPermissionId,
+    ]);
+    $managerCatalogPermission = $db->prepare(
+        'SELECT COUNT(*) FROM role_permissions rp
+         INNER JOIN roles r ON r.id = rp.role_id AND r.organization_id = rp.organization_id
+         INNER JOIN permissions p ON p.id = rp.permission_id
+         WHERE r.organization_id = :organization_id
+           AND r.code = \'location_manager\' AND p.code = \'catalog.manage\''
+    );
+    $managerCatalogPermission->execute(['organization_id' => $organizationA]);
+    $assert('location_manager_role_has_catalog_manage_permission', (int) $managerCatalogPermission->fetchColumn() === 1);
+    $db->prepare(
+        'INSERT INTO membership_roles (organization_id, membership_id, role_id)
+         VALUES (:org, :membership, :role)'
+    )->execute(['org' => $organizationA, 'membership' => $newMemberId, 'role' => $managerRoleId]);
+    $managerHasEffectiveCatalogPermission = Authorization::allows($newMemberId, $organizationA, 'catalog.manage');
+    $managerCannotManageSupplierRegistry = !Authorization::allows($newMemberId, $organizationA, 'supplier.manage');
+    $managerCatalogService = new \Procura\Catalog\CatalogService();
+    $managerTestCategoryId = $managerCatalogService->createCategory(
+        $newMemberId, $organizationA, 'Manager-created integration category'
+    );
+    $managerSupplierMutationDenied = false;
+    try {
+        (new \Procura\Suppliers\SupplierService())->createSupplier(
+            $newMemberId, $organizationA, 'Must not be created by location manager'
+        );
+    } catch (RuntimeException) {
+        $managerSupplierMutationDenied = true;
+    }
+    $assert(
+        'location_manager_effective_catalog_access_is_allowed_but_supplier_admin_is_denied',
+        $managerHasEffectiveCatalogPermission && $managerCannotManageSupplierRegistry
+        && $managerTestCategoryId !== '' && $managerSupplierMutationDenied
     );
 
     // Catalog and supplier services enforce tenant scope and audit writes.
@@ -856,6 +980,112 @@ try {
         && $duplicateDetails['selected_supplier_id'] === $supplierId
     );
 
+    // A second PHP process must wait on the same organization/location/product
+    // demand key and reject creation after the first transaction commits.
+    $raceProductId = $catalog->createProduct(
+        $membershipA, $organizationA, 'Concurrent duplicate requisition product',
+        $unitId, $categoryId, 'REQ-RACE-' . bin2hex(random_bytes(4))
+    );
+    $db->beginTransaction();
+    $db->prepare(
+        'INSERT IGNORE INTO requisition_demand_locks (organization_id, location_id, product_id, created_at)
+         VALUES (:org, :location, :product, UTC_TIMESTAMP())'
+    )->execute(['org' => $organizationA, 'location' => $locationA, 'product' => $raceProductId]);
+    $db->prepare(
+        'SELECT product_id FROM requisition_demand_locks
+         WHERE organization_id = :org AND location_id = :location AND product_id = :product FOR UPDATE'
+    )->execute(['org' => $organizationA, 'location' => $locationA, 'product' => $raceProductId]);
+    $raceReady = tempnam(sys_get_temp_dir(), 'procura-requisition-race-');
+    if ($raceReady === false) { throw new RuntimeException('Cannot create requisition race signal.'); }
+    unlink($raceReady);
+    $raceCommand = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/requisition_concurrency_worker.php') . ' '
+        . implode(' ', array_map('escapeshellarg', [
+            $membershipA, $organizationA, $locationA, $raceProductId, $unitId, '1', $raceReady,
+        ]));
+    $racePipes = [];
+    $raceProcess = proc_open($raceCommand, [0 => ['pipe','r'], 1 => ['pipe','w'], 2 => ['pipe','w']], $racePipes, PROCURA_ROOT);
+    $raceBlocked = false;
+    if (is_resource($raceProcess)) {
+        fclose($racePipes[0]);
+        $raceDeadline = microtime(true) + 10;
+        while (!is_file($raceReady) && microtime(true) < $raceDeadline) { usleep(20000); }
+        if (is_file($raceReady)) {
+            $raceWorkerId = (int) file_get_contents($raceReady);
+            $raceProcessQuery = $db->prepare('SELECT INFO FROM information_schema.PROCESSLIST WHERE ID = :id');
+            $raceDeadline = microtime(true) + 10;
+            while (microtime(true) < $raceDeadline) {
+                $raceProcessQuery->execute(['id' => $raceWorkerId]);
+                if (str_contains((string) ($raceProcessQuery->fetchColumn() ?: ''), 'INSERT IGNORE INTO requisition_demand_locks')) {
+                    $raceBlocked = true;
+                    break;
+                }
+                usleep(20000);
+            }
+        }
+        if ($raceBlocked) {
+            $raceReqId = $uuid();
+            $raceItemId = $uuid();
+            $raceRequestNumber = 'REQ-RACE-' . strtoupper(bin2hex(random_bytes(4)));
+            $db->prepare(
+                'INSERT INTO requisitions
+                 (id, organization_id, location_id, requested_by_membership_id, request_number, requested_at, note, created_at, updated_at)
+                 VALUES (:id, :org, :location, :member, :number, UTC_TIMESTAMP(), :note, UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+            )->execute([
+                'id' => $raceReqId, 'org' => $organizationA, 'location' => $locationA,
+                'member' => $membershipA, 'number' => $raceRequestNumber, 'note' => 'Concurrent requisition winner',
+            ]);
+            $db->prepare(
+                'INSERT INTO requisition_items
+                 (id, organization_id, requisition_id, product_id, requested_quantity, unit_id, status, created_at, updated_at)
+                 VALUES (:id, :org, :req, :product, 1.0000, :unit, \'requested\', UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+            )->execute([
+                'id' => $raceItemId, 'org' => $organizationA, 'req' => $raceReqId,
+                'product' => $raceProductId, 'unit' => $unitId,
+            ]);
+            $db->commit();
+        } else {
+            proc_terminate($raceProcess);
+            if ($db->inTransaction()) { $db->rollBack(); }
+        }
+        $raceOutput = stream_get_contents($racePipes[1]);
+        $raceError = stream_get_contents($racePipes[2]);
+        fclose($racePipes[1]); fclose($racePipes[2]);
+        $raceExit = proc_close($raceProcess);
+    } else {
+        if ($db->inTransaction()) { $db->rollBack(); }
+        $raceOutput = ''; $raceError = 'proc_open failed'; $raceExit = 2;
+    }
+    if (is_file($raceReady)) { unlink($raceReady); }
+    $raceCount = $db->prepare(
+        'SELECT COUNT(*) FROM requisition_items ri
+         INNER JOIN requisitions r ON r.id = ri.requisition_id AND r.organization_id = ri.organization_id
+         WHERE ri.organization_id = :org AND r.location_id = :location
+           AND ri.product_id = :product AND ri.status IN (\'requested\', \'ordered_pending_delivery\', \'on_hold\')'
+    );
+    $raceCount->execute(['org' => $organizationA, 'location' => $locationA, 'product' => $raceProductId]);
+    $assert('requisition_concurrent_duplicate_creation_is_serialized',
+        $raceBlocked && $raceExit === 0 && trim($raceOutput) === 'REJECTED_DUPLICATE'
+        && trim($raceError) === '' && (int) $raceCount->fetchColumn() === 1
+    );
+    // Keep the concurrency fixture isolated from later workflow and catalog counts.
+    $db->prepare('DELETE FROM requisition_items WHERE requisition_id = :id AND organization_id = :org')
+        ->execute(['id' => $raceReqId, 'org' => $organizationA]);
+    $db->prepare('DELETE FROM requisitions WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $raceReqId, 'org' => $organizationA]);
+    $db->prepare('DELETE FROM requisition_demand_locks WHERE organization_id = :org AND location_id = :location AND product_id = :product')
+        ->execute(['org' => $organizationA, 'location' => $locationA, 'product' => $raceProductId]);
+    $catalog->deactivateProduct($membershipA, $organizationA, $raceProductId);
+
+    $deadlockProbe = new PDOException('Synthetic InnoDB deadlock', 1213);
+    $deadlockProbe->errorInfo = ['40001', 1213, 'Deadlock found'];
+    $timeoutProbe = new PDOException('Synthetic lock timeout', 1205);
+    $timeoutProbe->errorInfo = ['HY000', 1205, 'Lock wait timeout'];
+    $assert('database_deadlock_and_lock_timeout_errors_are_retryable',
+        Database::isRetryableTransactionError($deadlockProbe)
+        && Database::isRetryableTransactionError($timeoutProbe)
+        && !Database::isRetryableTransactionError(new RuntimeException('Business validation failure'))
+    );
+
     $adjustmentId = $requisitions->requestAdditionalQuantity(
         $membershipA, $organizationA, $createdRequisition['item_ids'][0], '1.25',
         'Povećana potrošnja u lokalu'
@@ -968,6 +1198,45 @@ try {
         ]],
         'Test porudžbenica'
     );
+
+    // A draft allocation reserves the full quantity before goods arrive.
+    $overAllocationRejected = false;
+    try {
+        $purchaseOrders->createDraft(
+            $membershipA, $organizationA, $supplierId,
+            [[
+                'product_id' => $productId, 'quantity' => '0.01', 'unit_id' => $unitId,
+                'allocations' => [[
+                    'requisition_item_id' => $createdRequisition['item_ids'][0], 'quantity' => '0.01',
+                ]],
+            ]],
+            'Must exceed remaining demand'
+        );
+    } catch (InvalidArgumentException) {
+        $overAllocationRejected = true;
+    }
+    $assert('purchase_order_draft_reservation_prevents_overallocation_before_receipt', $overAllocationRejected);
+
+    // markOrdered must enforce its permission in the service, not only in the HTTP route.
+    $removeManageForMarkOrdered = $db->prepare(
+        'DELETE rp FROM role_permissions rp
+         INNER JOIN permissions p ON p.id = rp.permission_id
+         WHERE rp.organization_id = :org AND rp.role_id = :role AND p.code = \'purchase_order.manage\''
+    );
+    $removeManageForMarkOrdered->execute(['org' => $organizationA, 'role' => $roleA]);
+    $markOrderedDeniedWithoutPermission = false;
+    try {
+        $purchaseOrders->markOrdered($membershipA, $organizationA, $draftOrder['purchase_order_id']);
+    } catch (RuntimeException) {
+        $markOrderedDeniedWithoutPermission = true;
+    }
+    $restoreManageForMarkOrdered = $db->prepare(
+        'INSERT INTO role_permissions (organization_id, role_id, permission_id)
+         SELECT :org, :role, id FROM permissions WHERE code = \'purchase_order.manage\''
+    );
+    $restoreManageForMarkOrdered->execute(['org' => $organizationA, 'role' => $roleA]);
+    $assert('purchase_order_mark_ordered_requires_manage_permission_at_service_layer', $markOrderedDeniedWithoutPermission);
+
     $removeManageForCreator = $db->prepare(
         'DELETE rp FROM role_permissions rp
          INNER JOIN permissions p ON p.id = rp.permission_id
@@ -1151,6 +1420,35 @@ try {
     );
 
     $deliveries = new DeliveryService();
+    // Direct receive calls must enforce the same destination-location boundary
+    // as listReceivable(), not merely access to the physical receiving location.
+    $db->prepare('UPDATE memberships SET location_access_scope = \'assigned\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationC, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $hiddenCrossLocationReceivable = $deliveries->listReceivable($membershipA, $organizationA) === [];
+    $directCrossLocationReceiveDenied = false;
+    try {
+        $deliveries->receive(
+            $membershipA, $organizationA, $draftOrder['purchase_order_id'], $locationA,
+            [[
+                'purchase_order_item_id' => $draftOrder['item_ids'][0],
+                'received_quantity' => '0.1',
+                'unit_id' => $unitId,
+                'allocations' => [['requisition_item_id' => $createdRequisition['item_ids'][0], 'quantity' => '0.1']],
+            ]],
+            'OUT-OF-SCOPE-RECEIPT', null, null, bin2hex(random_bytes(32))
+        );
+    } catch (RuntimeException) {
+        $directCrossLocationReceiveDenied = true;
+    }
+    $db->prepare('UPDATE requisitions SET location_id = :location WHERE id = :id AND organization_id = :org')
+        ->execute(['location' => $locationA, 'id' => $createdRequisition['requisition_id'], 'org' => $organizationA]);
+    $db->prepare('UPDATE memberships SET location_access_scope = \'all\' WHERE id = :id AND organization_id = :org')
+        ->execute(['id' => $membershipA, 'org' => $organizationA]);
+    $assert('delivery_receive_enforces_destination_location_access',
+        $hiddenCrossLocationReceivable && $directCrossLocationReceiveDenied
+    );
     $receivableOrders = $deliveries->listReceivable($membershipA, $organizationA);
     $receivableLine = $receivableOrders[0]['items'][0] ?? null;
     $assert(
@@ -1161,6 +1459,7 @@ try {
         && (string) $receivableLine['allocations'][0]['remaining_quantity'] === '3.7500'
     );
     $poItemId = $draftOrder['item_ids'][0];
+    $firstDeliveryKey = bin2hex(random_bytes(32));
     $firstDelivery = $deliveries->receive(
         $membershipA, $organizationA, $draftOrder['purchase_order_id'], $locationA,
         [[
@@ -1173,8 +1472,56 @@ try {
                 'quantity' => '1.25',
             ]],
         ]],
-        'OT-001'
+        'OT-001', null, null, $firstDeliveryKey
     );
+    $replayedDelivery = $deliveries->receive(
+        $membershipA, $organizationA, $draftOrder['purchase_order_id'], $locationA,
+        [[
+            'purchase_order_item_id' => $poItemId,
+            'received_quantity' => '1.25',
+            'unit_id' => $unitId,
+            'discrepancy_note' => 'Delimična isporuka',
+            'allocations' => [[
+                'requisition_item_id' => $createdRequisition['item_ids'][0],
+                'quantity' => '1.25',
+            ]],
+        ]],
+        'OT-001', null, null, $firstDeliveryKey
+    );
+    $changedReplayRejected = false;
+    try {
+        $deliveries->receive(
+            $membershipA, $organizationA, $draftOrder['purchase_order_id'], $locationA,
+            [[
+                'purchase_order_item_id' => $poItemId,
+                'received_quantity' => '1.24',
+                'unit_id' => $unitId,
+                'allocations' => [[
+                    'requisition_item_id' => $createdRequisition['item_ids'][0],
+                    'quantity' => '1.24',
+                ]],
+            ]],
+            'OT-001', null, null, $firstDeliveryKey
+        );
+    } catch (InvalidArgumentException) {
+        $changedReplayRejected = true;
+    }
+    $idempotentDeliveryCount = $db->prepare(
+        'SELECT COUNT(*) FROM deliveries
+         WHERE organization_id = :org AND purchase_order_id = :po
+           AND received_by_membership_id = :member AND idempotency_key = :key'
+    );
+    $idempotentDeliveryCount->execute([
+        'org' => $organizationA, 'po' => $draftOrder['purchase_order_id'],
+        'member' => $membershipA, 'key' => $firstDeliveryKey,
+    ]);
+    $assert('delivery_receive_is_idempotent_and_rejects_changed_payload',
+        $replayedDelivery['idempotent_replay'] === true
+        && $replayedDelivery['delivery_id'] === $firstDelivery['delivery_id']
+        && $changedReplayRejected
+        && (int) $idempotentDeliveryCount->fetchColumn() === 1
+    );
+
     $demandBeforeFinalDelivery = $db->prepare(
         'SELECT status FROM requisition_items WHERE id = :id AND organization_id = :org'
     );
@@ -1208,7 +1555,7 @@ try {
                 'quantity' => '2.5',
             ]],
         ]],
-        'OT-002'
+        'OT-002', null, null, bin2hex(random_bytes(32))
     );
     $demandBeforeFinalDelivery->execute(['id' => $createdRequisition['item_ids'][0], 'org' => $organizationA]);
     $statusAfterFull = $demandBeforeFinalDelivery->fetchColumn();
@@ -1229,6 +1576,453 @@ try {
         $completedWorklistLine !== null
         && $completedWorklistLine['status'] === 'delivered'
         && (string) $completedWorklistLine['received_quantity'] === '3.7500'
+    );
+
+    // A single purchase-order line can aggregate demand from several locations,
+    // while one demand line can be split across multiple purchase orders.
+    $splitDemandA = $requisitions->create(
+        $membershipA, $organizationA, $locationA,
+        [['product_id' => $productId, 'quantity' => '2', 'unit_id' => $unitId]],
+        'Split allocation fixture A'
+    );
+    $splitDemandC = $requisitions->create(
+        $membershipA, $organizationA, $locationC,
+        [['product_id' => $productId, 'quantity' => '3', 'unit_id' => $unitId]],
+        'Split allocation fixture C'
+    );
+    $splitPoOne = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $productId, 'quantity' => '1.25', 'unit_id' => $unitId,
+            'allocations' => [[
+                'requisition_item_id' => $splitDemandA['item_ids'][0], 'quantity' => '1.25',
+            ]],
+        ]],
+        'Split demand first order'
+    );
+    $splitPoTwo = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $productId, 'quantity' => '3.75', 'unit_id' => $unitId,
+            'allocations' => [
+                ['requisition_item_id' => $splitDemandA['item_ids'][0], 'quantity' => '0.75'],
+                ['requisition_item_id' => $splitDemandC['item_ids'][0], 'quantity' => '3'],
+            ],
+        ]],
+        'Combined demand second order'
+    );
+    $splitWorklist = $requisitions->listProcurementWorklist($membershipA, $organizationA);
+    $splitLineA = array_values(array_filter(
+        $splitWorklist, static fn (array $row): bool => $row['item_id'] === $splitDemandA['item_ids'][0]
+    ))[0] ?? null;
+    $splitLineC = array_values(array_filter(
+        $splitWorklist, static fn (array $row): bool => $row['item_id'] === $splitDemandC['item_ids'][0]
+    ))[0] ?? null;
+    $assert(
+        'purchase_order_allocations_support_split_demand_and_multi_demand_lines',
+        $splitLineA !== null && $splitLineC !== null
+        && (string) $splitLineA['draft_quantity'] === '2.0000'
+        && (string) $splitLineA['remaining_quantity'] === '0.0000'
+        && (string) $splitLineC['draft_quantity'] === '3.0000'
+        && (string) $splitLineC['remaining_quantity'] === '0.0000'
+    );
+    $splitOverAllocationRejected = false;
+    try {
+        $purchaseOrders->createDraft(
+            $membershipA, $organizationA, $supplierId,
+            [[
+                'product_id' => $productId, 'quantity' => '0.01', 'unit_id' => $unitId,
+                'allocations' => [[
+                    'requisition_item_id' => $splitDemandA['item_ids'][0], 'quantity' => '0.01',
+                ]],
+            ]],
+            'Must exceed split demand'
+        );
+    } catch (InvalidArgumentException) {
+        $splitOverAllocationRejected = true;
+    }
+    $assert('purchase_order_cumulative_reservation_prevents_overallocation_across_orders', $splitOverAllocationRejected);
+    $purchaseOrders->cancel($membershipA, $organizationA, $splitPoOne['purchase_order_id']);
+    $purchaseOrders->cancel($membershipA, $organizationA, $splitPoTwo['purchase_order_id']);
+
+    // Two independent connections race to reserve the same demand. The parent
+    // holds the demand row lock, then commits the full reservation while the
+    // child is waiting. The child must re-read committed allocations after the
+    // lock is released and reject its now-excess reservation.
+    $concurrentProductId = $catalog->createProduct(
+        $membershipA, $organizationA, 'Concurrent reservation test product',
+        $unitId, $categoryId, 'CONC-' . bin2hex(random_bytes(4))
+    );
+    $concurrentDemand = $requisitions->create(
+        $membershipA, $organizationA, $locationA,
+        [['product_id' => $concurrentProductId, 'quantity' => '1', 'unit_id' => $unitId]],
+        'Concurrent reservation fixture'
+    );
+    $concurrentDemandId = $concurrentDemand['item_ids'][0];
+    $concurrentWinnerPoId = $uuid();
+    $concurrentWinnerItemId = $uuid();
+    $concurrentWinnerNumber = 'PO-CONC-' . strtoupper(bin2hex(random_bytes(4)));
+    $db->beginTransaction();
+    $lockDemand = $db->prepare(
+        'SELECT id FROM requisition_items WHERE id = :item AND organization_id = :org FOR UPDATE'
+    );
+    $lockDemand->execute(['item' => $concurrentDemandId, 'org' => $organizationA]);
+    $db->prepare(
+        'INSERT INTO purchase_orders
+         (id, organization_id, supplier_id, order_number, status, created_by_membership_id,
+          currency, note, created_at, updated_at)
+         VALUES (:id, :org, :supplier, :number, \'draft\', :member, \'RSD\',
+                 \'Concurrent winner reservation\', UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+    )->execute([
+        'id' => $concurrentWinnerPoId, 'org' => $organizationA, 'supplier' => $supplierId,
+        'number' => $concurrentWinnerNumber, 'member' => $membershipA,
+    ]);
+    $db->prepare(
+        'INSERT INTO purchase_order_items
+         (id, organization_id, purchase_order_id, product_id, quantity, unit_id, created_at)
+         VALUES (:id, :org, :po, :product, \'1.0000\', :unit, UTC_TIMESTAMP())'
+    )->execute([
+        'id' => $concurrentWinnerItemId, 'org' => $organizationA, 'po' => $concurrentWinnerPoId,
+        'product' => $concurrentProductId, 'unit' => $unitId,
+    ]);
+
+    $readyFile = tempnam(sys_get_temp_dir(), 'procura-concurrency-ready-');
+    if ($readyFile === false) {
+        throw new RuntimeException('Could not create concurrency-test signal file.');
+    }
+    unlink($readyFile);
+    $workerCommand = escapeshellarg(PHP_BINARY) . ' '
+        . escapeshellarg(__DIR__ . '/purchase_order_concurrency_worker.php') . ' '
+        . implode(' ', array_map('escapeshellarg', [
+            $membershipA, $organizationA, $supplierId, $concurrentProductId, $unitId,
+            $concurrentDemandId, '0.01', $readyFile,
+        ]));
+    $workerPipes = [];
+    $workerProcess = proc_open(
+        $workerCommand,
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $workerPipes,
+        PROCURA_ROOT
+    );
+    $workerReachedDemandLock = false;
+    $workerOutput = '';
+    $workerError = '';
+    $workerExit = 2;
+    if (is_resource($workerProcess)) {
+        fclose($workerPipes[0]);
+        $readyDeadline = microtime(true) + 10;
+        while (!is_file($readyFile) && microtime(true) < $readyDeadline) {
+            usleep(20000);
+        }
+        if (is_file($readyFile)) {
+            $workerConnectionId = (int) file_get_contents($readyFile);
+            $waitDeadline = microtime(true) + 10;
+            $processQuery = $db->prepare(
+                'SELECT INFO FROM information_schema.PROCESSLIST WHERE ID = :id'
+            );
+            while (microtime(true) < $waitDeadline) {
+                $processQuery->execute(['id' => $workerConnectionId]);
+                $activeSql = (string) ($processQuery->fetchColumn() ?: '');
+                if (str_contains($activeSql, 'SELECT ri.product_id')) {
+                    $workerReachedDemandLock = true;
+                    break;
+                }
+                usleep(20000);
+            }
+        }
+        if ($workerReachedDemandLock) {
+            $db->prepare(
+                'INSERT INTO purchase_order_allocations
+                 (id, organization_id, purchase_order_item_id, requisition_item_id, allocated_quantity, created_at)
+                 VALUES (:id, :org, :po_item, :req_item, \'1.0000\', UTC_TIMESTAMP())'
+            )->execute([
+                'id' => $uuid(), 'org' => $organizationA, 'po_item' => $concurrentWinnerItemId,
+                'req_item' => $concurrentDemandId,
+            ]);
+            $db->commit();
+            $workerOutput = stream_get_contents($workerPipes[1]);
+            $workerError = stream_get_contents($workerPipes[2]);
+            fclose($workerPipes[1]);
+            fclose($workerPipes[2]);
+            $workerExit = proc_close($workerProcess);
+        } else {
+            proc_terminate($workerProcess);
+            if ($db->inTransaction()) { $db->rollBack(); }
+            $workerOutput = stream_get_contents($workerPipes[1]);
+            $workerError = stream_get_contents($workerPipes[2]);
+            fclose($workerPipes[1]);
+            fclose($workerPipes[2]);
+            proc_close($workerProcess);
+        }
+    } else {
+        if ($db->inTransaction()) { $db->rollBack(); }
+    }
+    if (is_file($readyFile)) { unlink($readyFile); }
+    $concurrentReservations = $db->prepare(
+        'SELECT COALESCE(SUM(poa.allocated_quantity), 0)
+         FROM purchase_order_allocations poa
+         INNER JOIN purchase_order_items poi
+           ON poi.id = poa.purchase_order_item_id AND poi.organization_id = poa.organization_id
+         INNER JOIN purchase_orders po
+           ON po.id = poi.purchase_order_id AND po.organization_id = poi.organization_id
+         WHERE poa.requisition_item_id = :item AND poa.organization_id = :org
+           AND po.status <> \'cancelled\''
+    );
+    $concurrentReservations->execute(['item' => $concurrentDemandId, 'org' => $organizationA]);
+    $concurrentReservedQuantity = (string) $concurrentReservations->fetchColumn();
+    $concurrentWorkerOrderCount = $db->prepare(
+        'SELECT COUNT(*) FROM purchase_orders
+         WHERE organization_id = :org AND note = \'Concurrent reservation integration test\''
+    );
+    $concurrentWorkerOrderCount->execute(['org' => $organizationA]);
+    $assert(
+        'purchase_order_concurrent_reservations_serialize_and_recheck_committed_quantity',
+        $workerReachedDemandLock
+        && $workerExit === 0
+        && trim($workerOutput) === 'REJECTED'
+        && $workerError === ''
+        && $concurrentReservedQuantity === '1.0000'
+        && (int) $concurrentWorkerOrderCount->fetchColumn() === 0
+    );
+
+    // Deterministic two-connection races for cancellation and receiving.
+    $runOrderRace = static function (
+        string $mode, string $poId, string $poItemId, string $demandId,
+        string $quantity, string $waitingSql, callable $commitConcurrentChange
+    ) use ($db, $membershipA, $organizationA, $locationA, $unitId): array {
+        $ready = tempnam(sys_get_temp_dir(), 'procura-order-race-');
+        if ($ready === false) { throw new RuntimeException('Cannot create worker signal.'); }
+        unlink($ready);
+        $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/order_concurrency_worker.php') . ' '
+            . implode(' ', array_map('escapeshellarg', [
+                $mode, $membershipA, $organizationA, $poId, $locationA, $demandId, $poItemId, $unitId, $quantity, $ready,
+            ]));
+        $pipes = [];
+        $process = proc_open($command, [0 => ['pipe','r'], 1 => ['pipe','w'], 2 => ['pipe','w']], $pipes, PROCURA_ROOT);
+        if (!is_resource($process)) {
+            if (is_file($ready)) { unlink($ready); }
+            if ($db->inTransaction()) { $db->rollBack(); }
+            return ['blocked' => false, 'output' => '', 'error' => 'proc_open failed', 'exit' => 2];
+        }
+        fclose($pipes[0]);
+        $blocked = false;
+        $deadline = microtime(true) + 10;
+        while (!is_file($ready) && microtime(true) < $deadline) { usleep(20000); }
+        if (is_file($ready)) {
+            $workerId = (int) file_get_contents($ready);
+            $query = $db->prepare('SELECT INFO FROM information_schema.PROCESSLIST WHERE ID = :id');
+            $deadline = microtime(true) + 10;
+            while (microtime(true) < $deadline) {
+                $query->execute(['id' => $workerId]);
+                if (str_contains((string) ($query->fetchColumn() ?: ''), $waitingSql)) {
+                    $blocked = true;
+                    break;
+                }
+                usleep(20000);
+            }
+        }
+        if ($blocked) {
+            $commitConcurrentChange();
+            $db->commit();
+        } else {
+            proc_terminate($process);
+            if ($db->inTransaction()) { $db->rollBack(); }
+        }
+        $output = stream_get_contents($pipes[1]);
+        $error = stream_get_contents($pipes[2]);
+        fclose($pipes[1]); fclose($pipes[2]);
+        $exit = proc_close($process);
+        if (is_file($ready)) { unlink($ready); }
+        return ['blocked' => $blocked, 'output' => trim($output), 'error' => trim($error), 'exit' => $exit];
+    };
+    $insertConcurrentOrder = static function (string $note, string $status, string $productId, string $demandId)
+        use ($db, $uuid, $organizationA, $supplierId, $membershipA, $unitId): array {
+        $poId = $uuid(); $itemId = $uuid();
+        $db->prepare(
+            'INSERT INTO purchase_orders
+             (id, organization_id, supplier_id, order_number, status, created_by_membership_id,
+              ordered_at, currency, note, created_at, updated_at)
+             VALUES (:id, :org, :supplier, :number, :status, :member,
+                     UTC_TIMESTAMP(), \'RSD\', :note, UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+        )->execute([
+            'id' => $poId, 'org' => $organizationA, 'supplier' => $supplierId,
+            'number' => 'PO-RACE-' . strtoupper(bin2hex(random_bytes(4))),
+            'status' => $status, 'member' => $membershipA, 'note' => $note,
+        ]);
+        $db->prepare(
+            'INSERT INTO purchase_order_items
+             (id, organization_id, purchase_order_id, product_id, quantity, unit_id, created_at)
+             VALUES (:id, :org, :po, :product, \'1.0000\', :unit, UTC_TIMESTAMP())'
+        )->execute(['id' => $itemId, 'org' => $organizationA, 'po' => $poId, 'product' => $productId, 'unit' => $unitId]);
+        $db->prepare(
+            'INSERT INTO purchase_order_allocations
+             (id, organization_id, purchase_order_item_id, requisition_item_id, allocated_quantity, created_at)
+             VALUES (:id, :org, :item, :demand, \'1.0000\', UTC_TIMESTAMP())'
+        )->execute(['id' => $uuid(), 'org' => $organizationA, 'item' => $itemId, 'demand' => $demandId]);
+        return ['po' => $poId, 'item' => $itemId];
+    };
+
+    // Cancellation must not release a requisition when another order commits
+    // while cancel() is blocked on that requisition row.
+    $cancelRaceDemand = $requisitions->create(
+        $membershipA, $organizationA, $locationC,
+        [['product_id' => $concurrentProductId, 'quantity' => '2', 'unit_id' => $unitId]],
+        'Concurrent cancellation fixture'
+    );
+    $cancelRaceId = $cancelRaceDemand['item_ids'][0];
+    $cancelRacePo = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $concurrentProductId, 'quantity' => '1', 'unit_id' => $unitId,
+            'allocations' => [['requisition_item_id' => $cancelRaceId, 'quantity' => '1']],
+        ]],
+        'Concurrent cancellation target'
+    );
+    $purchaseOrders->markOrdered($membershipA, $organizationA, $cancelRacePo['purchase_order_id']);
+    $db->prepare(
+        'INSERT INTO role_permissions (organization_id, role_id, permission_id)
+         VALUES (:org, :role, :permission)'
+    )->execute(['org' => $organizationA, 'role' => $roleA, 'permission' => $cancelPermissionId]);
+    $db->beginTransaction();
+    $db->prepare('SELECT id FROM requisition_items WHERE id = :id FOR UPDATE')->execute(['id' => $cancelRaceId]);
+    $cancelRace = $runOrderRace(
+        'cancel', $cancelRacePo['purchase_order_id'], $cancelRacePo['item_ids'][0],
+        $cancelRaceId, '1', 'SELECT DISTINCT ri.id AS item_id',
+        static function () use ($insertConcurrentOrder, $concurrentProductId, $cancelRaceId): void {
+            $insertConcurrentOrder('Concurrent surviving order', 'ordered', $concurrentProductId, $cancelRaceId);
+        }
+    );
+    $db->prepare('DELETE FROM role_permissions WHERE organization_id = :org AND role_id = :role AND permission_id = :permission')
+        ->execute(['org' => $organizationA, 'role' => $roleA, 'permission' => $cancelPermissionId]);
+    $cancelRaceCheck = $db->prepare(
+        'SELECT ri.status, po.status AS cancelled_status,
+                (SELECT COUNT(*) FROM purchase_order_allocations a
+                 INNER JOIN purchase_order_items i ON i.id = a.purchase_order_item_id AND i.organization_id = a.organization_id
+                 INNER JOIN purchase_orders p ON p.id = i.purchase_order_id AND p.organization_id = i.organization_id
+                 WHERE a.requisition_item_id = ri.id AND p.status <> \'cancelled\') AS active_count
+         FROM requisition_items ri INNER JOIN purchase_orders po ON po.id = :po
+         WHERE ri.id = :item'
+    );
+    $cancelRaceCheck->execute(['po' => $cancelRacePo['purchase_order_id'], 'item' => $cancelRaceId]);
+    $cancelRaceRow = $cancelRaceCheck->fetch(PDO::FETCH_ASSOC);
+    $assert('purchase_order_concurrent_cancellation_preserves_other_live_allocation',
+        $cancelRace['blocked'] && $cancelRace['exit'] === 0 && $cancelRace['output'] === 'DONE'
+        && $cancelRace['error'] === '' && $cancelRaceRow !== false
+        && $cancelRaceRow['cancelled_status'] === 'cancelled'
+        && $cancelRaceRow['status'] === 'ordered_pending_delivery'
+        && (int) $cancelRaceRow['active_count'] === 1
+    );
+
+    // A draft reservation is not a sent order. Cancelling the only sent PO
+    // must release ordered_pending_delivery even when another draft remains.
+    $draftAfterCancelProductId = $catalog->createProduct(
+        $membershipA, $organizationA, 'Draft survivor test product',
+        $unitId, $categoryId, 'DRAFT-RACE-' . bin2hex(random_bytes(4))
+    );
+    $draftAfterCancelDemand = $requisitions->create(
+        $membershipA, $organizationA, $locationA,
+        [['product_id' => $draftAfterCancelProductId, 'quantity' => '2', 'unit_id' => $unitId]],
+        'Draft remains after sent order cancellation'
+    );
+    $draftAfterCancelId = $draftAfterCancelDemand['item_ids'][0];
+    $sentBeforeDraft = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $draftAfterCancelProductId, 'quantity' => '1', 'unit_id' => $unitId,
+            'allocations' => [['requisition_item_id' => $draftAfterCancelId, 'quantity' => '1']],
+        ]],
+        'Sent order to cancel while draft remains'
+    );
+    $draftSurvivor = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $draftAfterCancelProductId, 'quantity' => '1', 'unit_id' => $unitId,
+            'allocations' => [['requisition_item_id' => $draftAfterCancelId, 'quantity' => '1']],
+        ]],
+        'Draft survivor'
+    );
+    $purchaseOrders->markOrdered($membershipA, $organizationA, $sentBeforeDraft['purchase_order_id']);
+    $db->prepare(
+        'INSERT INTO role_permissions (organization_id, role_id, permission_id)
+         VALUES (:org, :role, :permission)'
+    )->execute(['org' => $organizationA, 'role' => $roleA, 'permission' => $cancelPermissionId]);
+    $purchaseOrders->cancel($membershipA, $organizationA, $sentBeforeDraft['purchase_order_id']);
+    $draftAfterCancelStatus = $db->prepare('SELECT status FROM requisition_items WHERE id = :id');
+    $draftAfterCancelStatus->execute(['id' => $draftAfterCancelId]);
+    $releasedWithDraftRemaining = $draftAfterCancelStatus->fetchColumn() === 'requested';
+    $purchaseOrders->markOrdered($membershipA, $organizationA, $draftSurvivor['purchase_order_id']);
+    $purchaseOrders->cancel($membershipA, $organizationA, $draftSurvivor['purchase_order_id']);
+    $draftAfterCancelStatus->execute(['id' => $draftAfterCancelId]);
+    $releasedAfterFinalSentCancel = $draftAfterCancelStatus->fetchColumn() === 'requested';
+    $db->prepare('DELETE FROM role_permissions WHERE organization_id = :org AND role_id = :role AND permission_id = :permission')
+        ->execute(['org' => $organizationA, 'role' => $roleA, 'permission' => $cancelPermissionId]);
+    $assert('cancelling_last_sent_order_releases_demand_even_if_draft_reservation_remains',
+        $releasedWithDraftRemaining && $releasedAfterFinalSentCancel
+    );
+
+    // Receiving must see a receipt committed by a different order while it is
+    // blocked on the same demand row, and only then mark demand delivered.
+    $receiveRaceProductId = $catalog->createProduct(
+        $membershipA, $organizationA, 'Concurrent receiving test product',
+        $unitId, $categoryId, 'RECEIVE-RACE-' . bin2hex(random_bytes(4))
+    );
+    $receiveRaceDemand = $requisitions->create(
+        $membershipA, $organizationA, $locationA,
+        [['product_id' => $receiveRaceProductId, 'quantity' => '2', 'unit_id' => $unitId]],
+        'Concurrent receiving fixture'
+    );
+    $receiveRaceId = $receiveRaceDemand['item_ids'][0];
+    $receiveRacePo = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $receiveRaceProductId, 'quantity' => '1', 'unit_id' => $unitId,
+            'allocations' => [['requisition_item_id' => $receiveRaceId, 'quantity' => '1']],
+        ]],
+        'Concurrent receiving worker order'
+    );
+    $purchaseOrders->markOrdered($membershipA, $organizationA, $receiveRacePo['purchase_order_id']);
+    $db->beginTransaction();
+    $db->prepare('SELECT id FROM requisition_items WHERE id = :id FOR UPDATE')->execute(['id' => $receiveRaceId]);
+    $receiveRace = $runOrderRace(
+        'receive', $receiveRacePo['purchase_order_id'], $receiveRacePo['item_ids'][0],
+        $receiveRaceId, '1', 'SELECT ri.requested_quantity',
+        static function () use ($db, $uuid, $organizationA, $membershipA, $locationA, $receiveRaceId, $receiveRaceProductId, $unitId, $insertConcurrentOrder): void {
+            $other = $insertConcurrentOrder('Concurrent already received order', 'received', $receiveRaceProductId, $receiveRaceId);
+            $deliveryId = $uuid(); $deliveryItemId = $uuid();
+            $db->prepare(
+                'INSERT INTO deliveries
+                 (id, organization_id, purchase_order_id, delivery_number, received_at,
+                  received_at_location_id, received_by_membership_id, note, created_at)
+                 VALUES (:id, :org, :po, :number, UTC_TIMESTAMP(), :location, :member, :note, UTC_TIMESTAMP())'
+            )->execute([
+                'id' => $deliveryId, 'org' => $organizationA, 'po' => $other['po'],
+                'number' => 'RACE-DEL-' . strtoupper(bin2hex(random_bytes(3))),
+                'location' => $locationA, 'member' => $membershipA, 'note' => 'Committed concurrent receipt',
+            ]);
+            $db->prepare(
+                'INSERT INTO delivery_items
+                 (id, organization_id, delivery_id, purchase_order_item_id, received_quantity, unit_id, discrepancy_note, created_at)
+                 VALUES (:id, :org, :delivery, :po_item, \'1.0000\', :unit, NULL, UTC_TIMESTAMP())'
+            )->execute(['id' => $deliveryItemId, 'org' => $organizationA, 'delivery' => $deliveryId, 'po_item' => $other['item'], 'unit' => $unitId]);
+            $db->prepare(
+                'INSERT INTO delivery_allocations
+                 (id, organization_id, delivery_item_id, requisition_item_id, allocated_received_quantity, destination_location_id, created_at)
+                 VALUES (:id, :org, :delivery_item, :demand, \'1.0000\', :location, UTC_TIMESTAMP())'
+            )->execute(['id' => $uuid(), 'org' => $organizationA, 'delivery_item' => $deliveryItemId, 'demand' => $receiveRaceId, 'location' => $locationA]);
+        }
+    );
+    $receiveRaceCheck = $db->prepare(
+        'SELECT ri.status,
+                (SELECT CAST(COALESCE(SUM(a.allocated_received_quantity), 0) AS DECIMAL(18,4))
+                 FROM delivery_allocations a WHERE a.requisition_item_id = ri.id) AS received_total
+         FROM requisition_items ri WHERE ri.id = :id'
+    );
+    $receiveRaceCheck->execute(['id' => $receiveRaceId]);
+    $receiveRaceRow = $receiveRaceCheck->fetch(PDO::FETCH_ASSOC);
+    $assert('delivery_concurrent_receiving_rechecks_committed_allocations_and_closes_demand',
+        $receiveRace['blocked'] && $receiveRace['exit'] === 0 && $receiveRace['output'] === 'DONE'
+        && $receiveRace['error'] === '' && $receiveRaceRow !== false
+        && $receiveRaceRow['status'] === 'delivered' && $receiveRaceRow['received_total'] === '2.0000'
     );
 
     // Delivery-note confirmation is independent from physical receiving.
@@ -1295,8 +2089,11 @@ try {
     $activeProductsForOrganizationA = $catalog->listProducts($membershipA, $organizationA);
     $assert(
         'catalog_product_list_is_tenant_scoped',
-        count($activeProductsForOrganizationA) === 3
+        count($activeProductsForOrganizationA) === 6
         && in_array($productId, array_column($activeProductsForOrganizationA, 'id'), true)
+        && in_array($concurrentProductId, array_column($activeProductsForOrganizationA, 'id'), true)
+        && in_array($draftAfterCancelProductId, array_column($activeProductsForOrganizationA, 'id'), true)
+        && in_array($receiveRaceProductId, array_column($activeProductsForOrganizationA, 'id'), true)
         && in_array($imported['id'], array_column($activeProductsForOrganizationA, 'id'), true)
         && in_array($rollbackConflictProductId, array_column($activeProductsForOrganizationA, 'id'), true)
     );
@@ -1528,6 +2325,117 @@ try {
         $assert('catalog_write_rejects_cross_tenant_membership', true);
     }
 
+    // Exercise the complete staged supplier XLSX import against the isolated test database.
+    $productMappingCountBeforeSupplierImport = count($suppliers->listProductMappings($membershipA, $organizationA));
+    $db->prepare('UPDATE suppliers SET pib = :pib WHERE id = :id AND organization_id = :org')
+        ->execute(['pib' => '109876543', 'id' => $supplierId, 'org' => $organizationA]);
+    $workbook = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+    $sheet = $workbook->getActiveSheet();
+    $sheet->setTitle('DOBAVLJACI');
+    $headers = ['PIB', 'Matični broj', 'JBKJS', 'Naziv', 'Adresa', 'Telefon', 'Email', 'Kupac', 'Dobavljač', 'U sistemu PDV', 'Aktivan'];
+    foreach ($headers as $column => $header) {
+        $sheet->setCellValue(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($column + 1) . '1', $header);
+    }
+    $supplierWorkbookRows = [
+        ['109876543', '', '', 'Test dobavljač izmenjen', 'Test adresa 2', '+381222222', 'test-import@example.test', 'Ne', 'Da', 'Da', 'Ne'],
+        ['222333444', '12345678', '', 'Novi Octopus dobavljač', 'Nova adresa 1', '+381333333', 'novi@example.test', 'Da', 'Da', 'Ne', 'Da'],
+        ['111222333', '', '', 'Red koji nije dobavljač', '', '', '', 'Ne', 'Ne', 'Ne', 'Da'],
+        ['000000000', '', '', 'Lokal', '', '', '', 'Ne', 'Da', 'Ne', 'Da'],
+        ['', '', '', 'Drugi dobavljač iz Octopusa', 'Druga adresa', '', '', 'Ne', 'Da', 'Ne', 'Da'],
+    ];
+    foreach ($supplierWorkbookRows as $rowIndex => $values) {
+        foreach ($values as $column => $value) {
+            $sheet->setCellValue(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($column + 1) . (string) ($rowIndex + 2), $value);
+        }
+    }
+    $temporaryWorkbook = tempnam(sys_get_temp_dir(), 'procura-supplier-');
+    if ($temporaryWorkbook === false) { throw new RuntimeException('Could not create supplier import test file.'); }
+    unlink($temporaryWorkbook);
+    $temporaryWorkbook .= '.xlsx';
+    (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($workbook))->save($temporaryWorkbook);
+    $workbook->disconnectWorksheets();
+
+    try {
+        $supplierImporter = new \Procura\Suppliers\SupplierImportService();
+        $supplierBatchId = $supplierImporter->stageXlsx(
+            $membershipA, $organizationA, $temporaryWorkbook, 'Dobavljaci-test.xlsx'
+        );
+        $supplierBatch = $supplierImporter->getBatch($membershipA, $organizationA, $supplierBatchId);
+        $assert('supplier_xlsx_staging_detects_matches_new_manual_and_excluded_rows',
+            (int) $supplierBatch['total_rows'] === 5
+            && (int) $supplierBatch['matched_rows'] === 1
+            && (int) $supplierBatch['new_rows'] === 2
+            && (int) $supplierBatch['manual_review_rows'] === 1
+            && (int) $supplierBatch['excluded_rows'] === 1);
+        $supplierImporter->resolveRow(
+            $membershipA, $organizationA, $supplierBatchId, 5, 'exclude'
+        );
+        $supplierImporter->resolveRow(
+            $membershipA, $organizationA, $supplierBatchId, 6, 'update_existing', $secondSupplierId
+        );
+        $supplierBatch = $supplierImporter->getBatch($membershipA, $organizationA, $supplierBatchId);
+        $supplierImporter->approveBatch(
+            $membershipA, $organizationA, $supplierBatchId, (int) $supplierBatch['version']
+        );
+        $appliedSupplierCount = $supplierImporter->applyBatch($membershipA, $organizationA, $supplierBatchId);
+        $existingSupplierCheck = $db->prepare(
+            'SELECT id, name, pib FROM suppliers WHERE id = :id AND organization_id = :org'
+        );
+        $existingSupplierCheck->execute(['id' => $supplierId, 'org' => $organizationA]);
+        $preservedSupplier = $existingSupplierCheck->fetch();
+        $newSupplierCheck = $db->prepare(
+            'SELECT id, name, pib FROM suppliers WHERE organization_id = :org AND pib = :pib'
+        );
+        $newSupplierCheck->execute(['org' => $organizationA, 'pib' => '222333444']);
+        $newSupplier = $newSupplierCheck->fetch();
+        $assert('supplier_xlsx_apply_updates_existing_supplier_without_changing_id',
+            $appliedSupplierCount === 3
+            && $preservedSupplier !== false
+            && $preservedSupplier['id'] === $supplierId
+            && $preservedSupplier['name'] === 'Test dobavljač izmenjen'
+            && $preservedSupplier['pib'] === '109876543');
+        $assert('supplier_xlsx_apply_creates_new_supplier_after_approval',
+            $newSupplier !== false
+            && $newSupplier['name'] === 'Novi Octopus dobavljač'
+            && $newSupplier['pib'] === '222333444');
+        $reactivatedSupplierQuery = $db->prepare(
+            'SELECT id, name, is_active FROM suppliers WHERE id = :id AND organization_id = :org'
+        );
+        $reactivatedSupplierQuery->execute(['id' => $secondSupplierId, 'org' => $organizationA]);
+        $reactivatedSupplier = $reactivatedSupplierQuery->fetch();
+        $assert('supplier_xlsx_allows_manual_override_and_reactivation_of_existing_id',
+            $reactivatedSupplier !== false
+            && $reactivatedSupplier['id'] === $secondSupplierId
+            && $reactivatedSupplier['name'] === 'Drugi dobavljač iz Octopusa'
+            && (int) $reactivatedSupplier['is_active'] === 1);
+        $reactivatedSupplierMappings = array_values(array_filter(
+            $suppliers->listProductMappings($membershipA, $organizationA),
+            static fn (array $mapping): bool => $mapping['supplier_id'] === $secondSupplierId
+        ));
+        $assert('supplier_xlsx_reactivation_does_not_reactivate_old_product_mappings',
+            count($reactivatedSupplierMappings) === 1
+            && (int) $reactivatedSupplierMappings[0]['is_active'] === 0);
+        $batchStatusQuery = $db->prepare(
+            'SELECT status FROM supplier_import_batches WHERE id = :id AND organization_id = :org'
+        );
+        $batchStatusQuery->execute(['id' => $supplierBatchId, 'org' => $organizationA]);
+        $assert('supplier_xlsx_import_marks_batch_applied', $batchStatusQuery->fetchColumn() === 'applied');
+        $assert('supplier_xlsx_import_preserves_product_supplier_mappings',
+            count($suppliers->listProductMappings($membershipA, $organizationA)) === $productMappingCountBeforeSupplierImport);
+        $supplierMappingsAfterImport = array_values(array_filter(
+            $suppliers->listProductMappings($membershipA, $organizationA),
+            static fn (array $mapping): bool => $mapping['supplier_id'] === $supplierId
+        ));
+        $assert('supplier_xlsx_deactivation_preserves_but_disables_product_mappings',
+            $supplierMappingsAfterImport !== []
+            && count(array_filter($supplierMappingsAfterImport, static fn (array $mapping): bool => (int) $mapping['is_active'] === 1)) === 0);
+    } finally {
+        if (is_file($temporaryWorkbook)) {
+            unlink($temporaryWorkbook);
+        }
+    }
+
+
     // A revoked membership must disappear from subsequent access checks.
     $db->prepare('UPDATE memberships SET status = \'revoked\', updated_at = NOW() WHERE id = :id')
         ->execute(['id' => $membershipB]);
@@ -1584,6 +2492,7 @@ try {
     $checks['integration_setup_or_execution'] = false;
     fwrite(STDERR, 'Integration test error: ' . $exception->getMessage() . PHP_EOL);
 }
+
 
 $failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
 foreach ($checks as $name => $passed) {
