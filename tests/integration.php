@@ -1068,9 +1068,9 @@ try {
         && trim($raceError) === '' && (int) $raceCount->fetchColumn() === 1
     );
 
-    $deadlockProbe = new PDOException('Synthetic InnoDB deadlock', '40001');
+    $deadlockProbe = new PDOException('Synthetic InnoDB deadlock', 1213);
     $deadlockProbe->errorInfo = ['40001', 1213, 'Deadlock found'];
-    $timeoutProbe = new PDOException('Synthetic lock timeout', 'HY000');
+    $timeoutProbe = new PDOException('Synthetic lock timeout', 1205);
     $timeoutProbe->errorInfo = ['HY000', 1205, 'Lock wait timeout'];
     $assert('database_deadlock_and_lock_timeout_errors_are_retryable',
         Database::isRetryableTransactionError($deadlockProbe)
