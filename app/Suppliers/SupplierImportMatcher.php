@@ -5,14 +5,12 @@ namespace Procura\Suppliers;
 
 /**
  * Deterministic, non-mutating matching rules for Octopus supplier imports.
- *
- * This class deliberately does not write to the database. A preview/apply
- * workflow must require explicit approval before any supplier is changed.
+ * Database writes must happen only after an explicit, versioned approval.
  */
 final class SupplierImportMatcher
 {
     /**
-     * @param array<int, array<string, mixed>> $rows Octopus rows
+     * @param array<int, array<string, mixed>> $rows Octopus rows, in worksheet order
      * @param array<int, array<string, mixed>> $existing Existing tenant suppliers
      * @return array<int, array<string, mixed>>
      */
@@ -38,15 +36,32 @@ final class SupplierImportMatcher
             }
         }
 
+        $sourceIdentifierCounts = ['pib' => [], 'registration_number' => []];
+        foreach ($rows as $row) {
+            if (!self::yes($row['Dobavljač'] ?? $row['Dobavljac'] ?? null)) {
+                continue;
+            }
+            $pib = self::identifier($row['PIB'] ?? null);
+            $registration = self::identifier($row['Matični broj'] ?? $row['Maticni broj'] ?? null);
+            if ($pib !== null && $pib !== '0') {
+                $sourceIdentifierCounts['pib'][$pib] = ($sourceIdentifierCounts['pib'][$pib] ?? 0) + 1;
+            }
+            if ($registration !== null) {
+                $sourceIdentifierCounts['registration_number'][$registration] =
+                    ($sourceIdentifierCounts['registration_number'][$registration] ?? 0) + 1;
+            }
+        }
+
         $preview = [];
         foreach ($rows as $index => $row) {
             $isSupplier = self::yes($row['Dobavljač'] ?? $row['Dobavljac'] ?? null);
             $pib = self::identifier($row['PIB'] ?? null);
             $registration = self::identifier($row['Matični broj'] ?? $row['Maticni broj'] ?? null);
             $name = trim((string) ($row['Naziv'] ?? ''));
+            $rowNumber = is_int($index) ? $index + 2 : count($preview) + 2;
 
             $item = [
-                'row' => $index + 1,
+                'row' => $rowNumber,
                 'name' => $name,
                 'eligible' => $isSupplier,
                 'match_method' => null,
@@ -64,22 +79,33 @@ final class SupplierImportMatcher
             } elseif ($name === '') {
                 $item['status'] = 'manual_review';
                 $item['reason'] = 'Supplier name is missing.';
+            } elseif (($pib !== null && strlen($pib) !== 9)
+                || ($registration !== null && strlen($registration) !== 8)) {
+                $item['status'] = 'manual_review';
+                $item['reason'] = 'PIB must contain 9 digits and registration number must contain 8 digits.';
+            } elseif (($pib !== null && ($sourceIdentifierCounts['pib'][$pib] ?? 0) > 1)
+                || ($registration !== null && ($sourceIdentifierCounts['registration_number'][$registration] ?? 0) > 1)) {
+                $item['status'] = 'manual_review';
+                $item['reason'] = 'A legal identifier is duplicated in the uploaded workbook.';
             } else {
-                $matches = $pib !== null ? ($byPib[$pib] ?? []) : [];
-                $method = 'pib';
+                $pibMatches = $pib !== null ? ($byPib[$pib] ?? []) : [];
+                $registrationMatches = $registration !== null ? ($byRegistration[$registration] ?? []) : [];
 
-                if ($matches === [] && $registration !== null) {
-                    $matches = $byRegistration[$registration] ?? [];
-                    $method = 'registration_number';
-                }
-
-                if (count($matches) === 1) {
-                    $item['status'] = 'matched';
-                    $item['match_method'] = $method;
-                    $item['match_supplier_id'] = (string) $matches[0]['id'];
-                } elseif (count($matches) > 1) {
+                if (count($pibMatches) > 1 || count($registrationMatches) > 1) {
                     $item['status'] = 'manual_review';
                     $item['reason'] = 'Legal identifier matches more than one existing supplier.';
+                } elseif ($pibMatches !== [] && $registrationMatches !== []
+                    && (string) $pibMatches[0]['id'] !== (string) $registrationMatches[0]['id']) {
+                    $item['status'] = 'manual_review';
+                    $item['reason'] = 'PIB and registration number point to different existing suppliers.';
+                } elseif ($pibMatches !== []) {
+                    $item['status'] = 'matched';
+                    $item['match_method'] = 'pib';
+                    $item['match_supplier_id'] = (string) $pibMatches[0]['id'];
+                } elseif ($registrationMatches !== []) {
+                    $item['status'] = 'matched';
+                    $item['match_method'] = 'registration_number';
+                    $item['match_supplier_id'] = (string) $registrationMatches[0]['id'];
                 } else {
                     $nameMatches = $byName[self::nameKey($name)] ?? [];
                     if (count($nameMatches) === 1) {
@@ -89,7 +115,7 @@ final class SupplierImportMatcher
                         $item['reason'] = 'Name-only match requires explicit human confirmation.';
                     } elseif (count($nameMatches) > 1) {
                         $item['status'] = 'manual_review';
-                        $item['reason'] = 'Name matches multiple existing suppliers.';
+                        $item['reason'] = 'Name matches multiple suppliers.';
                     }
                 }
             }
@@ -121,6 +147,12 @@ final class SupplierImportMatcher
     {
         $value = mb_strtolower(trim($value), 'UTF-8');
         $value = strtr($value, [
+            'а' => 'a', 'б' => 'b', 'в' => 'v', 'г' => 'g', 'д' => 'd',
+            'ђ' => 'dj', 'е' => 'e', 'ж' => 'z', 'з' => 'z', 'и' => 'i',
+            'ј' => 'j', 'к' => 'k', 'л' => 'l', 'љ' => 'lj', 'м' => 'm',
+            'н' => 'n', 'њ' => 'nj', 'о' => 'o', 'п' => 'p', 'р' => 'r',
+            'с' => 's', 'т' => 't', 'ћ' => 'c', 'у' => 'u', 'ф' => 'f',
+            'х' => 'h', 'ц' => 'c', 'ч' => 'c', 'џ' => 'dz', 'ш' => 's',
             'č' => 'c', 'ć' => 'c', 'š' => 's', 'ž' => 'z', 'đ' => 'dj',
         ]);
         return preg_replace('/\\s+/u', ' ', $value) ?? '';
