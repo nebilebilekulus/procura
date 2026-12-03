@@ -12,7 +12,7 @@ final class Database
     private static ?PDO $connection = null;
 
     /** Return true for InnoDB deadlocks and lock-wait timeouts that require a full transaction retry. */
-    public static function isRetryableTransactionError(\\Throwable $exception): bool
+    public static function isRetryableTransactionError(\Throwable $exception): bool
     {
         if (!$exception instanceof PDOException) {
             return false;
