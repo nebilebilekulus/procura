@@ -1701,6 +1701,49 @@ try {
         && (int) $cancelRaceRow['active_count'] === 1
     );
 
+    // A draft reservation is not a sent order. Cancelling the only sent PO
+    // must release ordered_pending_delivery even when another draft remains.
+    $draftAfterCancelDemand = $requisitions->create(
+        $membershipA, $organizationA, $locationA,
+        [['product_id' => $concurrentProductId, 'quantity' => '2', 'unit_id' => $unitId]],
+        'Draft remains after sent order cancellation'
+    );
+    $draftAfterCancelId = $draftAfterCancelDemand['item_ids'][0];
+    $sentBeforeDraft = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $concurrentProductId, 'quantity' => '1', 'unit_id' => $unitId,
+            'allocations' => [['requisition_item_id' => $draftAfterCancelId, 'quantity' => '1']],
+        ]],
+        'Sent order to cancel while draft remains'
+    );
+    $draftSurvivor = $purchaseOrders->createDraft(
+        $membershipA, $organizationA, $supplierId,
+        [[
+            'product_id' => $concurrentProductId, 'quantity' => '1', 'unit_id' => $unitId,
+            'allocations' => [['requisition_item_id' => $draftAfterCancelId, 'quantity' => '1']],
+        ]],
+        'Draft survivor'
+    );
+    $purchaseOrders->markOrdered($membershipA, $organizationA, $sentBeforeDraft['purchase_order_id']);
+    $db->prepare(
+        'INSERT INTO role_permissions (organization_id, role_id, permission_id)
+         VALUES (:org, :role, :permission)'
+    )->execute(['org' => $organizationA, 'role' => $roleA, 'permission' => $cancelPermissionId]);
+    $purchaseOrders->cancel($membershipA, $organizationA, $sentBeforeDraft['purchase_order_id']);
+    $draftAfterCancelStatus = $db->prepare('SELECT status FROM requisition_items WHERE id = :id');
+    $draftAfterCancelStatus->execute(['id' => $draftAfterCancelId]);
+    $releasedWithDraftRemaining = $draftAfterCancelStatus->fetchColumn() === 'requested';
+    $purchaseOrders->markOrdered($membershipA, $organizationA, $draftSurvivor['purchase_order_id']);
+    $purchaseOrders->cancel($membershipA, $organizationA, $draftSurvivor['purchase_order_id']);
+    $draftAfterCancelStatus->execute(['id' => $draftAfterCancelId]);
+    $releasedAfterFinalSentCancel = $draftAfterCancelStatus->fetchColumn() === 'requested';
+    $db->prepare('DELETE FROM role_permissions WHERE organization_id = :org AND role_id = :role AND permission_id = :permission')
+        ->execute(['org' => $organizationA, 'role' => $roleA, 'permission' => $cancelPermissionId]);
+    $assert('cancelling_last_sent_order_releases_demand_even_if_draft_reservation_remains',
+        $releasedWithDraftRemaining && $releasedAfterFinalSentCancel
+    );
+
     // Receiving must see a receipt committed by a different order while it is
     // blocked on the same demand row, and only then mark demand delivered.
     $receiveRaceDemand = $requisitions->create(
