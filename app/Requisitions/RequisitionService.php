@@ -270,15 +270,24 @@ final class RequisitionService
              ) received ON received.requisition_item_id = ri.id AND received.organization_id = ri.organization_id
              WHERE ri.organization_id = :org
                AND ri.status IN (\'requested\', \'ordered_pending_delivery\', \'on_hold\', \'delivered\')
-               AND EXISTS (
-                   SELECT 1 FROM membership_location_access mla
-                   WHERE mla.organization_id = r.organization_id
-                     AND mla.membership_id = :member
-                     AND mla.location_id = r.location_id
+               AND (
+                   EXISTS (
+                       SELECT 1 FROM memberships scope_membership
+                       WHERE scope_membership.id = :scope_member
+                         AND scope_membership.organization_id = r.organization_id
+                         AND scope_membership.status = 'active'
+                         AND scope_membership.location_access_scope = 'all'
+                   )
+                   OR EXISTS (
+                       SELECT 1 FROM membership_location_access mla
+                       WHERE mla.organization_id = r.organization_id
+                         AND mla.membership_id = :assigned_member
+                         AND mla.location_id = r.location_id
+                   )
                )
              ORDER BY p.name ASC, r.requested_at ASC, l.name ASC'
         );
-        $query->execute(['org' => $organizationId, 'member' => $membershipId]);
+        $query->execute(['org' => $organizationId, 'scope_member' => $membershipId, 'assigned_member' => $membershipId]);
         return $query->fetchAll(PDO::FETCH_ASSOC);
     }
 
