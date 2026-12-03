@@ -1293,6 +1293,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
                 $action = '<form method="post" action="/purchase-orders/mark-ordered" onsubmit="return confirm(\'Potvrdite da je porudžbenica poslata dobavljaču. Ova akcija menja status povezanih trebovanja.\')">' .
                     '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
                     '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
+                '<input type="hidden" name="idempotency_key" value="' . bin2hex(random_bytes(32)) . '">' .
                     '<button class="inline" type="submit">Potvrdi slanje dobavljaču</button></form>';
             }
             if (in_array($status, ['draft', 'ordered'], true)
@@ -1460,7 +1461,8 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
                 $membershipId, $organizationId, $poId, $locationId, $items,
                 trim((string) ($_POST['delivery_number'] ?? '')) ?: null,
                 (trim((string) ($_POST['received_at'] ?? '')) !== '' ? str_replace('T', ' ', trim((string) $_POST['received_at'])) . (strlen(trim((string) $_POST['received_at'])) === 16 ? ':00' : '') : null),
-                trim((string) ($_POST['note'] ?? '')) ?: null
+                trim((string) ($_POST['note'] ?? '')) ?: null,
+                trim((string) ($_POST['idempotency_key'] ?? ''))
             );
             redirectTo('/deliveries?received=' . rawurlencode((string) ($result['delivery_number'] ?? $result['delivery_id'])) .
                 '&status=' . rawurlencode((string) $result['purchase_order_status']));
