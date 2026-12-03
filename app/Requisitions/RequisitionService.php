@@ -275,7 +275,7 @@ final class RequisitionService
                        SELECT 1 FROM memberships scope_membership
                        WHERE scope_membership.id = :scope_member
                          AND scope_membership.organization_id = r.organization_id
-                         AND scope_membership.status = 'active'
+                         AND scope_membership.status = \'active\'
                          AND scope_membership.location_access_scope = 'all'
                    )
                    OR EXISTS (
