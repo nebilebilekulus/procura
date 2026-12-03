@@ -1604,7 +1604,7 @@ try {
         $sheet->setCellValue(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($column + 1) . '1', $header);
     }
     $supplierWorkbookRows = [
-        ['109876543', '', '', 'Test dobavljač izmenjen', 'Test adresa 2', '+381222222', 'test-import@example.test', 'Ne', 'Da', 'Da', 'Da'],
+        ['109876543', '', '', 'Test dobavljač izmenjen', 'Test adresa 2', '+381222222', 'test-import@example.test', 'Ne', 'Da', 'Da', 'Ne'],
         ['222333444', '12345678', '', 'Novi Octopus dobavljač', 'Nova adresa 1', '+381333333', 'novi@example.test', 'Da', 'Da', 'Ne', 'Da'],
         ['111222333', '', '', 'Red koji nije dobavljač', '', '', '', 'Ne', 'Ne', 'Ne', 'Da'],
         ['0', '', '', 'Lokal', '', '', '', 'Ne', 'Da', 'Ne', 'Da'],
@@ -1668,6 +1668,13 @@ try {
         $assert('supplier_xlsx_import_marks_batch_applied', $batchStatusQuery->fetchColumn() === 'applied');
         $assert('supplier_xlsx_import_preserves_product_supplier_mappings',
             count($suppliers->listProductMappings($membershipA, $organizationA)) === $productMappingCountBeforeSupplierImport);
+        $supplierMappingsAfterImport = array_values(array_filter(
+            $suppliers->listProductMappings($membershipA, $organizationA),
+            static fn (array $mapping): bool => $mapping['supplier_id'] === $supplierId
+        ));
+        $assert('supplier_xlsx_deactivation_preserves_but_disables_product_mappings',
+            $supplierMappingsAfterImport !== []
+            && count(array_filter($supplierMappingsAfterImport, static fn (array $mapping): bool => (int) $mapping['is_active'] === 1)) === 0);
     } finally {
         if (is_file($temporaryWorkbook)) {
             unlink($temporaryWorkbook);
