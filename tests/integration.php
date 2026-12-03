@@ -1326,7 +1326,7 @@ try {
                 'unit_id' => $unitId,
                 'allocations' => [['requisition_item_id' => $createdRequisition['item_ids'][0], 'quantity' => '0.1']],
             ]],
-            'OUT-OF-SCOPE-RECEIPT'
+            'OUT-OF-SCOPE-RECEIPT', null, null, bin2hex(random_bytes(32))
         );
     } catch (RuntimeException) {
         $directCrossLocationReceiveDenied = true;
@@ -1360,7 +1360,7 @@ try {
                 'quantity' => '1.25',
             ]],
         ]],
-        'OT-001'
+        'OT-001', null, null, bin2hex(random_bytes(32))
     );
     $demandBeforeFinalDelivery = $db->prepare(
         'SELECT status FROM requisition_items WHERE id = :id AND organization_id = :org'
@@ -1395,7 +1395,7 @@ try {
                 'quantity' => '2.5',
             ]],
         ]],
-        'OT-002'
+        'OT-002', null, null, bin2hex(random_bytes(32))
     );
     $demandBeforeFinalDelivery->execute(['id' => $createdRequisition['item_ids'][0], 'org' => $organizationA]);
     $statusAfterFull = $demandBeforeFinalDelivery->fetchColumn();
