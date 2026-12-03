@@ -1607,7 +1607,7 @@ try {
         ['109876543', '', '', 'Test dobavljač izmenjen', 'Test adresa 2', '+381222222', 'test-import@example.test', 'Ne', 'Da', 'Da', 'Ne'],
         ['222333444', '12345678', '', 'Novi Octopus dobavljač', 'Nova adresa 1', '+381333333', 'novi@example.test', 'Da', 'Da', 'Ne', 'Da'],
         ['111222333', '', '', 'Red koji nije dobavljač', '', '', '', 'Ne', 'Ne', 'Ne', 'Da'],
-        ['0', '', '', 'Lokal', '', '', '', 'Ne', 'Da', 'Ne', 'Da'],
+        ['000000000', '', '', 'Lokal', '', '', '', 'Ne', 'Da', 'Ne', 'Da'],
         ['', '', '', 'Drugi dobavljač iz Octopusa', 'Druga adresa', '', '', 'Ne', 'Da', 'Ne', 'Da'],
     ];
     foreach ($supplierWorkbookRows as $rowIndex => $values) {
