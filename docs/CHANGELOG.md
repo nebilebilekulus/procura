@@ -108,3 +108,16 @@ This file records material repository, release, product-scope and pilot mileston
 - Privileged members with purchase_order.cancel_any (Procurement, Finance and organization Admin) bypass per-location scope checks for cancellation while retaining active-membership and organization/tenant checks. This permits central Finance/Admin to cancel a sent order spanning locations they are not individually assigned to.
 - Added integration coverage for assigned vs organization-wide location scope, creator cancellation without purchase-order management permission, and Finance cancellation of a sent order allocated to a different active location outside the actor's assigned scope.
 - CI #229 passed on PHP 8.4 and 8.5, including migrations, security checks, database integration checks and HTTP smoke tests. The PHP 8.5 deployment package build/upload steps also passed. This is CI verification only; no merge or production deployment is recorded.
+
+
+
+## 2026-12-03 — Supplier registry, Octopus import and location-manager catalog access (PR #12)
+
+- Added supplier legal registry attributes and organization-scoped supplier import staging through migrations 0015 and 0016.
+- Added reviewed Octopus XLSX matching and import flow: valid PIB, then registration number; ambiguous, name-only and placeholder-identifier cases require explicit resolution; excluded source rows are not automatically created.
+- Preserved matched supplier IDs and existing product-supplier mappings. Supplier deactivation disables mappings without deleting them; reactivation does not silently restore mappings.
+- Limited supplier import batches to 500 data rows to match the preview limit.
+- Granted `catalog.manage` to location managers through the seed and migration 0017 across existing organizations. This permission covers product/category maintenance but does not grant supplier-registry or supplier-mapping administration.
+- Added integration coverage for supplier staging/matching/manual resolution/approval/apply, data preservation, lifecycle behavior and manager catalog permissions.
+- Latest recorded feature-branch head: `b713766cb977269adc3672c6015a714b19963b95`; CI run [47153103603](https://github.com/nebilebilekulus/procura/actions/runs/47153103603) completed successfully. Re-check the exact current head before merge.
+- PR #12 remains a draft and has not been merged or deployed. No production migration or Octopus import is recorded. Backup, production migration execution path, live-data reconciliation, independent security review and operational acceptance remain outstanding.
