@@ -64,6 +64,15 @@ function translateUiMarkup(string $html): string
     }, $html) ?? $html;
     $replacements = [
         "Kontrolna tabla" => Html::escape($translator->translate("common.dashboard")),
+        "Kreirano:" => Html::escape($translator->translate("po.created_label")),
+        "Poslato:" => Html::escape($translator->translate("po.sent_label")),
+        "Izaberite dobavljača" => Html::escape($translator->translate("po.new.choose_supplier")),
+        "Odobravanje" => Html::escape($translator->translate("supplier_import.approval.title")),
+        "Primena" => Html::escape($translator->translate("supplier_import.apply.title")),
+        "Prijem" => Html::escape($translator->translate("delivery.notice.received")),
+        "Više povezanih dobavljača — potreban izbor" => Html::escape($translator->translate("procurement.supplier.ambiguous")),
+        "Dobavljač nije povezan" => Html::escape($translator->translate("procurement.supplier.not_linked")),
+        "bez šifre" => Html::escape($translator->translate("catalog.no_sku")),
         "Spisak za nabavku" => Html::escape($translator->translate("procurement.export.title")),
         "Generisano" => Html::escape($translator->translate("procurement.export.generated")),
         "Lokacije su prikazane odvojeno. Količine nisu objedinjene između objekata." => Html::escape($translator->translate("procurement.export.location_note")),
@@ -1062,7 +1071,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         }
         $productOptions = '<option value="">Izaberite proizvod</option>';
         foreach ($productRows as $product) {
-            $productOptions .= '<option data-i18n-raw value="' . Html::escape((string) $product['id']) . '">' . Html::escape((string) $product['name']) . ' · ' . Html::escape((string) ($product['sku'] ?? 'bez šifre')) . '</option>';
+            $productOptions .= '<option data-i18n-raw value="' . Html::escape((string) $product['id']) . '">' . Html::escape((string) $product['name']) . ' · ' . Html::escape((string) ($product['sku'] ?? Translator::instance()->translate('catalog.no_sku'))) . '</option>';
         }
         $unitOptions = '';
         foreach ($units as $unit) {
@@ -2255,7 +2264,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
                     'sku' => (string) ($row['sku'] ?? ''),
                     'unit' => (string) $row['unit_symbol'],
                     'quantity' => '0.0000',
-                    'supplier' => (string) ($row['selected_supplier_name'] ?? ((string) ($row['supplier_selection_source'] ?? '') === 'ambiguous' ? 'Više povezanih dobavljača — potreban izbor' : 'Dobavljač nije povezan')),
+                    'supplier' => (string) ($row['selected_supplier_name'] ?? ((string) ($row['supplier_selection_source'] ?? '') === 'ambiguous' ? Translator::instance()->translate('procurement.supplier.ambiguous') : Translator::instance()->translate('procurement.supplier.not_linked'))),
                     'status' => (string) $row['status'],
                     'requests' => [],
                 ];
