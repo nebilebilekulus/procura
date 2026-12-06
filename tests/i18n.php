@@ -81,10 +81,10 @@ $checks['unknown_error_code_uses_safe_generic_message'] = (function () use ($tra
         === 'An error occurred. Please try again or contact an administrator.';
 })();
 $checks['typed_runtime_exceptions_use_stable_allowlisted_codes'] = ErrorPresenter::code(
-    new \\Procura\\Core\\CodedRuntimeException('catalog.error.product_not_found', 'Diagnostic text must not determine the code.')
+    new \Procura\Core\CodedRuntimeException('catalog.error.product_not_found', 'Diagnostic text must not determine the code.')
 ) === 'catalog.error.product_not_found'
     && ErrorPresenter::code(
-        new \\Procura\\Core\\CodedRuntimeException('unregistered.error.code', 'Unknown code.')
+        new \Procura\Core\CodedRuntimeException('unregistered.error.code', 'Unknown code.')
     ) === 'common.error.generic';
 $checks['error_presenter_returns_stable_code'] = (function () use ($translator): bool {
     $translator->useLocale('en');
