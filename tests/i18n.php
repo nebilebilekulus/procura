@@ -80,6 +80,22 @@ $checks['unknown_error_code_uses_safe_generic_message'] = (function () use ($tra
     return \Procura\Core\ErrorPresenter::messageForCode('SQLSTATE[HY000] injected text')
         === 'An error occurred. Please try again or contact an administrator.';
 })();
+$checks['authorization_services_use_typed_error_codes'] = (function (): bool {
+    $paths = [
+        '/app/Purchasing/PurchaseOrderService.php',
+        '/app/Suppliers/SupplierService.php',
+        '/app/Suppliers/SupplierImportService.php',
+        '/app/Requisitions/RequisitionService.php',
+        '/app/Receiving/DeliveryService.php',
+        '/app/Catalog/CatalogService.php',
+        '/app/Catalog/CatalogImportService.php',
+    ];
+    foreach ($paths as $path) {
+        $source = file_get_contents(PROCURA_ROOT . $path);
+        if (!is_string($source) || !str_contains($source, 'new CodedRuntimeException(')) { return false; }
+    }
+    return true;
+})();
 $checks['purchase_order_authorization_uses_typed_error_codes'] = (function (): bool {
     $source = file_get_contents(PROCURA_ROOT . '/app/Purchasing/PurchaseOrderService.php');
     return is_string($source)
