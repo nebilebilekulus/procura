@@ -26,7 +26,7 @@ Run `bash tests/http_smoke.sh` only from a disposable checkout. It creates a tem
 ## Integration-test database safety
 
 Create a separate, disposable MariaDB database (for example `procura_test`),
-apply all migrations through `0013`, and configure a private test `.env`
+apply all canonical migrations required by the exact branch under test, and configure a private test `.env`
 file to point to it. The integration runner refuses to start unless
 `DB_DATABASE` ends with `_test`. Never point it at the Be Well pilot or
 WordPress database. The runner uses a transaction and rolls its fixture rows
@@ -146,7 +146,7 @@ Passing these grant-management checks does not verify invoice, posting or paymen
 
 ## Supplier registry and Octopus import (PR #12)
 
-Run the integration suite against a disposable MariaDB database with migrations through 0017. Do not use the production database as a test fixture.
+Run the integration suite against a disposable MariaDB database with the canonical migrations required by the exact commit under test (currently through 0019 in the repository). Do not use the production database as a test fixture. Production migration state must never be inferred from this test schema.
 
 Verify:
 - Migrations 0015 and 0016 create the supplier legal-identity fields, indexes and import staging structures without dropping or rewriting existing supplier/product-supplier data.
@@ -192,3 +192,28 @@ The verified integration suite reported 136 passed and 0 failed on PHP 8.4 and P
 - Different forms/receipts use different keys; supplier delivery-note numbers are not assumed globally unique.
 - InnoDB deadlocks (1213 / SQLSTATE 40001) and lock-wait timeouts (1205) roll back and retry the entire transaction at most twice after the initial attempt. All other exceptions fail immediately.
 - Verify duplicate-key replay, changed-payload rejection, bounded retry classification and the two-process duplicate-requisition test against MariaDB.
+
+
+## Language preferences (migration 0019)
+
+- On a disposable test database, apply migration 0019 after the preceding required migrations and verify nullable `users.language_preference` and `organizations.default_language` columns.
+- Verify locale fallback order: user preference, organization default, then system default.
+- Verify unsupported locale values are rejected by application validation and existing users/organizations retain the system default when preferences are NULL.
+- Verify the language preference UI and translated pages in supported locales.
+- Production note: migration 0019 is already applied and multilingual functionality has been confirmed. Never replay it against production. Inspect the live ledger before any future migration action.
+
+## Supplier UI acceptance gaps (Issue #18)
+
+Do not mark the supplier-management UI complete based only on schema, service or XLSX import tests. End-to-end coverage is still required for:
+
+- manual supplier creation with PIB, registration number, JBKJS, VAT registration and customer/supplier classification, plus operational contact/commercial fields;
+- editing the complete supplier record and preserving supplier ID and existing references;
+- a distinct supplier-mapping administration area;
+- live product and supplier typeahead after 2–3 characters;
+- visible indication of existing product-supplier links and current supplier(s);
+- duplicate active pair handling that offers editing the existing mapping rather than creating a duplicate;
+- multiple suppliers per product, one preferred supplier maximum, and preservation of other mappings/history when one mapping is changed or deactivated.
+
+## Documentation release gate
+
+For every release, verify that the change list, affected feature docs, architecture, permissions/security, tests, migration instructions, deployment instructions, README and roadmap match the exact release state. Synchronize before deployment or immediately after deployment if the actual result is only known then. See [Release and documentation synchronization standard](RELEASE_DOCUMENTATION_STANDARD.md).
