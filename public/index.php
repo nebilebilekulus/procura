@@ -522,7 +522,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                     <form method="post" action="/catalog-import/apply"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="batch_id" value="' . Html::escape((string) $preview['id']) . '"><button type="submit">Primeni u aktivni katalog</button></form></section>';
             }
         }
-        $content = '<div class="toolbar"><div><h2>Uvoz kataloga</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/suppliers">Dobavljači</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $uploadForm . $previewHtml . $batchControls . $batchTable;
+        $content = '<div class="toolbar"><div><h2>Uvoz kataloga</h2><p>' . Html::escape(Translator::instance()->translate('common.organization')) . ': <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/suppliers">Dobavljači</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $uploadForm . $previewHtml . $batchControls . $batchTable;
         renderPage('Uvoz kataloga', $content, true);
     }
 }
