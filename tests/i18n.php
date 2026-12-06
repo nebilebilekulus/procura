@@ -527,10 +527,13 @@ $checks['all_literal_coded_exception_codes_are_allowlisted_and_translated'] = (f
     foreach ($paths as $path) {
         $source = file_get_contents($path);
         if (!is_string($source)) { return false; }
-        if (preg_match_all('/new\\s+Coded(?:Runtime|InvalidArgument)Exception\\s*\\(\\s*[\\'"]([^\\'"]+)[\\'"]/', $source, $matches) === false) {
+        $pattern = <<<'REGEX'
+/new\\s+Coded(?:Runtime|InvalidArgument)Exception\\s*\\(\\s*(['"])(.*?)\\1/s
+REGEX;
+        if (preg_match_all($pattern, $source, $matches) === false) {
             return false;
         }
-        foreach ($matches[1] ?? [] as $code) { $codes[$code] = true; }
+        foreach ($matches[2] ?? [] as $code) { $codes[$code] = true; }
     }
 
     foreach (array_keys($codes) as $code) {
