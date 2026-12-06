@@ -528,7 +528,7 @@ $checks['all_literal_coded_exception_codes_are_allowlisted_and_translated'] = (f
         $source = file_get_contents($path);
         if (!is_string($source)) { return false; }
         $pattern = <<<'REGEX'
-/new\\s+Coded(?:Runtime|InvalidArgument)Exception\\s*\\(\\s*(['"])(.*?)\\1/s
+/new\s+Coded(?:Runtime|InvalidArgument)Exception\s*\(\s*(['"])(.*?)\1/s
 REGEX;
         if (preg_match_all($pattern, $source, $matches) === false) {
             return false;
