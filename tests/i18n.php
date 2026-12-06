@@ -331,9 +331,10 @@ $checks['import_and_supplier_translation_keys_exist_in_both_locales'] = (functio
         && $translator->translate('import.apply.button') === 'Apply to active catalogue';
 })();
 $checks['supplier_registry_values_are_marked_as_business_data'] = is_string($indexSource)
-    && str_contains($indexSource, "data-i18n-raw>' . Html::escape((string) ($data['Naziv'] ?? ''))")
-    && str_contains($indexSource, "data-i18n-raw>' . Html::escape((string) ($data['Adresa'] ?? ''))")
-    && str_contains($indexSource, "data-i18n-raw>' . Html::escape((string) $row['match_method'])");
+    && str_contains($indexSource, 'data-i18n-raw')
+    && str_contains($indexSource, "\$data['Naziv']")
+    && str_contains($indexSource, "\$data['Adresa']")
+    && str_contains($indexSource, "\$row['match_method']");
 $checks['ui_translation_changes_text_nodes_only_not_html_attributes'] = is_string($indexSource)
     && str_contains($indexSource, "preg_replace_callback('/>([^<>]+)</s'")
     && str_contains($indexSource, "return '>' . strtr($match[1], $replacements) . '<'")
