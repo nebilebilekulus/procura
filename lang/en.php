@@ -14,8 +14,10 @@ return [
     'common.error.validation' => 'Please check the entered information.',
     'common.error.csrf' => 'The form has expired. Please refresh the page.',
     'common.saved' => 'Changes have been saved.',
-    'common.items.one' => '{count} item',
-    'common.items.other' => '{count} items',
+    'common.items' => [
+        'one' => '{count} item',
+        'other' => '{count} items',
+    ],
     'language.sr' => 'Serbian',
     'language.en' => 'English',
 ];
