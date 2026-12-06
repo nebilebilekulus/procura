@@ -71,6 +71,10 @@ $checks['known_business_error_is_translated'] = (function () use ($translator): 
     return \Procura\Core\ErrorPresenter::message(new InvalidArgumentException('Requisition unit must match the product base unit.'))
         === 'The requisition unit must match the product base unit.';
 })();
+$indexSource = file_get_contents(PROCURA_ROOT . '/public/index.php');
+$checks['public_routes_do_not_expose_raw_exception_messages'] = is_string($indexSource)
+    && !str_contains($indexSource, '$exception->getMessage()')
+    && str_contains($indexSource, 'ErrorPresenter::message($exception)');
 $failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
 foreach ($checks as $name => $passed) {
     echo ($passed ? 'PASS ' : 'FAIL ') . $name . PHP_EOL;
