@@ -220,6 +220,24 @@ $checks['authentication_ui_uses_translator'] = is_string($authSource)
     && str_contains($authSource, "translate('auth.login_title')")
     && str_contains($authSource, "translate('auth.select_organization')")
     && !str_contains($authSource, "Pristup sistemu za upravljanje nabavkom.");
+$checks['category_ui_uses_translator'] = (function () use ($translator): bool {
+    $source = file_get_contents(PROCURA_ROOT . '/public/index.php');
+    if (!is_string($source)) { return false; }
+    $start = strpos($source, "if ($path === '/categories' && $method === 'GET') {");
+    $end = strpos($source, '// Product catalog administration.', $start === false ? 0 : $start);
+    if ($start === false || $end === false) { return false; }
+    $block = substr($source, $start, $end - $start);
+    foreach (['Bez nadređene kategorije', 'Aktivna</span>', 'Neaktivna</span>', 'Izmeni</a>', 'Deaktiviraj</button>', 'Izmena kategorije', 'Nova kategorija', 'Šifarnik kategorija', 'Nema kategorija.'] as $literal) {
+        if (str_contains($block, $literal)) { return false; }
+    }
+    foreach (['category.parent_none', 'category.status.active', 'category.status.inactive', 'category.action.edit', 'category.action.deactivate', 'category.form.edit_title', 'category.form.new_title', 'category.title', 'category.empty'] as $key) {
+        if (!str_contains($block, "translate('" . $key . "')")) { return false; }
+    }
+    $translator->useLocale('sr');
+    $sr = $translator->translate('category.title') === 'Šifarnik kategorija' && $translator->translate('category.status.active') === 'Aktivna';
+    $translator->useLocale('en');
+    return $sr && $translator->translate('category.title') === 'Category catalogue' && $translator->translate('category.status.active') === 'Active';
+})();
 $failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
 foreach ($checks as $name => $passed) {
     echo ($passed ? 'PASS ' : 'FAIL ') . $name . PHP_EOL;
