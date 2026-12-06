@@ -552,7 +552,7 @@ function renderPage(string $title, string $content, bool $wide = false): never
             }
         </style>';
     }
-    echo '</head><body><main><h1>PROCURA</h1>' . $content . '</main></body></html>';
+    echo '</head><body><main><h1>PROCURA</h1>' . $content . '</main><script src="/assets/app-actions.js" defer></script></body></html>';
     exit;
 }
 
@@ -1760,14 +1760,14 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
             $status = (string) $order['status'];
             $action = '';
             if ($status === 'draft') {
-                $action = '<form method="post" action="/purchase-orders/mark-ordered" onsubmit="return confirm(\'' . Html::escape(Translator::instance()->translate('po.confirm.send')) . '\')">' .
+                $action = '<form method="post" action="/purchase-orders/mark-ordered" data-confirm="' . Html::escape(Translator::instance()->translate('po.confirm.send')) . '">' .
                     '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
                     '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
                     '<button class="inline" type="submit">Potvrdi slanje dobavljaču</button></form>';
             }
             if (in_array($status, ['draft', 'ordered'], true)
                 && (new PurchaseOrderService())->canCancel($membershipId, $organizationId, (string) $order['id'])) {
-                $action .= '<form method="post" action="/purchase-orders/cancel" onsubmit="return confirm(\'' . Html::escape(Translator::instance()->translate('po.confirm.cancel')) . '\')">' .
+                $action .= '<form method="post" action="/purchase-orders/cancel" data-confirm="' . Html::escape(Translator::instance()->translate('po.confirm.cancel')) . '">' .
                     '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
                     '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
                     '<button class="inline danger" type="submit">Otkaži porudžbenicu</button></form>';
@@ -2297,7 +2297,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
             .print-button{background:#17212b;color:#fff;border:0;border-radius:7px;padding:10px 16px;font-weight:700;cursor:pointer}
             @media print{body{background:#fff!important;padding:0!important}.page,.container,main{max-width:none!important;width:100%!important;padding:0!important}.panel{box-shadow:none!important;border:1px solid #d8dde3!important}.print-button,.screen-only{display:none!important}.export-location{break-inside:avoid}table{font-size:11px!important}}
         </style><div class="export-head"><div><h1>Spisak za nabavku</h1><p class="muted">Be Well · Generisano <span data-i18n-raw>' . Html::escape(date('d.m.Y. H:i')) . '</span></p><p class="muted">Lokacije su prikazane odvojeno. Količine nisu objedinjene između objekata.</p></div>'
-            . '<button class="print-button screen-only" type="button" onclick="window.print()">Štampaj / Sačuvaj kao PDF</button></div>'
+            . '<button class="print-button screen-only" type="button" data-action="print">Štampaj / Sačuvaj kao PDF</button></div>'
             . ($sections !== '' ? $sections : '<section class="panel">Nema stavki za izvoz.</section>')
             . '<p class="muted screen-only"><a href="/procurement">Nazad na nabavni pregled</a></p>';
         $exportContent = translateUiMarkup($exportContent);
