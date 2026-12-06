@@ -14,6 +14,21 @@ use Throwable;
 final class ErrorPresenter
 {
     private const MESSAGE_KEYS = [
+        "Potvrdite da je obaveštenje poslato na kanal organizacije." => "delivery_confirmation.error.notification_required",
+        "Izaberite da li je roba uneta ili je unos delegiran." => "delivery_confirmation.error.entry_status_required",
+        "Referenca knjiženja je predugačka." => "delivery_confirmation.error.reference_too_long",
+        "Otpremnica nije pronađena u ovoj organizaciji." => "delivery_confirmation.error.delivery_not_found",
+        "Nemate pristup lokaciji prijema ove otpremnice." => "common.error.forbidden",
+        "Potvrda otpremnice već postoji. Za završetak delegiranog unosa koristite posebnu akciju." => "delivery_confirmation.error.already_confirmed",
+        "Samo delegirani, još nezavršeni unos može biti potvrđen." => "delivery_confirmation.error.delegated_only",
+        "Nemate dozvolu za potvrdu otpremnice." => "common.error.forbidden",
+        "Invalid purchase order line." => "purchase_order.error.line_invalid",
+        "Invalid demand allocation." => "purchase_order.error.allocation_invalid",
+        "Invalid delivery line." => "delivery.error.line_invalid",
+        "Invalid received-quantity allocation." => "delivery.error.allocation_invalid",
+        "Invalid requisition line." => "requisition.error.line_invalid",
+        "Location is not active in this organization." => "common.error.location_inactive",
+        "Proizvod nije pronađen u ovoj organizaciji." => "catalog.error.product_not_found",
         "Import batch not found." => "import.error.batch_not_found",
         "Source row not found." => "import.error.row_not_found",
         "This row has a source-data error that must be corrected in the workbook before mapping." => "import.error.source_row_invalid",
@@ -206,6 +221,20 @@ final class ErrorPresenter
     ];
 
     private const ALLOWED_CODES = [
+        "delivery_confirmation.error.notification_required",
+        "delivery_confirmation.error.entry_status_required",
+        "delivery_confirmation.error.reference_too_long",
+        "delivery_confirmation.error.delivery_not_found",
+        "common.error.forbidden",
+        "delivery_confirmation.error.already_confirmed",
+        "delivery_confirmation.error.delegated_only",
+        "purchase_order.error.line_invalid",
+        "purchase_order.error.allocation_invalid",
+        "delivery.error.line_invalid",
+        "delivery.error.allocation_invalid",
+        "requisition.error.line_invalid",
+        "common.error.location_inactive",
+        "catalog.error.product_not_found",
         "import.error.batch_not_found",
         "import.error.row_not_found",
         "import.error.source_row_invalid",
