@@ -4,16 +4,8 @@ declare(strict_types=1);
 namespace Procura\\Core;
 
 use DateTimeInterface;
-use IntlDateFormatter;
-use NumberFormatter;
 use RuntimeException;
 
-/**
- * Central translation and locale-formatting service.
- *
- * Resolution priority: user preference, organization default, system default.
- * Missing translations fall back to the system catalogue and never expose keys.
- */
 final class Translator
 {
     private const SUPPORTED = ['sr', 'en'];
@@ -60,10 +52,10 @@ final class Translator
 
     public function useLocale(?string $locale): void
     {
-        $this->locale = self::normalizeLocale($locale) ?? self::SYSTEM_DEFAULT;
-        if (!in_array($this->locale, self::SUPPORTED, true)) {
-            $this->locale = self::SYSTEM_DEFAULT;
-        }
+        $normalized = self::normalizeLocale($locale);
+        $this->locale = $normalized !== null && in_array($normalized, self::SUPPORTED, true)
+            ? $normalized
+            : self::SYSTEM_DEFAULT;
     }
 
     public function locale(): string
@@ -76,13 +68,11 @@ final class Translator
         $message = $this->catalogues[$this->locale][$key]
             ?? $this->catalogues[self::SYSTEM_DEFAULT][$key]
             ?? $fallback;
-
         if (!is_string($message) || $message === '') {
             $message = 'Tekst nije dostupan.';
         }
-
         foreach ($parameters as $name => $value) {
-            if (is_scalar($value) || $value instanceof \Stringable) {
+            if (is_scalar($value) || $value instanceof \\Stringable) {
                 $message = str_replace('{' . $name . '}', (string) $value, $message);
             }
         }
@@ -97,7 +87,6 @@ final class Translator
         if (!is_array($forms)) {
             return $this->translate($key, ['count' => $count] + $parameters);
         }
-
         $form = $this->locale === 'sr'
             ? ($count === 1 ? 'one' : (($count % 10 >= 2 && $count % 10 <= 4 && ($count % 100 < 12 || $count % 100 > 14)) ? 'few' : 'many'))
             : ($count === 1 ? 'one' : 'other');
@@ -105,23 +94,29 @@ final class Translator
         if (!is_string($message)) {
             return 'Tekst nije dostupan.';
         }
-        return str_replace('{count}', (string) $count, $message);
+        $parameters['count'] = $count;
+        foreach ($parameters as $name => $value) {
+            if (is_scalar($value) || $value instanceof \\Stringable) {
+                $message = str_replace('{' . $name . '}', (string) $value, $message);
+            }
+        }
+        return $message;
     }
 
     public function formatNumber(int|float $number, int $decimals = 2): string
     {
-        if (class_exists(NumberFormatter::class)) {
-            $formatter = new NumberFormatter($this->locale === 'sr' ? 'sr_RS' : 'en_US', NumberFormatter::DECIMAL);
-            $formatter->setAttribute(NumberFormatter::FRACTION_DIGITS, max(0, $decimals));
+        if (class_exists(\\NumberFormatter::class)) {
+            $formatter = new \\NumberFormatter($this->locale === 'sr' ? 'sr_RS' : 'en_US', \\NumberFormatter::DECIMAL);
+            $formatter->setAttribute(\\NumberFormatter::FRACTION_DIGITS, max(0, $decimals));
             return $formatter->format($number) ?: (string) $number;
         }
         return number_format($number, max(0, $decimals), $this->locale === 'sr' ? ',' : '.', $this->locale === 'sr' ? '.' : ',');
     }
 
-    public function formatDate(DateTimeInterface $date, int $dateType = IntlDateFormatter::MEDIUM, int $timeType = IntlDateFormatter::NONE): string
+    public function formatDate(DateTimeInterface $date, int $dateType = 2, int $timeType = 0): string
     {
-        if (class_exists(IntlDateFormatter::class)) {
-            $formatter = new IntlDateFormatter($this->locale === 'sr' ? 'sr_RS' : 'en_US', $dateType, $timeType);
+        if (class_exists(\\IntlDateFormatter::class)) {
+            $formatter = new \\IntlDateFormatter($this->locale === 'sr' ? 'sr_RS' : 'en_US', $dateType, $timeType);
             return $formatter->format($date) ?: $date->format('Y-m-d');
         }
         return $date->format('Y-m-d');
@@ -132,7 +127,6 @@ final class Translator
         if ($locale === null || trim($locale) === '') {
             return null;
         }
-        $locale = strtolower(str_replace('-', '_', trim($locale)));
-        return substr($locale, 0, 2);
+        return substr(strtolower(str_replace('-', '_', trim($locale))), 0, 2);
     }
 }
