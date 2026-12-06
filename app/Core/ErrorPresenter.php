@@ -14,6 +14,13 @@ use Throwable;
 final class ErrorPresenter
 {
     private const MESSAGE_KEYS = [
+        "Tekst mora biti ispravan UTF-8." => "common.error.validation",
+        "Text must be valid UTF-8." => "common.error.validation",
+        "Unsupported supplier import resolution." => "common.error.validation",
+        "Active organization membership is required." => "common.error.forbidden",
+        "Nemate dozvolu za izmenu kataloga." => "common.error.forbidden",
+        "Nemate dozvolu za pregled kataloga." => "common.error.forbidden",
+        "Nemate dozvolu za izbor proizvoda u trebovanju." => "common.error.forbidden",
         "Potvrdite da je obaveštenje poslato na kanal organizacije." => "delivery_confirmation.error.notification_required",
         "Izaberite da li je roba uneta ili je unos delegiran." => "delivery_confirmation.error.entry_status_required",
         "Referenca knjiženja je predugačka." => "delivery_confirmation.error.reference_too_long",
