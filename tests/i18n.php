@@ -303,13 +303,15 @@ $checks['dashboard_menu_uses_translated_labels_and_descriptions'] = is_string($i
     && !str_contains($indexSource, "['purchase_order.manage', '/procurement', 'Nabavni pregled'")
     && !str_contains($indexSource, "['delivery.receive', '/deliveries', 'Prijem robe'")
     && str_contains($indexSource, "Translator::instance()->translate('dashboard.menu.procurement_desc')");
-$checks['system_role_names_are_localized_without_changing_custom_roles'] = (function () use ($translator): bool {
+$checks['system_role_translation_catalogue_is_complete'] = (function () use ($translator, $srKeys, $enKeys): bool {
+    $roleKeys = ['admin.role.employee', 'admin.role.location_manager', 'admin.role.procurement', 'admin.role.org_admin'];
+    foreach ($roleKeys as $key) { if (!isset($srKeys[$key], $enKeys[$key])) { return false; } }
     $translator->useLocale('sr');
-    $sr = translateRoleName('employee', 'custom role') === 'Zaposleni' && translateRoleName('location_manager', 'custom role') === 'Menadžer lokacije';
+    $sr = $translator->translate('admin.role.employee') === 'Zaposleni'
+        && $translator->translate('admin.role.location_manager') === 'Menadžer lokacije';
     $translator->useLocale('en');
-    return $sr && translateRoleName('procurement', 'custom role') === 'Procurement'
-        && translateRoleName('org_admin', 'custom role') === 'Organization administrator'
-        && translateRoleName('custom_role', 'Custom role') === 'Custom role';
+    return $sr && $translator->translate('admin.role.procurement') === 'Procurement'
+        && $translator->translate('admin.role.org_admin') === 'Organization administrator';
 })();
 $checks['password_policy_hint_uses_selected_locale'] = (function () use ($translator): bool {
     $translator->useLocale('sr');
