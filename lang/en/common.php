@@ -689,4 +689,12 @@ return [
     'procurement.export.table.status' => "Status",
     'procurement.export.status.partial' => "Partially ordered · remaining to procure",
     'procurement.export.status.requested' => "To order",
+    'po.created_label' => "Created:",
+    'po.sent_label' => "Sent:",
+    'po.new.choose_supplier' => "Select a supplier",
+    'supplier_import.approval.title' => "Approval",
+    'supplier_import.apply.title' => "Apply",
+    'procurement.supplier.ambiguous' => "Multiple linked suppliers — selection required",
+    'procurement.supplier.not_linked' => "No supplier linked",
+    'catalog.no_sku' => "no SKU",
 ];
