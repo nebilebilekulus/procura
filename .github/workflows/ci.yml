@@ -104,6 +104,34 @@ jobs:
           unzip -q procura-deploy-php85.zip -d verify
           cd verify/procura
           php scripts/deployment-preflight.php --package-only
+          cp "$GITHUB_WORKSPACE/.env" .env
+          php scripts/deployment-preflight.php --database
+          rm .env
+          cp public/index.php "$RUNNER_TEMP/procura-index.php"
+          printf '\n// intentional preflight tamper test\n' >> public/index.php
+          if php scripts/deployment-preflight.php --package-only; then
+            echo "ERROR: preflight accepted a modified release file"
+            exit 1
+          else
+            echo "PASS deployment_preflight_rejects_modified_release_file"
+          fi
+          mv "$RUNNER_TEMP/procura-index.php" public/index.php
+          touch .preflight-unmanifested-file
+          if php scripts/deployment-preflight.php --package-only; then
+            echo "ERROR: preflight accepted an unmanifested file"
+            exit 1
+          else
+            echo "PASS deployment_preflight_rejects_unmanifested_file"
+          fi
+          rm .preflight-unmanifested-file
+          touch .env
+          if php scripts/deployment-preflight.php --package-only; then
+            echo "ERROR: preflight accepted a packaged private .env"
+            exit 1
+          else
+            echo "PASS deployment_preflight_rejects_private_env"
+          fi
+          rm .env
 
       - name: Upload production deployment package
         if: matrix.php == '8.5'
