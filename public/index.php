@@ -2560,7 +2560,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
             }
             $cards .= '<section class="panel"><div class="toolbar"><div><strong>' . '<span data-i18n-raw>' . Html::escape((string) $head['request_number']) . '</span>' .
                 '</strong><div class="muted"><span data-i18n-raw>' . Html::escape((string) $head['location_name']) . ' · ' .
-                Html::escape((string) $head['requested_at']) . '</span> . '</div></div></div><table><thead><tr><th>Proizvod</th><th>Količina</th><th>Status</th></tr></thead><tbody>' .
+                Html::escape((string) $head['requested_at']) . '</span>' . '</div></div></div><table><thead><tr><th>Proizvod</th><th>Količina</th><th>Status</th></tr></thead><tbody>' .
                 $itemRows . '</tbody></table></section>';
         }
         $notice = '';
