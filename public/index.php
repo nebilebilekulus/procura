@@ -220,7 +220,7 @@ if ($path === '/login' && $method === 'GET') {
 if ($path === '/login' && $method === 'POST') {
     if (!Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu i pokušajte ponovo.</p><p><a href="/login">Nazad na prijavu</a></p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p><p><a href="/login">' . Html::escape(Translator::instance()->translate('auth.back_to_sign_in')) . '</a></p>');
     }
 
     $email = trim((string) ($_POST['email'] ?? ''));
