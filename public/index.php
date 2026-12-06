@@ -645,7 +645,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         if ($canManage) {
             $supplierForm = '<section class="panel"><h2>Novi dobavljač</h2><form method="post" action="/suppliers/save"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><div class="grid">
                 <div class="field"><label>Naziv</label><input name="name" maxlength="190" required></div>
-                <div class="field"><label>Šifra</label><input name="code" maxlength="60"></div>
+                <div class="field"><label>' . Html::escape(Translator::instance()->translate('catalog.form.sku')) . '</label><input name="code" maxlength="60"></div>
                 <div class="field"><label>Kontakt osoba</label><input name="contact_name" maxlength="190"></div>
                 <div class="field"><label>Email</label><input name="email" type="email" maxlength="190"></div>
                 <div class="field"><label>Telefon</label><input name="phone" maxlength="80"></div>
@@ -662,7 +662,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
                 <div class="field"><label>Jedinica poručivanja</label><select name="order_unit_id" required>' . $unitOptions . '</select></div>
                 <div class="field"><label>Osnovnih jedinica u pakovanju</label><input name="units_per_order_unit" type="number" min="0.000001" step="0.000001" value="' . Html::escape((string) ($editMapping['units_per_order_unit'] ?? '1')) . '" required></div>
                 </div><label><input type="checkbox" name="preferred" value="1"' . ($editMapping && (int) $editMapping['is_preferred'] === 1 ? ' checked' : '') . '> Preferirani dobavljač za ovaj proizvod</label>
-                <div class="actions"><button type="submit">' . ($editMapping ? 'Sačuvaj vezu' : 'Poveži dobavljača') . '</button>' . ($editMapping ? '<a class="link" href="/suppliers">Odustani</a>' : '') . '</div></form></section>';
+                <div class="actions"><button type="submit">' . ($editMapping ? 'Sačuvaj vezu' : 'Poveži dobavljača') . '</button>' . ($editMapping ? '<a class="link" href="/suppliers"' . Html::escape(Translator::instance()->translate('catalog.form.cancel')) . '</a>' : '') . '</div></form></section>';
         }
         $supplierTable = '';
         foreach ($supplierRows as $supplier) {
@@ -1162,7 +1162,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             }
         }
 
-        $options = '<option value="">Bez kategorije</option>';
+        $options = '<option value="">' . Html::escape(Translator::instance()->translate('catalog.form.no_category')) . '</option>';
         foreach ($categories as $category) {
             if ((int) $category['is_active'] !== 1) { continue; }
             $selected = $editing !== null && $editing['category_id'] === $category['id'] ? ' selected' : '';
@@ -1196,21 +1196,21 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
 
         $editForm = '';
         if ($canManage) {
-            $editForm = '<section class="panel"><h2>' . ($editing ? 'Izmena proizvoda' : 'Novi proizvod') . '</h2>
+            $editForm = '<section class="panel"><h2>' . ($editing ? Html::escape(Translator::instance()->translate('catalog.form.edit_title')) : Html::escape(Translator::instance()->translate('catalog.form.new_title'))) . '</h2>
                 <form method="post" action="/catalog/save" enctype="multipart/form-data">
                 <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
                 <input type="hidden" name="product_id" value="' . Html::escape((string) ($editing['id'] ?? '')) . '">
                 <div class="grid">
-                <div class="field"><label for="name">Naziv proizvoda</label><input id="name" name="name" maxlength="190" required value="' . Html::escape((string) ($editing['name'] ?? '')) . '"></div>
-                ' . (!$editing ? '<div class="field"><label for="sku">Šifra (ne menja se kasnije)</label><input id="sku" name="sku" maxlength="80"></div>' : '<div class="field"><label>Šifra</label><input value="' . Html::escape((string) ($editing['sku'] ?? '')) . '" disabled></div>') . '
-                <div class="field"><label for="category_id">Kategorija</label><select id="category_id" name="category_id">' . $options . '</select></div>
-                <div class="field"><label for="unit_id">Osnovna jedinica mere</label><select id="unit_id" name="unit_id" required>' . $unitOptions . '</select></div>
-                <div class="field"><label for="barcode">Barkod</label><input id="barcode" name="barcode" maxlength="80" value="' . Html::escape((string) ($editing['barcode'] ?? '')) . '"></div>
+                <div class="field"><label for="name">' . Html::escape(Translator::instance()->translate('catalog.form.name')) . '</label><input id="name" name="name" maxlength="190" required value="' . Html::escape((string) ($editing['name'] ?? '')) . '"></div>
+                ' . (!$editing ? '<div class="field"><label for="sku">' . Html::escape(Translator::instance()->translate('catalog.form.sku_new')) . '</label><input id="sku" name="sku" maxlength="80"></div>' : '<div class="field"><label>Šifra</label><input value="' . Html::escape((string) ($editing['sku'] ?? '')) . '" disabled></div>') . '
+                <div class="field"><label for="category_id">' . Html::escape(Translator::instance()->translate('catalog.form.category')) . '</label><select id="category_id" name="category_id">' . $options . '</select></div>
+                <div class="field"><label for="unit_id">' . Html::escape(Translator::instance()->translate('catalog.form.unit')) . '</label><select id="unit_id" name="unit_id" required>' . $unitOptions . '</select></div>
+                <div class="field"><label for="barcode">' . Html::escape(Translator::instance()->translate('catalog.form.barcode')) . '</label><input id="barcode" name="barcode" maxlength="80" value="' . Html::escape((string) ($editing['barcode'] ?? '')) . '"></div>
                 </div>
-                <div class="field"><label for="description">Opis / napomena</label><input id="description" name="description" maxlength="500" value="' . Html::escape((string) ($editing['description'] ?? '')) . '"></div>
-                <div class="field"><label for="product_image">Fotografija proizvoda (JPEG, PNG ili WebP; do 5 MB)</label><input id="product_image" name="product_image" type="file" accept="image/jpeg,image/png,image/webp">' . (!empty($editing['image_path']) ? '<p class="muted">Postoji fotografija. <label><input type="checkbox" name="remove_image" value="1"> Ukloni postojeću fotografiju</label></p>' : '') . '</div>
-                <div class="field"><label for="external_url">Eksterni link proizvoda</label><input id="external_url" name="external_url" type="url" maxlength="2048" placeholder="https://..." value="' . Html::escape((string) ($editing['external_url'] ?? '')) . '"></div>
-                <div class="actions"><button class="inline" type="submit">' . ($editing ? 'Sačuvaj izmene' : 'Dodaj proizvod') . '</button>' . ($editing ? '<a class="link" href="/catalog">Odustani</a>' : '') . '</div>
+                <div class="field"><label for="description">' . Html::escape(Translator::instance()->translate('catalog.form.description')) . '</label><input id="description" name="description" maxlength="500" value="' . Html::escape((string) ($editing['description'] ?? '')) . '"></div>
+                <div class="field"><label for="product_image">' . Html::escape(Translator::instance()->translate('catalog.form.image')) . '</label><input id="product_image" name="product_image" type="file" accept="image/jpeg,image/png,image/webp">' . (!empty($editing['image_path']) ? '<p class="muted">' . Html::escape(Translator::instance()->translate('catalog.form.image_exists')) . ' <label><input type="checkbox" name="remove_image" value="1"> ' . Html::escape(Translator::instance()->translate('catalog.form.remove_image')) . '</label></p>' : '') . '</div>
+                <div class="field"><label for="external_url">' . Html::escape(Translator::instance()->translate('catalog.form.external_url')) . '</label><input id="external_url" name="external_url" type="url" maxlength="2048" placeholder="https://..." value="' . Html::escape((string) ($editing['external_url'] ?? '')) . '"></div>
+                <div class="actions"><button class="inline" type="submit">' . ($editing ? Html::escape(Translator::instance()->translate('catalog.form.save')) : Html::escape(Translator::instance()->translate('catalog.form.add'))) . '</button>' . ($editing ? '<a class="link" href="/catalog">Odustani</a>' : '') . '</div>
                 </form></section>';
         }
 
