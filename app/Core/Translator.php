@@ -19,7 +19,7 @@ final class Translator
         foreach (self::SUPPORTED as $locale) {
             $directory = PROCURA_ROOT . '/lang/' . $locale;
             if (!is_dir($directory)) {
-                throw new RuntimeException('Translation directory is missing: ' . $locale);
+                throw new CodedRuntimeException('common.error.generic', 'Translation directory is missing: ' . $locale);
             }
             $catalogue = [];
             $iterator = new \RecursiveIteratorIterator(
@@ -31,14 +31,14 @@ final class Translator
                 }
                 $part = require $file->getPathname();
                 if (!is_array($part)) {
-                    throw new RuntimeException('Translation file must return an array: ' . $file->getPathname());
+                    throw new CodedRuntimeException('common.error.generic', 'Translation file must return an array: ' . $file->getPathname());
                 }
                 foreach ($part as $key => $value) {
                     if (!is_string($key) || $key === '' || array_key_exists($key, $catalogue)) {
-                        throw new RuntimeException('Invalid or duplicate translation key in ' . $file->getPathname());
+                        throw new CodedRuntimeException('common.error.generic', 'Invalid or duplicate translation key in ' . $file->getPathname());
                     }
                     if (!is_string($value) && !is_array($value)) {
-                        throw new RuntimeException('Invalid translation value for key: ' . $key);
+                        throw new CodedRuntimeException('common.error.generic', 'Invalid translation value for key: ' . $key);
                     }
                     $catalogue[$key] = $value;
                 }
