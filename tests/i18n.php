@@ -295,11 +295,24 @@ $checks['service_and_route_exceptions_use_stable_codes'] = (function () use ($al
         'app/Suppliers/SupplierImportService.php',
         'app/Suppliers/SupplierService.php',
     ];
+    $untypedExceptionPattern = <<<'REGEX'
+/throw\s+new\s+(?:\\)?(?:[A-Za-z_][A-Za-z0-9_]*\\)*(?:InvalidArgumentException|RuntimeException)\s*\(/
+REGEX;
+    $regexGuardCases = [
+        'throw new RuntimeException("x");',
+        'throw new \RuntimeException("x");',
+        'throw new \InvalidArgumentException("x");',
+        'throw new Vendor\RuntimeException("x");',
+        'throw new \Vendor\InvalidArgumentException("x");',
+    ];
+    foreach ($regexGuardCases as $case) {
+        if (preg_match($untypedExceptionPattern, $case) !== 1) { return false; }
+    }
+
     $foundCodes = [];
     foreach ($paths as $relative) {
         $source = file_get_contents(PROCURA_ROOT . '/' . $relative);
-        if (!is_string($source)
-            || preg_match('/throw new (?:InvalidArgumentException|RuntimeException)\s*\(/', $source) === 1) {
+        if (!is_string($source) || preg_match($untypedExceptionPattern, $source) === 1) {
             return false;
         }
         preg_match_all('/new Coded(?:InvalidArgument|Runtime)Exception\(\s*[\'"]([^\'"]+)[\'"]/', $source, $matches);
