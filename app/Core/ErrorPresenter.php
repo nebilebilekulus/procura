@@ -407,6 +407,20 @@ final class ErrorPresenter
         'requisition.error.base_unit_mismatch',
         'products.error.base_unit_locked',
         'requisition.error.duplicate_demand',
+        'import.error.active_choice_required',
+        'import.error.category_choice_required',
+        'import.error.file_required',
+        'purchase_order.error.id_required',
+        'delivery.error.form_required',
+        'purchase_order.error.form_required',
+        'purchase_order.error.item_unavailable',
+        'purchase_order.error.on_hold',
+        'requisition.error.item_required',
+        'requisition.error.status_invalid',
+        'admin.error.location_selection_invalid',
+        'admin.error.permission_selection_invalid',
+        'admin.error.password_rule_selection_invalid',
+        'common.error.invalid_language',
     ];
 
     public static function code(Throwable $exception): string
