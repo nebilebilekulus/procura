@@ -130,8 +130,10 @@ if ($verifyManifest) {
         if ($relative === '' || str_contains($relative, '..') || str_starts_with($relative, '/')) {
             $fail('Release integrity manifest contains an unsafe path.');
         }
-        if (in_array($relative, ['.env', 'public/deployment-preflight.php'], true)) {
-            $fail('Private configuration or temporary preflight endpoint must not be part of the release manifest.');
+        if (in_array($relative, ['.env', 'public/deployment-preflight.php'], true)
+            || str_starts_with($relative, 'storage/imports/')
+            || str_starts_with($relative, 'storage/product-images/')) {
+            $fail('Private configuration, mutable storage data or temporary preflight endpoint must not be part of the release manifest.');
         }
         $path = $root . '/' . $relative;
         if (!is_file($path) || !is_readable($path)) {
@@ -155,7 +157,9 @@ if ($verifyManifest) {
         $relative = substr($file->getPathname(), strlen($root) + 1);
         if ($relative === '.procura-release-manifest.sha256'
             || ($mode === '--database' && $relative === '.env')
-            || ($isHttp && $relative === 'public/deployment-preflight.php')) {
+            || ($isHttp && $relative === 'public/deployment-preflight.php')
+            || str_starts_with($relative, 'storage/imports/')
+            || str_starts_with($relative, 'storage/product-images/')) {
             continue;
         }
         $actualFiles[] = './' . str_replace(DIRECTORY_SEPARATOR, '/', $relative);
