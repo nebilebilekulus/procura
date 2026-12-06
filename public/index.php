@@ -1047,7 +1047,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
 
     if ($path !== '/catalog' && !Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p><p><a href="/catalog">Nazad na šifarnik</a></p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p><p><a href="/catalog">' . Html::escape(Translator::instance()->translate('common.back')) . ' ' . Html::escape(Translator::instance()->translate('catalog.title')) . '</a></p>');
     }
 
     if ($path === '/catalog/save' && $method === 'POST') {
@@ -2197,7 +2197,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
     if ($path !== '/admin' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p><p><a href="/admin">Nazad na administraciju</a></p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p><p><a href="/admin">' . Html::escape(Translator::instance()->translate('common.back')) . ' ' . Html::escape(Translator::instance()->translate('admin.title')) . '</a></p>');
         }
         try {
             if ($path === '/admin/users/create') {
