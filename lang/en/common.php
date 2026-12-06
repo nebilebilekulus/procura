@@ -209,4 +209,5 @@ return [
     "common.form_expired_message" => "The form has expired. Refresh the page and try again.",
     "common.error.unauthenticated" => "Sign in to continue.",
     "common.error.forbidden" => "You are not allowed to perform this action.",
+    "auth.back_to_sign_in" => "Back to sign in",
 ];
