@@ -28,7 +28,7 @@ final class ErrorPresenter
         "Nemate pristup lokaciji prijema ove otpremnice." => "common.error.forbidden",
         "Potvrda otpremnice već postoji. Za završetak delegiranog unosa koristite posebnu akciju." => "delivery_confirmation.error.already_confirmed",
         "Samo delegirani, još nezavršeni unos može biti potvrđen." => "delivery_confirmation.error.delegated_only",
-        "Nemate dozvolu za potvrdu otpremnice." => "common.error.forbidden",
+        "Nemate dozvolu za potvrdu otpremnice." => "delivery_confirmation.error.forbidden",
         "Invalid purchase order line." => "purchase_order.error.line_invalid",
         "Invalid demand allocation." => "purchase_order.error.allocation_invalid",
         "Invalid delivery line." => "delivery.error.line_invalid",
