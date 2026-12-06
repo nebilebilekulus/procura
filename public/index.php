@@ -951,7 +951,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
                 break;
             }
         }
-        $parentOptions = '<option value="">Bez nadređene kategorije</option>';
+        $parentOptions = '<option value="">' . Html::escape(Translator::instance()->translate('category.parent_none')) . '</option>';
         foreach ($categories as $category) {
             if ((int) $category['is_active'] !== 1 || ($editing && $category['id'] === $editing['id'])) { continue; }
             $selected = $editing && $editing['parent_id'] === $category['id'] ? ' selected' : '';
@@ -964,26 +964,26 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
                 if ($candidate['id'] === $category['parent_id']) { $parentName = (string) $candidate['name']; break; }
             }
             $active = (int) $category['is_active'] === 1;
-            $rows .= '<tr><td>' . Html::escape((string) $category['name']) . '</td><td>' . Html::escape($parentName) . '</td><td>' . ($active ? '<span class="status">Aktivna</span>' : '<span class="status inactive">Neaktivna</span>') . '</td><td>' .
+            $rows .= '<tr><td>' . Html::escape((string) $category['name']) . '</td><td>' . Html::escape($parentName) . '</td><td>' . ($active ? '<span class="status">' . Html::escape(Translator::instance()->translate('category.status.active')) . '</span>' : '<span class="status inactive">' . Html::escape(Translator::instance()->translate('category.status.inactive')) . '</span>') . '</td><td>' .
                 ($canManage && $active
-                    ? '<div class="actions"><a href="/categories?edit=' . rawurlencode((string) $category['id']) . '">Izmeni</a><form method="post" action="/categories/deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="category_id" value="' . Html::escape((string) $category['id']) . '"><button class="inline danger" type="submit">Deaktiviraj</button></form></div>'
+                    ? '<div class="actions"><a href="/categories?edit=' . rawurlencode((string) $category['id']) . '">' . Html::escape(Translator::instance()->translate('category.action.edit')) . '</a><form method="post" action="/categories/deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="category_id" value="' . Html::escape((string) $category['id']) . '"><button class="inline danger" type="submit">' . Html::escape(Translator::instance()->translate('category.action.deactivate')) . '</button></form></div>'
                     : '—') . '</td></tr>';
         }
         $form = '';
         if ($canManage) {
-            $form = '<section class="panel"><h2>' . ($editing ? 'Izmena kategorije' : 'Nova kategorija') . '</h2><form method="post" action="/categories/save">
+            $form = '<section class="panel"><h2>' . ($editing ? Translator::instance()->translate('category.form.edit_title') : Translator::instance()->translate('category.form.new_title')) . '</h2><form method="post" action="/categories/save">
                 <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
                 <input type="hidden" name="category_id" value="' . Html::escape((string) ($editing['id'] ?? '')) . '">
-                <div class="grid"><div class="field"><label for="category-name">Naziv</label><input id="category-name" name="name" maxlength="120" required value="' . Html::escape((string) ($editing['name'] ?? '')) . '"></div>
-                <div class="field"><label for="parent_id">Nadređena kategorija</label><select id="parent_id" name="parent_id">' . $parentOptions . '</select></div></div>
-                <div class="actions"><button class="inline" type="submit">' . ($editing ? 'Sačuvaj' : 'Dodaj kategoriju') . '</button>' . ($editing ? '<a class="link" href="/categories">Odustani</a>' : '') . '</div></form></section>';
+                <div class="grid"><div class="field"><label for="category-name">' . Html::escape(Translator::instance()->translate('category.form.name')) . '</label><input id="category-name" name="name" maxlength="120" required value="' . Html::escape((string) ($editing['name'] ?? '')) . '"></div>
+                <div class="field"><label for="parent_id">' . Html::escape(Translator::instance()->translate('category.form.parent')) . '</label><select id="parent_id" name="parent_id">' . $parentOptions . '</select></div></div>
+                <div class="actions"><button class="inline" type="submit">' . ($editing ? 'Sačuvaj' : Translator::instance()->translate('category.form.add')) . '</button>' . ($editing ? '<a class="link" href="/categories">Odustani</a>' : '') . '</div></form></section>';
         }
-        $notice = isset($_GET['saved']) ? '<p class="notice">Kategorija je sačuvana.</p>' : '';
-        if (isset($_GET['deactivated'])) { $notice = '<p class="notice">Kategorija je deaktivirana.</p>'; }
+        $notice = isset($_GET['saved']) ? '<p class="notice">' . Html::escape(Translator::instance()->translate('category.notice.saved')) . '</p>' : '';
+        if (isset($_GET['deactivated'])) { $notice = '<p class="notice">' . Html::escape(Translator::instance()->translate('category.notice.deactivated')) . '</p>'; }
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
-        $content = '<div class="toolbar"><div><h2>Šifarnik kategorija</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/catalog">Proizvodi</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $form .
-            '<section class="panel"><table><thead><tr><th>Kategorija</th><th>Nadređena</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">Nema kategorija.</td></tr>') . '</tbody></table></section>';
-        renderPage('Šifarnik kategorija', $content, true);
+        $content = '<div class="toolbar"><div><h2>' . Html::escape(Translator::instance()->translate('category.title')) . '</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/catalog">' . Html::escape(Translator::instance()->translate('category.link.products')) . '</a> · <a href="/app">' . Html::escape(Translator::instance()->translate('common.dashboard')) . '</a></div></div>' . $notice . $form .
+            '<section class="panel"><table><thead><tr><th>' . Html::escape(Translator::instance()->translate('category.table.category')) . '</th><th>' . Html::escape(Translator::instance()->translate('category.table.parent')) . '</th><th>' . Html::escape(Translator::instance()->translate('common.status')) . '</th><th>' . Html::escape(Translator::instance()->translate('common.actions')) . '</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">' . Html::escape(Translator::instance()->translate('category.empty')) . '</td></tr>') . '</tbody></table></section>';
+        renderPage(Translator::instance()->translate('category.title'), $content, true);
     }
 }
 
