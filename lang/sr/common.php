@@ -215,4 +215,7 @@ return [
     'common.error.invalid_language_title' => 'Neispravan jezik',
     'common.error.invalid_language' => 'Izabrani jezik nije podržan.',
     'common.access_denied_title' => 'Pristup nije dozvoljen',
+    'requisition.search.no_results' => 'Nema odgovarajućih proizvoda.',
+    'requisition.search.select_product' => 'Izaberite proizvod iz ponuđenih rezultata.',
+    'requisition.form.remove_line' => 'Ukloni stavku',
 ];
