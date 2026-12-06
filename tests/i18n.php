@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
-use Procura\\Core\\Translator;
+use Procura\Core\Translator;
 
 $translator = Translator::instance();
 $checks = [];
