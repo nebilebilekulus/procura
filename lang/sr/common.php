@@ -214,4 +214,5 @@ return [
     "auth.back_to_sign_in" => "Nazad na prijavu",
     'common.error.invalid_language_title' => 'Neispravan jezik',
     'common.error.invalid_language' => 'Izabrani jezik nije podržan.',
+    'common.access_denied_title' => 'Pristup nije dozvoljen',
 ];
