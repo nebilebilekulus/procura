@@ -54,6 +54,8 @@ $runProcuraI18nHttpE2E = static function (
     if (!is_resource($process)) {
         throw new RuntimeException('Cannot start the local HTTP server for language tests.');
     }
+    stream_set_blocking($pipes[1], false);
+    stream_set_blocking($pipes[2], false);
 
     $request = static function (string $method, string $path, array $data = [], ?string &$cookie = null) use ($baseUrl): array {
         $headers = ['Connection: close'];
@@ -107,7 +109,7 @@ $runProcuraI18nHttpE2E = static function (
             'password' => $password,
         ], $cookie);
         if ($submitted['status'] !== 303 || $submitted['location'] !== '/select-organization') {
-            throw new RuntimeException('Language E2E login did not reach organization selection: HTTP ' . $submitted['status'] . ', location=' . (string) $submitted['location'] . ', body=' . substr(strip_tags($submitted['body']), 0, 240));
+            throw new RuntimeException('Language E2E login did not reach organization selection: HTTP ' . $submitted['status'] . ', location=' . (string) $submitted['location'] . ', body=' . substr(strip_tags($submitted['body']), 0, 240) . ', server=' . substr((string) stream_get_contents($pipes[2]), 0, 1200));
         }
         $selection = $request('GET', '/select-organization', [], $cookie);
         if ($selection['status'] !== 200 || !str_contains($selection['body'], $membershipId)) {
