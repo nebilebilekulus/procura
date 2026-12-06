@@ -88,6 +88,28 @@ $checks['error_presenter_returns_stable_code'] = (function () use ($translator):
 $checks['public_error_query_parameters_are_allowlisted'] = is_string($indexSource)
     && str_contains($indexSource, 'ErrorPresenter::messageForCode((string) $_GET[\'error\'])')
     && !str_contains($indexSource, 'Html::escape((string) $_GET[\'error\'])');
+$checks['operational_validation_messages_are_translated'] = (function () use ($translator): bool {
+    $cases = [
+        ['A requisition must contain between 1 and 100 lines.', 'requisition.error.line_count', 'Trebovanje mora da sadrži između 1 i 100 stavki.', 'A requisition must contain between 1 and 100 lines.'],
+        ['A purchase order must contain between 1 and 100 lines.', 'purchase_order.error.line_count', 'Porudžbenica mora da sadrži između 1 i 100 stavki.', 'A purchase order must contain between 1 and 100 lines.'],
+        ['Received quantity exceeds the outstanding purchase-order quantity.', 'delivery.error.quantity_exceeds_order', 'Primljena količina prelazi preostalu količinu po porudžbenici.', 'The received quantity exceeds the outstanding purchase-order quantity.'],
+    ];
+    foreach (['sr', 'en'] as $locale) {
+        $translator->useLocale($locale);
+        foreach ($cases as [$source, $key, $sr, $en]) {
+            $expected = $locale === 'sr' ? $sr : $en;
+            if (\Procura\Core\ErrorPresenter::message(new InvalidArgumentException($source)) !== $expected) {
+                return false;
+            }
+        }
+    }
+    return true;
+})();
+$checks['permission_exceptions_use_forbidden_message'] = (function () use ($translator): bool {
+    $translator->useLocale('en');
+    return \Procura\Core\ErrorPresenter::code(new RuntimeException('You are not authorized to receive deliveries.'))
+        === 'common.error.forbidden';
+})();
 $failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
 foreach ($checks as $name => $passed) {
     echo ($passed ? 'PASS ' : 'FAIL ') . $name . PHP_EOL;
