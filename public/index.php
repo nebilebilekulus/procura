@@ -2111,7 +2111,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
                 <form method="post" action="/requisitions/create" id="requisition-form">
                 <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
                 <div class="field"><label for="location_id">Lokacija</label><select id="location_id" name="location_id" required>' . $locationOptions . '</select></div>
-                <div id="requisition-lines"><div class="request-line">
+                <div id="requisition-lines" data-no-results="' . Html::escape(Translator::instance()->translate('requisition.search.no_results')) . '" data-select-product="' . Html::escape(Translator::instance()->translate('requisition.search.select_product')) . '" data-remove-line="' . Html::escape(Translator::instance()->translate('requisition.form.remove_line')) . '"><div class="request-line">
                     <div class="field"><label>Proizvod</label><div class="product-autocomplete"><input type="hidden" name="product_id[]" class="product-id"><input type="search" class="product-search" placeholder="Počnite da kucate naziv ili šifru…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" required><div class="product-suggestions" role="listbox" hidden></div></div><div class="muted">Unesite bar 2 slova i izaberite proizvod sa liste.</div></div>
                     <div class="grid"><div class="field"><label>Količina</label><input name="quantity[]" type="number" min="0.0001" max="999999999999.9999" step="0.0001" inputmode="decimal" required></div>
                     <div class="field"><label>Jedinica</label><select name="unit_id[]" required>' . $unitOptions . '</select></div></div>
