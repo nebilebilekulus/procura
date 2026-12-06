@@ -8,8 +8,8 @@ use RuntimeException;
 
 final class Translator
 {
-    private const SUPPORTED = ['sr', 'en'];
     private const SYSTEM_DEFAULT = 'sr';
+    private const SUPPORTED = ['sr', 'en'];
     private static ?self $instance = null;
     private array $catalogues = [];
     private string $locale = self::SYSTEM_DEFAULT;
@@ -17,13 +17,31 @@ final class Translator
     private function __construct()
     {
         foreach (self::SUPPORTED as $locale) {
-            $file = PROCURA_ROOT . '/lang/' . $locale . '.php';
-            if (!is_file($file)) {
-                throw new RuntimeException('Translation catalogue is missing: ' . $locale);
+            $directory = PROCURA_ROOT . '/lang/' . $locale;
+            if (!is_dir($directory)) {
+                throw new RuntimeException('Translation directory is missing: ' . $locale);
             }
-            $catalogue = require $file;
-            if (!is_array($catalogue)) {
-                throw new RuntimeException('Translation catalogue must return an array: ' . $locale);
+            $catalogue = [];
+            $iterator = new \\RecursiveIteratorIterator(
+                new \\RecursiveDirectoryIterator($directory, \\FilesystemIterator::SKIP_DOTS)
+            );
+            foreach ($iterator as $file) {
+                if (!$file->isFile() || strtolower($file->getExtension()) !== 'php') {
+                    continue;
+                }
+                $part = require $file->getPathname();
+                if (!is_array($part)) {
+                    throw new RuntimeException('Translation file must return an array: ' . $file->getPathname());
+                }
+                foreach ($part as $key => $value) {
+                    if (!is_string($key) || $key === '' || array_key_exists($key, $catalogue)) {
+                        throw new RuntimeException('Invalid or duplicate translation key in ' . $file->getPathname());
+                    }
+                    if (!is_string($value) && !is_array($value)) {
+                        throw new RuntimeException('Invalid translation value for key: ' . $key);
+                    }
+                    $catalogue[$key] = $value;
+                }
             }
             $this->catalogues[$locale] = $catalogue;
         }
@@ -54,8 +72,7 @@ final class Translator
     {
         $normalized = self::normalizeLocale($locale);
         $this->locale = $normalized !== null && in_array($normalized, self::SUPPORTED, true)
-            ? $normalized
-            : self::SYSTEM_DEFAULT;
+            ? $normalized : self::SYSTEM_DEFAULT;
     }
 
     public function locale(): string
@@ -71,12 +88,7 @@ final class Translator
         if (!is_string($message) || $message === '') {
             $message = 'Tekst nije dostupan.';
         }
-        foreach ($parameters as $name => $value) {
-            if (is_scalar($value) || $value instanceof \\Stringable) {
-                $message = str_replace('{' . $name . '}', (string) $value, $message);
-            }
-        }
-        return $message;
+        return $this->interpolate($message, $parameters);
     }
 
     public function plural(string $key, int|float $count, array $parameters = []): string
@@ -94,13 +106,7 @@ final class Translator
         if (!is_string($message)) {
             return 'Tekst nije dostupan.';
         }
-        $parameters['count'] = $count;
-        foreach ($parameters as $name => $value) {
-            if (is_scalar($value) || $value instanceof \\Stringable) {
-                $message = str_replace('{' . $name . '}', (string) $value, $message);
-            }
-        }
-        return $message;
+        return $this->interpolate($message, ['count' => $count] + $parameters);
     }
 
     public function formatNumber(int|float $number, int $decimals = 2): string
@@ -108,7 +114,10 @@ final class Translator
         if (class_exists(\\NumberFormatter::class)) {
             $formatter = new \\NumberFormatter($this->locale === 'sr' ? 'sr_RS' : 'en_US', \\NumberFormatter::DECIMAL);
             $formatter->setAttribute(\\NumberFormatter::FRACTION_DIGITS, max(0, $decimals));
-            return $formatter->format($number) ?: (string) $number;
+            $formatted = $formatter->format($number);
+            if ($formatted !== false) {
+                return $formatted;
+            }
         }
         return number_format($number, max(0, $decimals), $this->locale === 'sr' ? ',' : '.', $this->locale === 'sr' ? '.' : ',');
     }
@@ -117,9 +126,22 @@ final class Translator
     {
         if (class_exists(\\IntlDateFormatter::class)) {
             $formatter = new \\IntlDateFormatter($this->locale === 'sr' ? 'sr_RS' : 'en_US', $dateType, $timeType);
-            return $formatter->format($date) ?: $date->format('Y-m-d');
+            $formatted = $formatter->format($date);
+            if ($formatted !== false) {
+                return $formatted;
+            }
         }
         return $date->format('Y-m-d');
+    }
+
+    private function interpolate(string $message, array $parameters): string
+    {
+        foreach ($parameters as $name => $value) {
+            if (is_scalar($value) || $value instanceof \\Stringable) {
+                $message = str_replace('{' . $name . '}', (string) $value, $message);
+            }
+        }
+        return $message;
     }
 
     private static function normalizeLocale(?string $locale): ?string
