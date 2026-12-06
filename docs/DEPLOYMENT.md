@@ -48,7 +48,8 @@ A CI-built ZIP is not, by itself, proof that the release can run. Every release 
 - CI runs PHP syntax checks for application, database, test and deployment scripts on PHP 8.4 and 8.5.
 - After applying migrations to the isolated CI database, CI runs `php scripts/deployment-preflight.php --database`. This verifies that every migration shipped with the code has an exact matching entry and checksum in the schema ledger.
 - The PHP 8.5 deployment artifact includes the application, database migrations, public assets, private storage structure, Composer dependencies, deployment preflight script and language catalogues when present.
-- CI writes `.procura-release-manifest.sha256` into the artifact and validates the manifest against every file. It then extracts the ZIP and runs the package preflight against the extracted package, not just the source checkout.
+- CI writes `.procura-release-manifest.sha256` into the artifact and validates the manifest against every release-code/configuration file. It then extracts the ZIP and runs the package preflight against the extracted package, not just the source checkout.
+- Mutable private data under `storage/imports/` and `storage/product-images/` is deliberately excluded from the release manifest. Those directories must be preserved/copied separately; the release's `storage/.htaccess` remains integrity-checked.
 - The package preflight verifies required files/directories, absence of a packaged private `.env`, Composer autoloading, every Procura class imported by `public/index.php`, the PhpSpreadsheet dependency and both language catalogues when the language directory is present.
 
 ### Shared-hosting procedure (cPanel, without SSH/CLI)
