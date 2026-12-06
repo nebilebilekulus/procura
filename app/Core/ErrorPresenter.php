@@ -21,6 +21,7 @@ final class ErrorPresenter
         "common.error.forbidden",
         "delivery_confirmation.error.already_confirmed",
         "delivery_confirmation.error.delegated_only",
+        "delivery_confirmation.error.forbidden",
         "purchase_order.error.line_invalid",
         "purchase_order.error.allocation_invalid",
         "delivery.error.line_invalid",
