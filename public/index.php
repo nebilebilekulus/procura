@@ -1942,7 +1942,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
                 foreach ($line['allocations'] as $allocation) {
                     if (!Decimal::isPositive((string) $allocation['remaining_quantity'])) { continue; }
                     $reqId = (string) $allocation['requisition_item_id'];
-                    $allocationInputs .= '<div class="field"><label>' . '<span data-i18n-raw>' . Html::escape((string) $allocation['location_name']) . ' · ' . Html::escape((string) $allocation['request_number']) . '</span> · preostalo <span data-i18n-raw>' . Html::escape((string) $allocation['remaining_quantity']) . ' ' . Html::escape((string) $line['unit_symbol']) . '</span> .
+                    $allocationInputs .= '<div class="field"><label>' . '<span data-i18n-raw>' . Html::escape((string) $allocation['location_name']) . ' · ' . Html::escape((string) $allocation['request_number']) . '</span> · preostalo <span data-i18n-raw>' . Html::escape((string) $allocation['remaining_quantity']) . ' ' . Html::escape((string) $line['unit_symbol']) . '</span>' .
                         '</label><input type="number" min="0" max="' . Html::escape((string) $allocation['remaining_quantity']) .
                         '" step="0.0001" name="allocation[' . Html::escape((string) $line['id']) . '][' . Html::escape($reqId) .
                         ']" value="' . Html::escape((string) $allocation['remaining_quantity']) . '"></div>';
