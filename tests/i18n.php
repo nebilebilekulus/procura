@@ -220,6 +220,29 @@ $checks['authentication_ui_uses_translator'] = is_string($authSource)
     && str_contains($authSource, "translate('auth.login_title')")
     && str_contains($authSource, "translate('auth.select_organization')")
     && !str_contains($authSource, "Pristup sistemu za upravljanje nabavkom.");
+$checks['catalog_list_ui_uses_translator'] = (function () use ($translator): bool {
+    $source = file_get_contents(PROCURA_ROOT . '/public/index.php');
+    if (!is_string($source)) { return false; }
+    $start = strpos($source, '// Product catalog administration.');
+    $end = strpos($source, '// Purchase order register', $start === false ? 0 : $start);
+    if ($start === false || $end === false) { return false; }
+    $block = substr($source, $start, $end - $start);
+    foreach (['Spoljni link</a>', 'Aktivan</span>', 'Izmeni</a>', 'Deaktiviraj</button>', 'Nema aktivnih proizvoda.', 'Neaktivan</span>', 'Promene su sačuvane.', 'Proizvod je deaktiviran. Istorija je sačuvana.', 'Šifarnik proizvoda</h2>', 'Organizacija: <strong>', 'Kontrolna tabla</a>', 'Odjava</button>', 'Aktivni proizvodi (', 'Pretraga: šifra, naziv, kategorija, barkod', 'Pretraži</button>', 'Poništi</a>', '<th>Šifra</th>', 'Neaktivni proizvodi (', 'Nema neaktivnih proizvoda.'] as $literal) {
+        if (str_contains($block, $literal)) { return false; }
+    }
+    foreach (['catalog.title', 'catalog.external_link', 'catalog.status.active', 'catalog.status.inactive', 'catalog.action.edit', 'catalog.action.deactivate', 'catalog.empty.active', 'catalog.empty.inactive', 'catalog.notice.saved', 'catalog.notice.deactivated', 'catalog.logout', 'catalog.section.active', 'catalog.section.inactive', 'catalog.search.placeholder', 'catalog.search.submit', 'catalog.search.clear', 'catalog.table.sku', 'catalog.table.product', 'catalog.table.category', 'catalog.table.unit', 'common.organization', 'common.dashboard', 'common.status', 'common.actions'] as $key) {
+        if (!str_contains($block, "translate('" . $key . "')")) { return false; }
+    }
+    $translator->useLocale('sr');
+    $sr = $translator->translate('catalog.title') === 'Šifarnik proizvoda'
+        && $translator->translate('catalog.status.active') === 'Aktivan'
+        && $translator->translate('catalog.search.submit') === 'Pretraži';
+    $translator->useLocale('en');
+    return $sr
+        && $translator->translate('catalog.title') === 'Product catalogue'
+        && $translator->translate('catalog.status.active') === 'Active'
+        && $translator->translate('catalog.search.submit') === 'Search';
+})();
 $checks['category_ui_uses_translator'] = (function () use ($translator): bool {
     $source = file_get_contents(PROCURA_ROOT . '/public/index.php');
     if (!is_string($source)) { return false; }
