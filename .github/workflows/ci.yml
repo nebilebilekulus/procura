@@ -111,6 +111,34 @@ jobs:
       - name: Database integration checks
         run: php tests/integration.php
 
+      - name: Validate phpMyAdmin migration bundles on a clean schema
+        run: |
+          export MYSQL_PWD=root
+          mysql --host=127.0.0.1 --port=3306 --user=root -e "CREATE DATABASE procura_manual_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          mysql --host=127.0.0.1 --port=3306 --user=root procura_manual_test -e "CREATE TABLE schema_migrations (migration VARCHAR(190) NOT NULL PRIMARY KEY, checksum CHAR(64) NOT NULL, applied_at DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+          while IFS= read -r migration; do
+            name="$(basename "$migration")"
+            if [[ "$name" > "0014_zzzz.sql" ]]; then break; fi
+            mysql --host=127.0.0.1 --port=3306 --user=root procura_manual_test < "$migration"
+            checksum="$(sha256sum "$migration" | awk '{print $1}')"
+            mysql --host=127.0.0.1 --port=3306 --user=root procura_manual_test -e "INSERT INTO schema_migrations (migration, checksum, applied_at) VALUES ('$name', '$checksum', UTC_TIMESTAMP())"
+          done < <(find database/migrations -maxdepth 1 -type f -name '*.sql' -print | sort)
+          for bundle in database/manual-deploy/001*.sql; do
+            mysql --host=127.0.0.1 --port=3306 --user=root procura_manual_test < "$bundle"
+          done
+          for migration in 0015_supplier_legal_registry.sql 0016_supplier_import_staging.sql 0017_location_manager_catalog_management.sql 0018_delivery_idempotency.sql 0019_language_preferences.sql; do
+            expected="$(sha256sum "database/migrations/$migration" | awk '{print $1}')"
+            actual="$(mysql --host=127.0.0.1 --port=3306 --user=root --batch --skip-column-names procura_manual_test -e "SELECT checksum FROM schema_migrations WHERE migration='$migration'")"
+            test "$actual" = "$expected"
+          done
+          cp .env "$RUNNER_TEMP/procura-ci.env"
+          sed -i 's/^DB_DATABASE=.*/DB_DATABASE=procura_manual_test/' .env
+          sed -i 's/^DB_USERNAME=.*/DB_USERNAME=root/' .env
+          sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=root/' .env
+          php scripts/deployment-preflight.php --database
+          cp "$RUNNER_TEMP/procura-ci.env" .env
+          echo "PASS phpMyAdmin_migration_bundles_match_source_and_preflight"
+
 
       - name: Build production deployment package
         if: matrix.php == '8.5'
