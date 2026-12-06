@@ -39,6 +39,36 @@
 
 After migrations and seeds have been applied, create the first administrator using the CLI-only script documented in [Seed data](../database/seeds/README.md). Do not create an administrator by inserting a raw password hash manually.
 
+## Mandatory deployment preflight (Issue #14)
+
+A CI-built ZIP is not, by itself, proof that the release can run. Every release must pass both package and database preflight checks before the new code is activated.
+
+### CI release checks
+
+- CI runs PHP syntax checks for application, database, test and deployment scripts on PHP 8.4 and 8.5.
+- After applying migrations to the isolated CI database, CI runs `php scripts/deployment-preflight.php --database`. This verifies that every migration shipped with the code has an exact matching entry and checksum in the schema ledger.
+- The PHP 8.5 deployment artifact includes the application, database migrations, public assets, private storage structure, Composer dependencies, deployment preflight script and language catalogues when present.
+- CI writes `.procura-release-manifest.sha256` into the artifact and validates the manifest against every release-code/configuration file. It then extracts the ZIP and runs the package preflight against the extracted package, not just the source checkout.
+- Mutable private data under `storage/imports/` and `storage/product-images/` is deliberately excluded from the release manifest. Those directories must be preserved/copied separately; the release's `storage/.htaccess` remains integrity-checked.
+- The package preflight verifies required files/directories, absence of a packaged private `.env`, Composer autoloading, every Procura class imported by `public/index.php`, the PhpSpreadsheet dependency and both language catalogues when the language directory is present.
+
+### Shared-hosting procedure (cPanel, without SSH/CLI)
+
+The current hosting workflow has no SSH, terminal or cron access. No separate staging environment is required. Use the exact CI artifact, the protected read-only browser preflight and a separately reviewed phpMyAdmin SQL bundle.
+
+1. Confirm the approved PR head SHA and download the PHP 8.5 artifact from the successful CI run for that exact SHA. Verify the artifact SHA-256 digest recorded by GitHub.
+2. Before changing production, take and verify fresh backups of the dedicated PROCURA database and the complete private application/storage files. Preserve the current `.env`, `APP_KEY`, uploads, imports and product images.
+3. Extract the artifact to a new release directory outside the public document root. Copy the production `.env` and private storage data into that release; do not overwrite either with artifact/example files. Confirm the release configuration points to the dedicated PROCURA database, never the WordPress database.
+4. Confirm the production migration ledger contains migrations through `0018_delivery_idempotency.sql` and does not contain `0019_language_preferences.sql`. Inspect the two target tables and confirm the new columns do not already exist. If either check differs, stop and investigate; do not rerun the migration.
+5. Apply only `database/manual-deploy/0019_language_preferences.sql` through phpMyAdmin, against the dedicated PROCURA database. Run it once. Confirm both columns exist and the `schema_migrations` row contains the expected SHA-256 checksum. If any statement fails, stop; do not rerun blindly.
+6. Run the protected browser preflight against the extracted release and production database before switching the live document root. The endpoint must execute the preflight script from the new release directory, use its copied production `.env`, require HTTPS and a fresh random `APP_DEPLOYMENT_PREFLIGHT_TOKEN` of at least 32 characters, and return success for the package manifest, Composer/application autoload and exact migration ledger. Do not expose the token in a URL or leave a public endpoint behind.
+7. In cPanel MultiPHP Manager, select PHP 8.5 for the PROCURA domain and click Apply. Recheck the selected version after database work.
+8. Switch the document root/release to the approved release (or use the hosting-supported controlled file replacement). Preserve the existing configuration and mutable storage. Keep the previous application release available for rollback.
+9. Run post-deployment HTTP smoke checks: login, language preference, catalogue view/search, supplier directory, purchase orders, goods receipt and procurement overview. Confirm existing users, products, suppliers, stock and transaction history remain intact.
+10. Immediately remove the temporary public preflight endpoint and `APP_DEPLOYMENT_PREFLIGHT_TOKEN` from the production `.env`. Record the release SHA, CI run, artifact digest, preflight result and migration ledger.
+
+The browser preflight is read-only: it never applies migrations or changes business data. A pending migration, checksum mismatch, missing file, failed autoload, unmanifested file or failed HTTP smoke check is a hard stop. Do not bypass preflight, remove its manifest or copy isolated PHP files over the live application. Keep the previous release and verified backups until post-deployment acceptance is complete.
+
 ## PR #7 production release gate
 
 PR #7 adds delivery confirmation, product aliases/search, procurement and organization administration, financial permission grants, location-scope changes and purchase-order cancellation. It includes database migrations through 0013 and must be deployed as a complete application increment, not by replacing `public/index.php` alone.

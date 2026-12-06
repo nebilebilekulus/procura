@@ -20,6 +20,9 @@ use Procura\Purchasing\PurchaseOrderService;
 use Procura\Receiving\DeliveryService;
 use Procura\Core\Database;
 use Procura\Core\Decimal;
+use Procura\Core\Translator;
+use Procura\Core\ErrorPresenter;
+use Procura\Core\CodedRuntimeException;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
@@ -38,10 +41,511 @@ function redirectTo(string $location): never
     exit;
 }
 
+
+function translateRoleName(string $code, string $fallback): string
+{
+    $key = match ($code) {
+        'employee' => 'admin.role.employee',
+        'location_manager' => 'admin.role.location_manager',
+        'procurement' => 'admin.role.procurement',
+        'org_admin' => 'admin.role.org_admin',
+        default => null,
+    };
+    return $key === null ? $fallback : Translator::instance()->translate($key);
+}
+
+function translateUiMarkup(string $html): string
+{
+    $translator = Translator::instance();
+    $protected = [];
+    $html = preg_replace_callback('/<([a-z][a-z0-9]*)\\b([^>]*\\bdata-i18n-raw(?:="[^"]*")?[^>]*)>(.*?)<\\/\\1>/si', static function (array $match) use (&$protected): string {
+        $token = '__PROCURA_I18N_RAW_' . count($protected) . '__';
+        $protected[$token] = $match[0];
+        return $token;
+    }, $html) ?? $html;
+    $replacements = [
+        "Fajl je sačuvan u privremenu evidenciju. Aktivni šifarnik nije menjan." => Html::escape($translator->translate("import.notice.catalog_staged")),
+        "Mapiranje reda je sačuvano; prethodno odobrenje je poništeno." => Html::escape($translator->translate("import.notice.row_resolved")),
+        "Tačna verzija uvozne serije je odobrena." => Html::escape($translator->translate("import.notice.batch_approved")),
+        "U katalog je upisano" => Html::escape($translator->translate("import.notice.products_applied")),
+        " proizvoda." => Html::escape($translator->translate("import.notice.products_applied_suffix")),
+        "Učitaj Excel katalog" => Html::escape($translator->translate("import.catalog.upload_title")),
+        "Prihvata se XLSX do 10 MB sa radnim listom ARTIKLI i očekivanim kolonama iz Be Well prototipa." => Html::escape($translator->translate("import.catalog.upload_help")),
+        "Excel fajl (.xlsx)" => Html::escape($translator->translate("import.file.label")),
+        "Učitaj i proveri" => Html::escape($translator->translate("import.catalog.upload_button")),
+        "Uvozne serije" => Html::escape($translator->translate("import.batches.title")),
+        "Fajl" => Html::escape($translator->translate("import.table.file")),
+        "Vreme" => Html::escape($translator->translate("import.table.time")),
+        "Status" => Html::escape($translator->translate("import.table.status")),
+        "Ukupno" => Html::escape($translator->translate("import.table.total")),
+        "Ispravni" => Html::escape($translator->translate("import.table.valid")),
+        "Upozorenja" => Html::escape($translator->translate("import.table.warnings")),
+        "Blokirani" => Html::escape($translator->translate("import.table.blocked")),
+        "Još nema učitanih fajlova." => Html::escape($translator->translate("import.empty.catalog_batches")),
+        "Izaberi jedinicu mere" => Html::escape($translator->translate("import.option.unit")),
+        "Izaberi kategoriju ili bez kategorije" => Html::escape($translator->translate("import.option.category")),
+        "Bez kategorije" => Html::escape($translator->translate("import.option.no_category")),
+        "Izaberi dobavljača" => Html::escape($translator->translate("import.option.supplier")),
+        "Mapiranje potvrđeno" => Html::escape($translator->translate("import.mapping.confirmed")),
+        "Izaberite status" => Html::escape($translator->translate("import.status.choose")),
+        "Aktivan" => Html::escape($translator->translate("import.status.active")),
+        "Neaktivan" => Html::escape($translator->translate("import.status.inactive")),
+        "Kategorija" => Html::escape($translator->translate("import.mapping.category")),
+        "Jedinica mere" => Html::escape($translator->translate("import.mapping.unit")),
+        "Dobavljač" => Html::escape($translator->translate("import.mapping.supplier")),
+        "Izaberite odluku" => Html::escape($translator->translate("import.mapping.supplier_decision")),
+        "Nema dobavljača / ne povezuj" => Html::escape($translator->translate("import.mapping.no_supplier")),
+        "Poveži sa postojećim dobavljačem" => Html::escape($translator->translate("import.mapping.link_supplier")),
+        "Status artikla" => Html::escape($translator->translate("import.mapping.item_status")),
+        "Potvrdi mapiranje" => Html::escape($translator->translate("import.mapping.confirm")),
+        "Pregled i mapiranje uvozne serije" => Html::escape($translator->translate("import.preview.title")),
+        "Radni list:" => Html::escape($translator->translate("import.preview.sheet")),
+        "Verzija:" => Html::escape($translator->translate("import.preview.version")),
+        "Ukupno:" => Html::escape($translator->translate("import.preview.total")),
+        "Ispravni:" => Html::escape($translator->translate("import.preview.valid")),
+        "Upozorenja:" => Html::escape($translator->translate("import.preview.warnings")),
+        "Blokirani:" => Html::escape($translator->translate("import.preview.blocked")),
+        "Mapiranje ne kreira dobavljačka pakovanja niti pretpostavlja konverzije. Dobavljačke veze i pakovanja uređuju se zasebno nakon uvoza." => Html::escape($translator->translate("import.preview.mapping_note")),
+        "Excel red" => Html::escape($translator->translate("import.preview.excel_row")),
+        "Izvorni ID" => Html::escape($translator->translate("import.preview.source_id")),
+        "Naziv" => Html::escape($translator->translate("import.preview.name")),
+        "Kategorija iz izvora" => Html::escape($translator->translate("import.preview.source_category")),
+        "Dobavljač iz izvora" => Html::escape($translator->translate("import.preview.source_supplier")),
+        "JM iz izvora" => Html::escape($translator->translate("import.preview.source_unit")),
+        "Aktivan iz izvora" => Html::escape($translator->translate("import.preview.source_active")),
+        "Provera" => Html::escape($translator->translate("import.preview.check")),
+        "Mapiranje" => Html::escape($translator->translate("import.preview.mapping")),
+        "Nema redova za prikaz." => Html::escape($translator->translate("import.preview.no_rows")),
+        "Odobravanje" => Html::escape($translator->translate("import.approval.title")),
+        "Odobrava se tačno verzija" => Html::escape($translator->translate("import.approval.exact_version")),
+        "Svaka naknadna izmena mapiranja poništava odobrenje." => Html::escape($translator->translate("import.approval.invalidate")),
+        "Odobri ovu verziju" => Html::escape($translator->translate("import.approval.button")),
+        "Primena" => Html::escape($translator->translate("import.apply.title")),
+        "Primena kreira nove proizvode u jednoj transakciji. Ako jedan red ne prođe, cela transakcija se vraća." => Html::escape($translator->translate("import.apply.atomic")),
+        "Primeni u aktivni katalog" => Html::escape($translator->translate("import.apply.button")),
+        "Proizvodi" => Html::escape($translator->translate("dashboard.menu.products")),
+        "Kategorije" => Html::escape($translator->translate("dashboard.menu.categories")),
+        "Dobavljači" => Html::escape($translator->translate("dashboard.menu.suppliers")),
+        "Kontrolna tabla" => Html::escape($translator->translate("common.dashboard")),
+        "Uvoz kataloga" => Html::escape($translator->translate("dashboard.menu.import")),
+        "Kontrolna tabla" => Html::escape($translator->translate("common.dashboard")),
+        "Kreirano:" => Html::escape($translator->translate("po.created_label")),
+        "Poslato:" => Html::escape($translator->translate("po.sent_label")),
+        "Izaberite dobavljača" => Html::escape($translator->translate("po.new.choose_supplier")),
+        "Odobravanje" => Html::escape($translator->translate("supplier_import.approval.title")),
+        "Primena" => Html::escape($translator->translate("supplier_import.apply.title")),
+        "Prijem" => Html::escape($translator->translate("delivery.notice.received")),
+        "Više povezanih dobavljača — potreban izbor" => Html::escape($translator->translate("procurement.supplier.ambiguous")),
+        "Dobavljač nije povezan" => Html::escape($translator->translate("procurement.supplier.not_linked")),
+        "bez šifre" => Html::escape($translator->translate("catalog.no_sku")),
+        "Spisak za nabavku" => Html::escape($translator->translate("procurement.export.title")),
+        "Generisano" => Html::escape($translator->translate("procurement.export.generated")),
+        "Lokacije su prikazane odvojeno. Količine nisu objedinjene između objekata." => Html::escape($translator->translate("procurement.export.location_note")),
+        "Štampaj / Sačuvaj kao PDF" => Html::escape($translator->translate("procurement.export.print")),
+        "Nema stavki za izvoz." => Html::escape($translator->translate("procurement.export.empty")),
+        "Nazad na nabavni pregled" => Html::escape($translator->translate("procurement.export.back")),
+        "Artikal" => Html::escape($translator->translate("procurement.export.table.item")),
+        "Količina" => Html::escape($translator->translate("procurement.export.table.quantity")),
+        "Dobavljač" => Html::escape($translator->translate("procurement.export.table.supplier")),
+        "Trebovanje" => Html::escape($translator->translate("procurement.export.table.requisition")),
+        "Status" => Html::escape($translator->translate("procurement.export.table.status")),
+        "Poručeno delimično · ostatak za nabavku" => Html::escape($translator->translate("procurement.export.status.partial")),
+        "Za poručivanje" => Html::escape($translator->translate("procurement.export.status.requested")),
+        "Nabavni pregled" => Html::escape($translator->translate("procurement.title")),
+        "Objedinjene potrebe svih lokacija kojima imate pristup." => Html::escape($translator->translate("procurement.description")),
+        "Porudžbenice" => Html::escape($translator->translate("procurement.link.orders")),
+        "Nova porudžbenica" => Html::escape($translator->translate("procurement.link.new_order")),
+        "Izvezi spisak za nabavku" => Html::escape($translator->translate("procurement.link.export")),
+        "Trebovanja" => Html::escape($translator->translate("procurement.link.requisitions")),
+        "Aktivne stavke" => Html::escape($translator->translate("procurement.active")),
+        "Za poručivanje" => Html::escape($translator->translate("procurement.requested")),
+        "U nacrtu" => Html::escape($translator->translate("procurement.draft")),
+        "Čeka isporuku" => Html::escape($translator->translate("procurement.awaiting")),
+        "Delimično primljeno" => Html::escape($translator->translate("procurement.partial")),
+        "Primljeno" => Html::escape($translator->translate("procurement.received")),
+        "Na čekanju" => Html::escape($translator->translate("procurement.hold")),
+        "Pretraga" => Html::escape($translator->translate("procurement.search.label")),
+        "Proizvod, šifra, objekat, trebovanje, dobavljač" => Html::escape($translator->translate("procurement.search.placeholder")),
+        "Status" => Html::escape($translator->translate("procurement.filter.status")),
+        "Filtriraj" => Html::escape($translator->translate("procurement.filter.button")),
+        "Poništi" => Html::escape($translator->translate("procurement.filter.reset")),
+        "Nema aktivnih potreba koje odgovaraju filterima." => Html::escape($translator->translate("procurement.empty")),
+        "Nema otvorenih stavki sa preostalom količinom." => Html::escape($translator->translate("procurement.empty_products")),
+        "Za poručivanje" => Html::escape($translator->translate("procurement.status.requested")),
+        "U nacrtu porudžbenice" => Html::escape($translator->translate("procurement.status.draft")),
+        "Poručeno – čeka isporuku" => Html::escape($translator->translate("procurement.status.ordered")),
+        "Delimično primljeno" => Html::escape($translator->translate("procurement.status.partial")),
+        "Primljeno" => Html::escape($translator->translate("procurement.status.received")),
+        "Na čekanju" => Html::escape($translator->translate("procurement.status.hold")),
+        "Sve aktivne potrebe" => Html::escape($translator->translate("procurement.status.all")),
+        "Razlog čekanja" => Html::escape($translator->translate("procurement.hold.reason")),
+        "Razlog čekanja" => Html::escape($translator->translate("procurement.hold.placeholder")),
+        "Stavi na čekanje" => Html::escape($translator->translate("procurement.hold.button")),
+        "Vrati u nabavku" => Html::escape($translator->translate("procurement.release.button")),
+        "Razlog:" => Html::escape($translator->translate("procurement.reason.label")),
+        "Ukupno traženo" => Html::escape($translator->translate("procurement.total_requested")),
+        "Objekat" => Html::escape($translator->translate("procurement.table.location")),
+        "Količina" => Html::escape($translator->translate("procurement.table.quantity")),
+        "Trebovanje" => Html::escape($translator->translate("procurement.table.requisition")),
+        "Status" => Html::escape($translator->translate("procurement.table.status")),
+        "Dobavljač" => Html::escape($translator->translate("procurement.table.supplier")),
+        "Nacrt / poručeno / primljeno" => Html::escape($translator->translate("procurement.table.quantities")),
+        "Akcija" => Html::escape($translator->translate("procurement.table.action")),
+        "Status stavke je ažuriran." => Html::escape($translator->translate("procurement.updated")),
+        "Trebovanja" => Html::escape($translator->translate("requisition.title")),
+        "Novo trebovanje" => Html::escape($translator->translate("requisition.new.title")),
+        "Pregled trebovanja" => Html::escape($translator->translate("requisition.overview")),
+        "Organizacija:" => Html::escape($translator->translate("requisition.organization")),
+        "Lokacija" => Html::escape($translator->translate("requisition.location")),
+        "Proizvod" => Html::escape($translator->translate("requisition.product")),
+        "Počnite da kucate naziv ili šifru…" => Html::escape($translator->translate("requisition.product.placeholder")),
+        "Unesite bar 2 slova i izaberite proizvod sa liste." => Html::escape($translator->translate("requisition.product.help")),
+        "Količina" => Html::escape($translator->translate("requisition.quantity")),
+        "Jedinica" => Html::escape($translator->translate("requisition.unit")),
+        "Napomena za stavku" => Html::escape($translator->translate("requisition.line_note")),
+        "Dodaj još jednu stavku" => Html::escape($translator->translate("requisition.add_line")),
+        "Napomena za celo trebovanje" => Html::escape($translator->translate("requisition.note")),
+        "Pošalji trebovanje" => Html::escape($translator->translate("requisition.submit")),
+        "Nema dostupne lokacije ili aktivnih proizvoda za unos trebovanja." => Html::escape($translator->translate("requisition.no_setup")),
+        "Proizvod" => Html::escape($translator->translate("requisition.table.product")),
+        "Količina" => Html::escape($translator->translate("requisition.table.quantity")),
+        "Status" => Html::escape($translator->translate("requisition.table.status")),
+        "Trebovano" => Html::escape($translator->translate("requisition.status.requested")),
+        "Poručeno – čeka isporuku" => Html::escape($translator->translate("requisition.status.ordered")),
+        "Na čekanju" => Html::escape($translator->translate("requisition.status.hold")),
+        "Isporučeno" => Html::escape($translator->translate("requisition.status.delivered")),
+        "Trebovanje" => Html::escape($translator->translate("requisition.created")),
+        "je evidentirano." => Html::escape($translator->translate("requisition.created_suffix")),
+        "Trenutno nema trebovanja za prikaz." => Html::escape($translator->translate("requisition.empty")),
+        "Prijem robe" => Html::escape($translator->translate("delivery.title")),
+        "Evidentiranje otpremnica i raspodele primljene robe po objektima." => Html::escape($translator->translate("delivery.description")),
+        "Izaberite mesto prijema" => Html::escape($translator->translate("delivery.location.choose")),
+        "Mesto prijema" => Html::escape($translator->translate("delivery.field.location")),
+        "Broj otpremnice" => Html::escape($translator->translate("delivery.field.number")),
+        "Datum i vreme prijema" => Html::escape($translator->translate("delivery.field.received_at")),
+        "Napomena prijema" => Html::escape($translator->translate("delivery.field.note")),
+        "preostalo" => Html::escape($translator->translate("delivery.allocation.remaining")),
+        "Manjak, oštećenje..." => Html::escape($translator->translate("delivery.discrepancy.placeholder")),
+        "Količina prijema mora biti jednaka zbiru raspodele po originalnim trebovanjima. Smanjite obe vrednosti za delimičan prijem." => Html::escape($translator->translate("delivery.allocation.help")),
+        "Izbor" => Html::escape($translator->translate("delivery.table.choose")),
+        "Proizvod" => Html::escape($translator->translate("delivery.table.product")),
+        "Poručeno" => Html::escape($translator->translate("delivery.table.ordered")),
+        "Već primljeno" => Html::escape($translator->translate("delivery.table.already_received")),
+        "Sada primljeno" => Html::escape($translator->translate("delivery.table.now_received")),
+        "Raspodela po objektima" => Html::escape($translator->translate("delivery.table.allocation")),
+        "Odstupanje" => Html::escape($translator->translate("delivery.table.discrepancy")),
+        "Evidentiraj prijem" => Html::escape($translator->translate("delivery.receive_button")),
+        "Potvrda otpremnica / robni unos" => Html::escape($translator->translate("delivery.confirm.title")),
+        "Obaveštenje poslato na navedeni kanal" => Html::escape($translator->translate("delivery.communication.sent")),
+        "Status robnog unosa" => Html::escape($translator->translate("delivery.stock_status")),
+        "Izaberite" => Html::escape($translator->translate("delivery.stock.choose")),
+        "Otpremnica uneta" => Html::escape($translator->translate("delivery.stock.entered")),
+        "Delegirano" => Html::escape($translator->translate("delivery.stock.delegated")),
+        "Referenca robnog unosa (opciono)" => Html::escape($translator->translate("delivery.stock.reference")),
+        "Potvrdi otpremnicu" => Html::escape($translator->translate("delivery.confirm.button")),
+        "Robni unos čeka nabavku, menadžment, finansije ili drugo ovlašćeno lice. Još nije završen." => Html::escape($translator->translate("delivery.delegated.notice")),
+        "Potvrdi da je roba uneta" => Html::escape($translator->translate("delivery.stock.confirmed")),
+        "Potvrda otpremnice je evidentirana." => Html::escape($translator->translate("delivery.notice.confirmed")),
+        "Robni unos je potvrđen." => Html::escape($translator->translate("delivery.notice.stock_entered")),
+        "Nema otpremnica koje čekaju potvrdu ili završetak robnog unosa." => Html::escape($translator->translate("delivery.empty.confirm")),
+        "Nema porudžbenica sa količinom koja čeka prijem." => Html::escape($translator->translate("delivery.empty.receive")),
+        "Porudžbenice" => Html::escape($translator->translate("delivery.link.orders")),
+        "Nabavni pregled" => Html::escape($translator->translate("delivery.link.procurement")),
+        "Prijem" => Html::escape($translator->translate("delivery.notice.received")),
+        "Status porudžbenice:" => Html::escape($translator->translate("delivery.notice.status")),
+        "je evidentiran." => Html::escape($translator->translate("delivery.notice.recorded")),
+        "Nacrt" => Html::escape($translator->translate("po.status.draft")),
+        "Poručeno · čeka isporuku" => Html::escape($translator->translate("po.status.ordered")),
+        "Delimično primljeno" => Html::escape($translator->translate("po.status.partial")),
+        "Primljeno" => Html::escape($translator->translate("po.status.received")),
+        "Otkazano" => Html::escape($translator->translate("po.status.cancelled")),
+        "Porudžbenice" => Html::escape($translator->translate("po.title")),
+        "Pregled nacrta, poslatih i primljenih porudžbenica." => Html::escape($translator->translate("po.description")),
+        "Prijem robe" => Html::escape($translator->translate("po.receive_link")),
+        "Nova porudžbenica" => Html::escape($translator->translate("po.new_link")),
+        "Nabavni pregled" => Html::escape($translator->translate("po.procurement_link")),
+        "Potvrdi slanje dobavljaču" => Html::escape($translator->translate("po.send_button")),
+        "Otkaži porudžbenicu" => Html::escape($translator->translate("po.cancel_button")),
+        "Proizvod" => Html::escape($translator->translate("po.table.product")),
+        "Količina" => Html::escape($translator->translate("po.table.quantity")),
+        "Vrednost" => Html::escape($translator->translate("po.table.value")),
+        "Raspodela po objektima / trebovanjima" => Html::escape($translator->translate("po.table.allocations")),
+        "Slanje porudžbenice je evidentirano. Povezana trebovanja su ažurirana." => Html::escape($translator->translate("po.notice.ordered")),
+        "Porudžbenica je otkazana. Raspoložive količine su oslobođene." => Html::escape($translator->translate("po.notice.cancelled")),
+        "Nema porudžbenica za lokacije kojima imate pristup." => Html::escape($translator->translate("po.empty")),
+        "Nova porudžbenica" => Html::escape($translator->translate("po.new.title")),
+        "Izaberite dobavljača i stavke koje želite da objedinite u jednu porudžbenicu." => Html::escape($translator->translate("po.new.description")),
+        "Dobavljač" => Html::escape($translator->translate("po.field.supplier")),
+        "Napomena za porudžbenicu" => Html::escape($translator->translate("po.field.note")),
+        "Količina je preostala neporučena količina. Možete je smanjiti za delimičnu porudžbinu. Ista roba iz više objekata biće objedinjena, uz očuvanu raspodelu." => Html::escape($translator->translate("po.new.help")),
+        "Izbor" => Html::escape($translator->translate("po.new.table.choose")),
+        "Objekat" => Html::escape($translator->translate("po.new.table.location")),
+        "Trebovanje" => Html::escape($translator->translate("po.new.table.requisition")),
+        "Traženo" => Html::escape($translator->translate("po.new.table.requested")),
+        "Preostalo" => Html::escape($translator->translate("po.new.table.remaining")),
+        "Za poručivanje" => Html::escape($translator->translate("po.new.table.to_order")),
+        "Status" => Html::escape($translator->translate("po.new.table.status")),
+        "Predloženi dobavljač" => Html::escape($translator->translate("po.new.table.suggested_supplier")),
+        "Nema otvorenih stavki sa preostalom količinom." => Html::escape($translator->translate("po.new.empty")),
+        "Kreiraj nacrt porudžbenice" => Html::escape($translator->translate("po.new.create")),
+        "Odustani" => Html::escape($translator->translate("po.new.cancel")),
+        "Za poručivanje" => Html::escape($translator->translate("po.new.status.requested")),
+        "Delimično raspoređeno / čeka isporuku" => Html::escape($translator->translate("po.new.status.partial")),
+        "PIB:" => Html::escape($translator->translate("supplier_import.label.pib")),
+        "MB:" => Html::escape($translator->translate("supplier_import.label.registration")),
+        "JBKJS:" => Html::escape($translator->translate("supplier_import.label.jbkjs")),
+        "Telefon:" => Html::escape($translator->translate("supplier_import.label.phone")),
+        "Email:" => Html::escape($translator->translate("supplier_import.label.email")),
+        "Kupac:" => Html::escape($translator->translate("supplier_import.label.customer")),
+        "PDV:" => Html::escape($translator->translate("supplier_import.label.vat")),
+        "Aktivan:" => Html::escape($translator->translate("supplier_import.label.active")),
+        "Uvoz registra dobavljača" => Html::escape($translator->translate("supplier_import.title")),
+        "Učitaj Octopus registar dobavljača" => Html::escape($translator->translate("supplier_import.upload_title")),
+        "Prihvata se XLSX do 10 MB. Potrebna su polja PIB, Matični broj, JBKJS, Naziv, Adresa, Telefon, Email, Kupac, Dobavljač, U sistemu PDV i Aktivan. Prvi radni list se koristi za uvoz." => Html::escape($translator->translate("supplier_import.upload_help")),
+        "Učitaj i uporedi" => Html::escape($translator->translate("supplier_import.upload_button")),
+        "Poklopljeni" => Html::escape($translator->translate("supplier_import.matched")),
+        "Novi" => Html::escape($translator->translate("supplier_import.new")),
+        "Provera" => Html::escape($translator->translate("supplier_import.review")),
+        "Izuzeti" => Html::escape($translator->translate("supplier_import.excluded")),
+        "Nema uvoznih serija." => Html::escape($translator->translate("supplier_import.empty_batches")),
+        "Excel je učitan u privremeni pregled. Aktivni registar još nije menjan." => Html::escape($translator->translate("supplier_import.notice.staged")),
+        "Odluka za red je sačuvana; prethodno odobrenje je poništeno." => Html::escape($translator->translate("supplier_import.notice.resolved")),
+        "Tačna verzija uvozne serije je odobrena." => Html::escape($translator->translate("supplier_import.notice.approved")),
+        "Izmenjeno ili dodato dobavljača:" => Html::escape($translator->translate("supplier_import.notice.applied")),
+        "Poklapanje po identifikatoru" => Html::escape($translator->translate("supplier_import.status.matched")),
+        "Novi dobavljač" => Html::escape($translator->translate("supplier_import.status.new")),
+        "Ručna provera" => Html::escape($translator->translate("supplier_import.status.manual")),
+        "Nije dobavljač" => Html::escape($translator->translate("supplier_import.status.excluded")),
+        "Izaberite postojećeg dobavljača" => Html::escape($translator->translate("supplier_import.option.existing")),
+        "Izaberite odluku" => Html::escape($translator->translate("supplier_import.option.decision")),
+        "Uvezi kao novog dobavljača" => Html::escape($translator->translate("supplier_import.option.create")),
+        "Poveži sa postojećim" => Html::escape($translator->translate("supplier_import.option.update")),
+        "Izuzmi iz uvoza" => Html::escape($translator->translate("supplier_import.option.exclude")),
+        "Sačuvaj odluku" => Html::escape($translator->translate("supplier_import.save_decision")),
+        "Pregled uvoza:" => Html::escape($translator->translate("supplier_import.preview.title")),
+        "Ukupno:" => Html::escape($translator->translate("supplier_import.total")),
+        "Novi kandidati:" => Html::escape($translator->translate("supplier_import.new_candidates")),
+        "Ručna provera:" => Html::escape($translator->translate("supplier_import.manual_review")),
+        "Poklapanje po PIB-u ili matičnom broju zadržava postojeći ID. Naziv sam po sebi nikada ne spaja zapise automatski. Redovi sa PIB-om 0 ne mogu se uvesti kao novi dobavljači; mogu se izuzeti ili ručno povezati sa postojećim zapisom. Pregled ne menja aktivni registar." => Html::escape($translator->translate("supplier_import.explanation")),
+        "Dobavljač i adresa" => Html::escape($translator->translate("supplier_import.table.supplier_address")),
+        "Pravni identifikatori" => Html::escape($translator->translate("supplier_import.table.identifiers")),
+        "Kontakt" => Html::escape($translator->translate("supplier_import.table.contact")),
+        "Uloge i status" => Html::escape($translator->translate("supplier_import.table.roles_status")),
+        "Rezultat" => Html::escape($translator->translate("supplier_import.table.result")),
+        "Metod / obrazloženje" => Html::escape($translator->translate("supplier_import.table.method_reason")),
+        "Odluka" => Html::escape($translator->translate("supplier_import.table.decision")),
+        "Ručno rešavanje" => Html::escape($translator->translate("supplier_import.table.manual")),
+        "Nema redova." => Html::escape($translator->translate("supplier_import.empty_rows")),
+        "Odobrava se tačno verzija" => Html::escape($translator->translate("supplier_import.approval.help")),
+        "Sve ručne provere moraju biti rešene pre odobravanja." => Html::escape($translator->translate("supplier_import.approval.must_resolve")),
+        "Primena menja samo dobavljačke zapise. Postojeći ID-jevi i veze sa proizvodima ostaju sačuvani. Sve izmene se izvršavaju u jednoj transakciji." => Html::escape($translator->translate("supplier_import.apply.help")),
+        "Primeni odobreni registar" => Html::escape($translator->translate("supplier_import.apply.button")),
+        "Dobavljači i veze proizvoda" => Html::escape($translator->translate("suppliers.title")),
+        "Uvoz dobavljača" => Html::escape($translator->translate("suppliers.import_link")),
+        "Proizvodi" => Html::escape($translator->translate("suppliers.products_link")),
+        "Kategorije" => Html::escape($translator->translate("suppliers.categories_link")),
+        "Novi dobavljač" => Html::escape($translator->translate("suppliers.new.title")),
+        "Naziv" => Html::escape($translator->translate("suppliers.field.name")),
+        "Kontakt osoba" => Html::escape($translator->translate("suppliers.field.contact")),
+        "Email" => Html::escape($translator->translate("suppliers.field.email")),
+        "Telefon" => Html::escape($translator->translate("suppliers.field.phone")),
+        "Adresa" => Html::escape($translator->translate("suppliers.field.address")),
+        "Valuta" => Html::escape($translator->translate("suppliers.field.currency")),
+        "Dodaj dobavljača" => Html::escape($translator->translate("suppliers.add")),
+        "Izmena veze proizvoda i dobavljača" => Html::escape($translator->translate("suppliers.mapping.edit_title")),
+        "Poveži proizvod sa dobavljačem" => Html::escape($translator->translate("suppliers.mapping.add_title")),
+        "Izaberite proizvod" => Html::escape($translator->translate("suppliers.option.product")),
+        "Izaberite dobavljača" => Html::escape($translator->translate("suppliers.option.supplier")),
+        "Proizvod" => Html::escape($translator->translate("suppliers.field.product")),
+        "Dobavljač" => Html::escape($translator->translate("suppliers.field.supplier")),
+        "Dobavljačka šifra" => Html::escape($translator->translate("suppliers.field.supplier_sku")),
+        "Naziv kod dobavljača" => Html::escape($translator->translate("suppliers.field.supplier_name")),
+        "Jedinica poručivanja" => Html::escape($translator->translate("suppliers.field.order_unit")),
+        "Osnovnih jedinica u pakovanju" => Html::escape($translator->translate("suppliers.field.pack_size")),
+        "Preferirani dobavljač za ovaj proizvod" => Html::escape($translator->translate("suppliers.preferred")),
+        "Sačuvaj vezu" => Html::escape($translator->translate("suppliers.save_link")),
+        "Poveži dobavljača" => Html::escape($translator->translate("suppliers.link")),
+        "Izmeni" => Html::escape($translator->translate("suppliers.edit")),
+        "Reaktiviraj / izmeni" => Html::escape($translator->translate("suppliers.reactivate_edit")),
+        "Deaktiviraj" => Html::escape($translator->translate("suppliers.deactivate")),
+        "Dobavljač je dodat." => Html::escape($translator->translate("suppliers.notice.added")),
+        "Veza proizvoda i dobavljača je sačuvana." => Html::escape($translator->translate("suppliers.notice.mapped")),
+        "Veza je deaktivirana." => Html::escape($translator->translate("suppliers.notice.deactivated")),
+        "Aktivni dobavljači" => Html::escape($translator->translate("suppliers.table.active")),
+        "Veze proizvoda i dobavljača" => Html::escape($translator->translate("suppliers.table.links")),
+        "Naziv" => Html::escape($translator->translate("suppliers.table.name")),
+        "PIB" => Html::escape($translator->translate("suppliers.table.pib")),
+        "Matični broj" => Html::escape($translator->translate("suppliers.table.registration")),
+        "JBKJS" => Html::escape($translator->translate("suppliers.table.jbkjs")),
+        "Kontakt" => Html::escape($translator->translate("suppliers.table.contact")),
+        "Telefon" => Html::escape($translator->translate("suppliers.table.phone")),
+        "Email" => Html::escape($translator->translate("suppliers.table.email")),
+        "Kupac" => Html::escape($translator->translate("suppliers.table.customer")),
+        "PDV" => Html::escape($translator->translate("suppliers.table.vat")),
+        "Valuta" => Html::escape($translator->translate("suppliers.table.currency")),
+        "Šifra dobavljača" => Html::escape($translator->translate("suppliers.table.supplier_sku")),
+        "Pakovanje" => Html::escape($translator->translate("suppliers.table.pack")),
+        "Preferirani" => Html::escape($translator->translate("suppliers.table.preferred")),
+        "Status" => Html::escape($translator->translate("suppliers.table.status")),
+        "Akcije" => Html::escape($translator->translate("suppliers.table.actions")),
+        "Da" => Html::escape($translator->translate("suppliers.yes")),
+        "Ne" => Html::escape($translator->translate("suppliers.no")),
+        "Aktivna" => Html::escape($translator->translate("suppliers.active")),
+        "Neaktivna" => Html::escape($translator->translate("suppliers.inactive")),
+        "Nema dobavljača." => Html::escape($translator->translate("suppliers.empty")),
+        "Nema veza." => Html::escape($translator->translate("suppliers.empty_links")),
+        "Uvoz nije pronađen" => Html::escape($translator->translate("import.error.not_found")),
+        "Tražena uvozna serija nije pronađena." => Html::escape($translator->translate("import.error.batch_missing")),
+        "Fajl je sačuvan u privremenu evidenciju. Aktivni šifarnik nije menjan." => Html::escape($translator->translate("import.notice.catalog_staged")),
+        "Mapiranje reda je sačuvano; prethodno odobrenje je poništeno." => Html::escape($translator->translate("import.notice.row_resolved")),
+        "Tačna verzija uvozne serije je odobrena." => Html::escape($translator->translate("import.notice.batch_approved")),
+        "U katalog je upisano" => Html::escape($translator->translate("import.notice.products_applied")),
+        "Učitaj Excel katalog" => Html::escape($translator->translate("import.catalog.upload_title")),
+        "Prihvata se XLSX do 10 MB sa radnim listom ARTIKLI i očekivanim kolonama iz Be Well prototipa." => Html::escape($translator->translate("import.catalog.upload_help")),
+        "Excel fajl (.xlsx)" => Html::escape($translator->translate("import.file.label")),
+        "Učitaj i proveri" => Html::escape($translator->translate("import.catalog.upload_button")),
+        "Uvozne serije" => Html::escape($translator->translate("import.batches.title")),
+        "Fajl" => Html::escape($translator->translate("import.table.file")),
+        "Vreme" => Html::escape($translator->translate("import.table.time")),
+        "Status" => Html::escape($translator->translate("import.table.status")),
+        "Ukupno" => Html::escape($translator->translate("import.table.total")),
+        "Ispravni" => Html::escape($translator->translate("import.table.valid")),
+        "Upozorenja" => Html::escape($translator->translate("import.table.warnings")),
+        "Blokirani" => Html::escape($translator->translate("import.table.blocked")),
+        "Još nema učitanih fajlova." => Html::escape($translator->translate("import.empty.catalog_batches")),
+        "Izaberi jedinicu mere" => Html::escape($translator->translate("import.option.unit")),
+        "Izaberi kategoriju ili bez kategorije" => Html::escape($translator->translate("import.option.category")),
+        "Bez kategorije" => Html::escape($translator->translate("import.option.no_category")),
+        "Izaberi dobavljača" => Html::escape($translator->translate("import.option.supplier")),
+        "Mapiranje potvrđeno" => Html::escape($translator->translate("import.mapping.confirmed")),
+        "Izaberite status" => Html::escape($translator->translate("import.status.choose")),
+        "Aktivan" => Html::escape($translator->translate("import.status.active")),
+        "Neaktivan" => Html::escape($translator->translate("import.status.inactive")),
+        "Kategorija" => Html::escape($translator->translate("import.mapping.category")),
+        "Jedinica mere" => Html::escape($translator->translate("import.mapping.unit")),
+        "Dobavljač" => Html::escape($translator->translate("import.mapping.supplier")),
+        "Izaberite odluku" => Html::escape($translator->translate("import.mapping.supplier_decision")),
+        "Nema dobavljača / ne povezuj" => Html::escape($translator->translate("import.mapping.no_supplier")),
+        "Poveži sa postojećim dobavljačem" => Html::escape($translator->translate("import.mapping.link_supplier")),
+        "Status artikla" => Html::escape($translator->translate("import.mapping.item_status")),
+        "Potvrdi mapiranje" => Html::escape($translator->translate("import.mapping.confirm")),
+        "Pregled i mapiranje uvozne serije" => Html::escape($translator->translate("import.preview.title")),
+        "Radni list:" => Html::escape($translator->translate("import.preview.sheet")),
+        "Verzija:" => Html::escape($translator->translate("import.preview.version")),
+        "Ukupno:" => Html::escape($translator->translate("import.preview.total")),
+        "Ispravni:" => Html::escape($translator->translate("import.preview.valid")),
+        "Upozorenja:" => Html::escape($translator->translate("import.preview.warnings")),
+        "Blokirani:" => Html::escape($translator->translate("import.preview.blocked")),
+        "Mapiranje ne kreira dobavljačka pakovanja niti pretpostavlja konverzije. Dobavljačke veze i pakovanja uređuju se zasebno nakon uvoza." => Html::escape($translator->translate("import.preview.mapping_note")),
+        "Excel red" => Html::escape($translator->translate("import.preview.excel_row")),
+        "Izvorni ID" => Html::escape($translator->translate("import.preview.source_id")),
+        "Naziv" => Html::escape($translator->translate("import.preview.name")),
+        "Kategorija iz izvora" => Html::escape($translator->translate("import.preview.source_category")),
+        "Dobavljač iz izvora" => Html::escape($translator->translate("import.preview.source_supplier")),
+        "JM iz izvora" => Html::escape($translator->translate("import.preview.source_unit")),
+        "Aktivan iz izvora" => Html::escape($translator->translate("import.preview.source_active")),
+        "Provera" => Html::escape($translator->translate("import.preview.check")),
+        "Mapiranje" => Html::escape($translator->translate("import.preview.mapping")),
+        "Nema redova za prikaz." => Html::escape($translator->translate("import.preview.no_rows")),
+        "Odobravanje" => Html::escape($translator->translate("import.approval.title")),
+        "Odobrava se tačno verzija" => Html::escape($translator->translate("import.approval.exact_version")),
+        "Svaka naknadna izmena mapiranja poništava odobrenje." => Html::escape($translator->translate("import.approval.invalidate")),
+        "Odobri ovu verziju" => Html::escape($translator->translate("import.approval.button")),
+        "Primena" => Html::escape($translator->translate("import.apply.title")),
+        "Primena kreira nove proizvode u jednoj transakciji. Ako jedan red ne prođe, cela transakcija se vraća." => Html::escape($translator->translate("import.apply.atomic")),
+        "Primeni u aktivni katalog" => Html::escape($translator->translate("import.apply.button")),
+        "Sačuvaj" => Html::escape($translator->translate("common.save")),
+        "Sistemski podrazumevani jezik" => Html::escape($translator->translate("admin.language.system")),
+        "Podrazumevani jezik organizacije" => Html::escape($translator->translate("admin.language.organization_title")),
+        "Jezik" => Html::escape($translator->translate("admin.language.label")),
+        "Sačuvaj jezik organizacije" => Html::escape($translator->translate("admin.language.save")),
+        "Pravila lozinki" => Html::escape($translator->translate("admin.password.title")),
+        "Podrazumevano je najmanje 4 znaka. Pravila se primenjuju pri postavljanju novih lozinki." => Html::escape($translator->translate("admin.password.description")),
+        "Minimalan broj znakova" => Html::escape($translator->translate("admin.password.minimum")),
+        "Veliko slovo" => Html::escape($translator->translate("admin.password.uppercase")),
+        "Malo slovo" => Html::escape($translator->translate("admin.password.lowercase")),
+        "Cifra" => Html::escape($translator->translate("admin.password.number")),
+        "Poseban znak" => Html::escape($translator->translate("admin.password.symbol")),
+        "Sačuvaj pravila" => Html::escape($translator->translate("admin.password.save")),
+        "Aktivan" => Html::escape($translator->translate("admin.status.active")),
+        "Neaktivan" => Html::escape($translator->translate("admin.status.inactive")),
+        "Bez uloge" => Html::escape($translator->translate("admin.role.none")),
+        "Samo administrator organizacije može menjati ovu ulogu." => Html::escape($translator->translate("admin.role.restricted")),
+        "Upravljanje ovom ulogom je ograničeno." => Html::escape($translator->translate("admin.role.limited")),
+        "Pristup svim lokacijama" => Html::escape($translator->translate("admin.location.all")),
+        "Članstvo aktivno" => Html::escape($translator->translate("admin.membership.active")),
+        "Pregled robno-finansijskih podataka" => Html::escape($translator->translate("admin.permissions.financial_view")),
+        "Unos i izmena faktura" => Html::escape($translator->translate("admin.permissions.invoice")),
+        "Knjiženja" => Html::escape($translator->translate("admin.permissions.posting")),
+        "Evidencija plaćanja" => Html::escape($translator->translate("admin.permissions.payment")),
+        "Posebne finansijske privilegije" => Html::escape($translator->translate("admin.permissions.title")),
+        "Sačuvaj privilegije" => Html::escape($translator->translate("admin.permissions.save")),
+        "Postavi novu lozinku" => Html::escape($translator->translate("admin.password.set_new")),
+        "Nova lozinka" => Html::escape($translator->translate("admin.password.new")),
+        "Razumem da se menja prijava ovog naloga u svim organizacijama." => Html::escape($translator->translate("admin.password.global_ack")),
+        "Sačuvaj novu lozinku" => Html::escape($translator->translate("admin.password.save_new")),
+        "Sve lokacije" => Html::escape($translator->translate("admin.location.all_names")),
+        "Članstvo je kreirano." => Html::escape($translator->translate("admin.notice.created")),
+        "Izmene su sačuvane." => Html::escape($translator->translate("admin.notice.updated")),
+        "Finansijske privilegije su ažurirane." => Html::escape($translator->translate("admin.notice.permissions")),
+        "Pravila lozinki su sačuvana." => Html::escape($translator->translate("admin.notice.password_policy")),
+        "Lozinka je promenjena. Korisnik koristi novu lozinku pri prijavi u sve organizacije." => Html::escape($translator->translate("admin.notice.password")),
+        "Podrazumevani jezik organizacije je sačuvan." => Html::escape($translator->translate("admin.notice.language")),
+        "Dodaj korisnika" => Html::escape($translator->translate("admin.create.title")),
+        "Ako email već postoji u PROCURA sistemu, dodaće se članstvo u ovu organizaciju. Postojeći globalni nalog i pristup drugim organizacijama se ne menjaju." => Html::escape($translator->translate("admin.create.description")),
+        "Ime i prezime" => Html::escape($translator->translate("admin.create.name")),
+        "Email" => Html::escape($translator->translate("admin.create.email")),
+        "Početna lozinka (samo za novi nalog)" => Html::escape($translator->translate("admin.create.initial_password")),
+        "Uloga" => Html::escape($translator->translate("admin.create.role")),
+        "Pristup svim lokacijama (podrazumevano za Nabavku)" => Html::escape($translator->translate("admin.create.all_locations")),
+        "Lokacije (ako nije uključen pristup svim lokacijama):" => Html::escape($translator->translate("admin.create.locations_hint")),
+        "Kreiraj članstvo" => Html::escape($translator->translate("admin.create.submit")),
+        "Administracija korisnika" => Html::escape($translator->translate("admin.title")),
+        "Članovi organizacije" => Html::escape($translator->translate("admin.members.title")),
+        "Korisnik" => Html::escape($translator->translate("admin.table.user")),
+        "Status" => Html::escape($translator->translate("admin.table.status")),
+        "Uloga i dodela lokacija" => Html::escape($translator->translate("admin.table.role_locations")),
+        "Trenutne lokacije" => Html::escape($translator->translate("admin.table.current_locations")),
+        "Nema članova organizacije." => Html::escape($translator->translate("admin.members.empty")),
+        "Dobro došli" => Html::escape($translator->translate("dashboard.welcome")),
+        "Automatski (organizacija / sistem)" => Html::escape($translator->translate("dashboard.language.automatic")),
+        "Jezik" => Html::escape($translator->translate("dashboard.language.label")),
+        "Sačuvaj jezik" => Html::escape($translator->translate("dashboard.language.save")),
+        "Podešavanje jezika je sačuvano." => Html::escape($translator->translate("dashboard.language.saved")),
+        "Odjavi se" => Html::escape($translator->translate("dashboard.logout")),
+        "Vašem nalogu trenutno nisu dodeljene dostupne funkcije." => Html::escape($translator->translate("dashboard.no_permissions")),
+        "Organizacija" => Html::escape($translator->translate("dashboard.organization")),
+        "Nabavni pregled" => Html::escape($translator->translate("dashboard.menu.procurement")),
+        "Otvorene potrebe i priprema nabavke." => Html::escape($translator->translate("dashboard.menu.procurement_desc")),
+        "Porudžbenice" => Html::escape($translator->translate("dashboard.menu.orders")),
+        "Pregled nacrta i poslatih porudžbenica." => Html::escape($translator->translate("dashboard.menu.orders_desc")),
+        "Prijem robe" => Html::escape($translator->translate("dashboard.menu.receiving")),
+        "Evidencija pristiglih isporuka." => Html::escape($translator->translate("dashboard.menu.receiving_desc")),
+        "Trebovanja" => Html::escape($translator->translate("dashboard.menu.requisitions")),
+        "Unos i pregled zahteva za robu." => Html::escape($translator->translate("dashboard.menu.requisitions_desc")),
+        "Pregled sopstvenih zahteva za robu." => Html::escape($translator->translate("dashboard.menu.requisitions_own_desc")),
+        "Pregled zahteva za dostupne lokacije." => Html::escape($translator->translate("dashboard.menu.requisitions_location_desc")),
+        "Proizvodi" => Html::escape($translator->translate("dashboard.menu.products")),
+        "Pregled šifarnika proizvoda." => Html::escape($translator->translate("dashboard.menu.products_desc")),
+        "Kategorije" => Html::escape($translator->translate("dashboard.menu.categories")),
+        "Pregled kategorija proizvoda." => Html::escape($translator->translate("dashboard.menu.categories_desc")),
+        "Dobavljači" => Html::escape($translator->translate("dashboard.menu.suppliers")),
+        "Pregled dobavljača i veza sa proizvodima." => Html::escape($translator->translate("dashboard.menu.suppliers_desc")),
+        "Uvoz kataloga" => Html::escape($translator->translate("dashboard.menu.import")),
+        "Učitavanje i kontrola Excel kataloga." => Html::escape($translator->translate("dashboard.menu.import_desc")),
+        "Administracija korisnika" => Html::escape($translator->translate("dashboard.menu.admin")),
+        "Članovi, uloge i pristup." => Html::escape($translator->translate("dashboard.menu.admin_desc")),
+    ];
+    $html = preg_replace_callback('/>([^<>]+)</s', static function (array $match) use ($replacements): string {
+        return '>' . strtr($match[1], $replacements) . '<';
+    }, $html) ?? $html;
+    return strtr($html, $protected);
+}
+
 function renderPage(string $title, string $content, bool $wide = false): never
 {
     header('Content-Type: text/html; charset=utf-8');
-    echo '<!doctype html><html lang="sr"><head><meta charset="utf-8">';
+    echo '<!doctype html><html lang="' . Html::escape(Translator::instance()->locale()) . '"><head><meta charset="utf-8">';
     echo '<meta name="viewport" content="width=device-width, initial-scale=1">';
 
     echo '<title>' . Html::escape($title) . ' · PROCURA</title>';
@@ -112,7 +616,7 @@ function renderPage(string $title, string $content, bool $wide = false): never
             }
         </style>';
     }
-    echo '</head><body><main><h1>PROCURA</h1>' . $content . '</main></body></html>';
+    echo '</head><body><main><h1>PROCURA</h1>' . $content . '</main><script src="/assets/app-actions.js" defer></script></body></html>';
     exit;
 }
 
@@ -125,11 +629,53 @@ if ($path === '/health') {
 
 Session::start();
 
+// Locale selection is presentation-only. Access is still revalidated by each
+// protected route before any business operation is allowed.
+if (isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+    $localeMemberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    foreach ($localeMemberships as $localeMembership) {
+        if (
+            hash_equals((string) $localeMembership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $localeMembership['organization_id'], (string) $_SESSION['organization_id'])
+        ) {
+            Translator::instance()->useLocale(Translator::resolveLocale(
+                $localeMembership['user_language'] ?? null,
+                $localeMembership['organization_default_language'] ?? null,
+                Config::get('APP_LOCALE', 'sr')
+            ));
+            break;
+        }
+    }
+}
+
+if ($path === '/settings/language' && $method === 'POST') {
+    if (!isset($_SESSION['user_id'])) {
+        redirectTo('/login');
+    }
+    if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+        http_response_code(419);
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
+    }
+    $language = trim((string) ($_POST['language_preference'] ?? ''));
+    if ($language !== '' && !in_array($language, Translator::supportedLocales(), true)) {
+        http_response_code(422);
+        renderPage(Translator::instance()->translate('common.error.invalid_language_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.invalid_language')) . '</p>');
+    }
+    $statement = Database::connection()->prepare(
+        'UPDATE users SET language_preference = :language, updated_at = NOW() WHERE id = :user_id'
+    );
+    $statement->execute([
+        'language' => $language === '' ? null : $language,
+        'user_id' => (string) $_SESSION['user_id'],
+    ]);
+    redirectTo('/app?language_updated=1');
+}
+
 if ($path === '/api/requisition-products' && $method === 'GET') {
     header('Content-Type: application/json; charset=utf-8');
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         http_response_code(401);
-        echo json_encode(['error' => 'Prijavite se da biste pretražili proizvode.'], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['code' => 'common.error.unauthenticated', 'error' => Translator::instance()->translate('common.error.unauthenticated')], JSON_UNESCAPED_UNICODE);
         exit;
     }
     $activeMemberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
@@ -143,7 +689,7 @@ if ($path === '/api/requisition-products' && $method === 'GET') {
     }
     if (!$active || !Authorization::allows((string) $_SESSION['membership_id'], (string) $_SESSION['organization_id'], 'requisition.create')) {
         http_response_code(403);
-        echo json_encode(['error' => 'Nemate dozvolu za pretragu proizvoda.'], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['code' => 'common.error.forbidden', 'error' => Translator::instance()->translate('common.error.forbidden')], JSON_UNESCAPED_UNICODE);
         exit;
     }
     $suggestions = (new ProductSearchService())->suggestForRequisition(
@@ -161,22 +707,22 @@ if ($path === '/login' && $method === 'GET') {
             : '/select-organization';
         redirectTo($destination);
     }
-    $error = isset($_GET['error']) ? '<p class="error">Prijava nije uspela. Proverite podatke ili pokušajte kasnije.</p>' : '';
-    renderPage('Prijava', $error . '
-        <h2>Prijava</h2>
-        <p>Pristup sistemu za upravljanje nabavkom.</p>
+    $error = isset($_GET['error']) ? '<p class="error">' . Html::escape(Translator::instance()->translate('auth.login_failed')) . '</p>' : '';
+    renderPage(Translator::instance()->translate('auth.login_title'), $error . '
+        <h2>' . Html::escape(Translator::instance()->translate('auth.login_title')) . '</h2>
+        <p>' . Html::escape(Translator::instance()->translate('auth.login_description')) . '</p>
         <form method="post" action="/login">
             <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
-            <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" maxlength="190" autocomplete="username" required></div>
-            <div class="field"><label for="password">Lozinka</label><input id="password" name="password" type="password" maxlength="4096" autocomplete="current-password" required></div>
-            <button type="submit">Prijavi se</button>
+            <div class="field"><label for="email">' . Html::escape(Translator::instance()->translate('common.email')) . '</label><input id="email" name="email" type="email" maxlength="190" autocomplete="username" required></div>
+            <div class="field"><label for="password">' . Html::escape(Translator::instance()->translate('common.password')) . '</label><input id="password" name="password" type="password" maxlength="4096" autocomplete="current-password" required></div>
+            <button type="submit">' . Html::escape(Translator::instance()->translate('auth.sign_in')) . '</button>
         </form><div class="muted">PROCURA · Be Well pilot</div>');
 }
 
 if ($path === '/login' && $method === 'POST') {
     if (!Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu i pokušajte ponovo.</p><p><a href="/login">Nazad na prijavu</a></p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p><p><a href="/login">' . Html::escape(Translator::instance()->translate('auth.back_to_sign_in')) . '</a></p>');
     }
 
     $email = trim((string) ($_POST['email'] ?? ''));
@@ -231,13 +777,13 @@ if ($path === '/select-organization' && $method === 'GET') {
         $options .= '<option value="' . $id . '">' . $name . '</option>';
     }
 
-    renderPage('Izbor organizacije', '
-        <h2>Izaberite organizaciju</h2>
-        <p>Vaš nalog ima pristup više organizacija.</p>
+    renderPage(Translator::instance()->translate('auth.select_organization'), '
+        <h2>' . Html::escape(Translator::instance()->translate('auth.select_organization')) . '</h2>
+        <p>' . Html::escape(Translator::instance()->translate('auth.multiple_organizations')) . '</p>
         <form method="post" action="/select-organization">
             <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
-            <div class="field"><label for="membership">Organizacija</label><select id="membership" name="membership_id" required>' . $options . '</select></div>
-            <button type="submit">Nastavi</button>
+            <div class="field"><label for="membership">' . Html::escape(Translator::instance()->translate('common.organization')) . '</label><select id="membership" name="membership_id" required>' . $options . '</select></div>
+            <button type="submit">' . Html::escape(Translator::instance()->translate('common.continue')) . '</button>
         </form>');
 }
 
@@ -247,7 +793,7 @@ if ($path === '/select-organization' && $method === 'POST') {
     }
     if (!Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
     }
 
     // Never trust the membership list stored in the session for authorization.
@@ -268,7 +814,7 @@ if ($path === '/select-organization' && $method === 'POST') {
     }
     if ($selected === null) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Izabrana organizacija nije dostupna ovom nalogu.</p>');
+        renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
     }
 
     Session::regenerate();
@@ -282,7 +828,7 @@ if ($path === '/select-organization' && $method === 'POST') {
 if ($path === '/logout' && $method === 'POST') {
     if (!Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
     }
     Session::destroy();
     redirectTo('/login');
@@ -315,7 +861,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
     if ($path !== '/catalog-import' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         $batchId = trim((string) ($_POST['batch_id'] ?? ''));
         try {
@@ -323,14 +869,14 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 $supplierResolution = (string) ($_POST['supplier_resolution'] ?? '');
                 $activeValue = (string) ($_POST['resolved_active'] ?? '');
                 if (!in_array($activeValue, ['0', '1'], true)) {
-                    throw new RuntimeException('Izričito izaberite da li je artikal aktivan.');
+                    throw new CodedRuntimeException('import.error.active_choice_required', 'Izričito izaberite da li je artikal aktivan.');
                 }
                 $categoryValue = (string) ($_POST['category_id'] ?? '');
                 $supplierId = trim((string) ($_POST['supplier_id'] ?? '')) ?: null;
                 $importer->resolveRow(
                     $membershipId, $organizationId, $batchId,
                     (int) ($_POST['source_row_number'] ?? 0),
-                    ($categoryValue === '__none__' ? null : (trim($categoryValue) ?: throw new RuntimeException('Izričito izaberite kategoriju ili bez kategorije.'))),
+                    ($categoryValue === '__none__' ? null : (trim($categoryValue) ?: throw new CodedRuntimeException('import.error.category_choice_required', 'Izričito izaberite kategoriju ili bez kategorije.'))),
                     (string) ($_POST['unit_id'] ?? ''),
                     $supplierResolution, $supplierId,
                     (int) $activeValue, true
@@ -346,22 +892,22 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&applied=' . $count);
             }
         } catch (Throwable $exception) {
-            redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
     if ($path === '/catalog-import/upload' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
             $file = $_FILES['workbook'] ?? null;
             if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-                throw new RuntimeException('Izaberite XLSX fajl i proverite da li je upload uspešno završen.');
+                throw new CodedRuntimeException('import.error.file_required', 'Izaberite XLSX fajl i proverite da li je upload uspešno završen.');
             }
             if ((int) ($file['size'] ?? 0) > 10 * 1024 * 1024) {
-                throw new RuntimeException('Maksimalna veličina fajla je 10 MB.');
+                throw new CodedRuntimeException('import.error.file_too_large', 'Maksimalna veličina fajla je 10 MB.');
             }
             $batchId = $importer->stageXlsx(
                 $membershipId, $organizationId,
@@ -369,7 +915,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
             );
             redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&staged=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog-import?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/catalog-import?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -382,11 +928,11 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 $preview = $importer->getBatch($membershipId, $organizationId, $selectedId);
             } catch (Throwable $exception) {
                 http_response_code(404);
-                renderPage('Uvoz nije pronađen', '<p class="error">Tražena uvozna serija nije pronađena.</p>');
+            renderPage(Translator::instance()->translate('import.error.not_found'), '<p class="error">' . Html::escape(Translator::instance()->translate('import.error.batch_missing')) . '</p>');
             }
         }
         $notice = isset($_GET['staged']) ? '<p class="notice">Fajl je sačuvan u privremenu evidenciju. Aktivni šifarnik nije menjan.</p>' : '';
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         if (isset($_GET['resolved'])) { $notice = '<p class="notice">Mapiranje reda je sačuvano; prethodno odobrenje je poništeno.</p>'; }
         if (isset($_GET['approved'])) { $notice = '<p class="notice">Tačna verzija uvozne serije je odobrena.</p>'; }
         if (isset($_GET['applied'])) { $notice = '<p class="notice">U katalog je upisano ' . (int) $_GET['applied'] . ' proizvoda.</p>'; }
@@ -400,7 +946,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
 
         $batchRows = '';
         foreach ($batches as $batch) {
-            $batchRows .= '<tr><td><a href="/catalog-import?batch=' . rawurlencode((string) $batch['id']) . '">' . Html::escape((string) $batch['source_filename']) . '</a></td><td>' . Html::escape((string) $batch['created_at']) . '</td><td>' . Html::escape((string) $batch['status']) . '</td><td>' . (int) $batch['total_rows'] . '</td><td>' . (int) $batch['valid_rows'] . '</td><td>' . (int) $batch['warning_rows'] . '</td><td>' . (int) $batch['blocked_rows'] . '</td></tr>';
+            $batchRows .= '<tr><td><a href="/catalog-import?batch=' . rawurlencode((string) $batch['id']) . '"><span data-i18n-raw>' . Html::escape((string) $batch['source_filename']) . '</span></a></td><td><span data-i18n-raw>' . Html::escape((string) $batch['created_at']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $batch['status']) . '</span></td><td>' . (int) $batch['total_rows'] . '</td><td>' . (int) $batch['valid_rows'] . '</td><td>' . (int) $batch['warning_rows'] . '</td><td>' . (int) $batch['blocked_rows'] . '</td></tr>';
         }
         $batchTable = '<section class="panel"><h2>Uvozne serije</h2><table><thead><tr><th>Fajl</th><th>Vreme</th><th>Status</th><th>Ukupno</th><th>Ispravni</th><th>Upozorenja</th><th>Blokirani</th></tr></thead><tbody>' . ($batchRows ?: '<tr><td colspan="7">Još nema učitanih fajlova.</td></tr>') . '</tbody></table></section>';
 
@@ -417,7 +963,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 $messages = json_decode((string) $row['validation_messages'], true) ?: [];
                 $messageHtml = '';
                 foreach ($messages as $message) {
-                    $messageHtml .= '<div class="' . (($message['severity'] ?? '') === 'error' ? 'error' : 'muted') . '">' . Html::escape((string) ($message['message'] ?? '')) . '</div>';
+                    $messageHtml .= '<div class="' . (($message['severity'] ?? '') === 'error' ? 'error' : 'muted') . '" data-i18n-raw>' . Html::escape((string) ($message['message'] ?? '')) . '</div>';
                 }
                 $sourceUnit = (string) ($normalized['Jedinica mere'] ?? '');
                 $sourceCategory = (string) ($normalized['Kategorija'] ?? '');
@@ -431,19 +977,19 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 foreach ($unitRows as $unit) {
                     $exactSourceMatch = $sourceUnit !== '' && ($sourceUnit === $unit['code'] || $sourceUnit === $unit['name'] || $sourceUnit === $unit['symbol']);
                     $selected = (($row['mapped_unit_id'] ?? null) === $unit['id'] || (($row['mapped_unit_id'] ?? null) === null && $exactSourceMatch)) ? ' selected' : '';
-                    $unitOptions .= '<option value="' . Html::escape((string) $unit['id']) . '"' . $selected . '>' . Html::escape((string) $unit['name']) . ' (' . Html::escape((string) $unit['symbol']) . ')</option>';
+                    $unitOptions .= '<option data-i18n-raw value="' . Html::escape((string) $unit['id']) . '"' . $selected . '>' . Html::escape((string) $unit['name']) . ' (' . Html::escape((string) $unit['symbol']) . ')</option>';
                 }
                 $categoryNoneSelected = ($row['category_resolved'] ?? 0) == 1 && ($row['mapped_category_id'] ?? null) === null;
                 $categoryOptions = '<option value="">Izaberi kategoriju ili bez kategorije</option><option value="__none__"' . (($sourceCategory === '' && ($row['category_resolved'] ?? 0) != 1) || $categoryNoneSelected ? ' selected' : '') . '>Bez kategorije</option>';
                 foreach ($categoryRows as $category) {
                     if ((int) $category['is_active'] !== 1) { continue; }
                     $selected = (($row['mapped_category_id'] ?? null) === $category['id'] || (($row['mapped_category_id'] ?? null) === null && $sourceCategory !== '' && $sourceCategory === $category['name'])) ? ' selected' : '';
-                    $categoryOptions .= '<option value="' . Html::escape((string) $category['id']) . '"' . $selected . '>' . Html::escape((string) $category['name']) . '</option>';
+                    $categoryOptions .= '<option data-i18n-raw value="' . Html::escape((string) $category['id']) . '"' . $selected . '>' . Html::escape((string) $category['name']) . '</option>';
                 }
                 $supplierOptions = '<option value="">Izaberi dobavljača</option>';
                 foreach ($supplierRows as $supplier) {
                     $selected = ($row['mapped_supplier_id'] ?? null) === $supplier['id'] ? ' selected' : '';
-                    $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . '</option>';
+                    $supplierOptions .= '<option data-i18n-raw value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . '</option>';
                 }
                 $resolved = (int) ($row['mapping_confirmed'] ?? 0) === 1;
                 $mapping = $resolved ? '<span class="status">Mapiranje potvrđeno</span>' : '';
@@ -461,11 +1007,11 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                         <label>Status artikla</label><select name="resolved_active" required>' . $activeOptions . '</select>
                         <button type="submit">Potvrdi mapiranje</button></form>';
                 }
-                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td>' . Html::escape((string) ($normalized['ID artikla'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Naziv artikla (latinica)'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Kategorija'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Dobavljač iz izvora'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Jedinica mere'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Aktivan'] ?? '')) . '</td><td>' . Html::escape((string) $row['status']) . '</td><td>' . ($messageHtml ?: '—') . '</td><td>' . $mapping . '</td></tr>';
+                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['ID artikla'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Naziv artikla (latinica)'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Kategorija'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Dobavljač iz izvora'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Jedinica mere'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Aktivan'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $row['status']) . '</span></td><td>' . ($messageHtml ?: '—') . '</td><td>' . $mapping . '</td></tr>';
             }
             $previewHtml = '<section class="panel"><h2>Pregled i mapiranje uvozne serije</h2>
-                <p><strong>' . Html::escape((string) $preview['source_filename']) . '</strong> · SHA-256: <code>' . Html::escape((string) $preview['source_sha256']) . '</code></p>
-                <p>Radni list: ' . Html::escape((string) $preview['source_sheet']) . ' · Verzija: ' . (int) $preview['version'] . ' · Status: ' . Html::escape((string) $preview['status']) . '</p>
+                <p><strong>' . '<span data-i18n-raw>' . Html::escape((string) $preview['source_filename']) . '</span></strong> · SHA-256: <code data-i18n-raw>' . Html::escape((string) $preview['source_sha256']) . '</code></p>
+                <p>Radni list: ' . '<span data-i18n-raw>' . Html::escape((string) $preview['source_sheet']) . '</span> · Verzija: ' . (int) $preview['version'] . ' · Status: ' . '<span data-i18n-raw>' . Html::escape((string) $preview['status']) . '</span></p>
                 <p>Ukupno: ' . (int) $preview['total_rows'] . ' · Ispravni: ' . (int) $preview['valid_rows'] . ' · Upozorenja: ' . (int) $preview['warning_rows'] . ' · Blokirani: ' . (int) $preview['blocked_rows'] . '</p>
                 <p class="notice">Mapiranje ne kreira dobavljačka pakovanja niti pretpostavlja konverzije. Dobavljačke veze i pakovanja uređuju se zasebno nakon uvoza.</p>
                 <table><thead><tr><th>Excel red</th><th>Izvorni ID</th><th>Naziv</th><th>Kategorija iz izvora</th><th>Dobavljač iz izvora</th><th>JM iz izvora</th><th>Aktivan iz izvora</th><th>Status</th><th>Provera</th><th>Mapiranje</th></tr></thead><tbody>' . ($rowsHtml ?: '<tr><td colspan="10">Nema redova za prikaz.</td></tr>') . '</tbody></table></section>';
@@ -478,8 +1024,9 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                     <form method="post" action="/catalog-import/apply"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="batch_id" value="' . Html::escape((string) $preview['id']) . '"><button type="submit">Primeni u aktivni katalog</button></form></section>';
             }
         }
-        $content = '<div class="toolbar"><div><h2>Uvoz kataloga</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/suppliers">Dobavljači</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $uploadForm . $previewHtml . $batchControls . $batchTable;
-        renderPage('Uvoz kataloga', $content, true);
+        $content = '<div class="toolbar"><div><h2>Uvoz kataloga</h2><p>' . Html::escape(Translator::instance()->translate('common.organization')) . ': <strong>' . '<span data-i18n-raw>' . Html::escape((string) $_SESSION['organization_name']) . '</span></strong></p></div><div><a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/suppliers">Dobavljači</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $uploadForm . $previewHtml . $batchControls . $batchTable;
+        $content = translateUiMarkup($content);
+        renderPage(Translator::instance()->translate('dashboard.menu.import'), $content, true);
     }
 }
 
@@ -510,7 +1057,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
 
     if ($path !== '/suppliers' && !Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
     }
     if ($path === '/suppliers/save' && $method === 'POST') {
         try {
@@ -526,7 +1073,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
             );
             redirectTo('/suppliers?saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/suppliers?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/suppliers?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
     if ($path === '/suppliers/map' && $method === 'POST') {
@@ -555,7 +1102,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
             }
             redirectTo('/suppliers?mapped=1');
         } catch (Throwable $exception) {
-            redirectTo('/suppliers?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/suppliers?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
     if ($path === '/suppliers/mapping-deactivate' && $method === 'POST') {
@@ -565,13 +1112,13 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
             );
             redirectTo('/suppliers?mapping_deactivated=1');
         } catch (Throwable $exception) {
-            redirectTo('/suppliers?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/suppliers?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
     if ($path === '/suppliers' && $method === 'GET') {
         if (!Procura\Auth\Authorization::allows($membershipId, $organizationId, 'supplier.view')) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled dobavljača.</p>');
+            renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
         }
         $canManage = Procura\Auth\Authorization::allows($membershipId, $organizationId, 'supplier.manage');
         $supplierRows = $suppliers->listSuppliers($membershipId, $organizationId);
@@ -585,23 +1132,23 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         }
         $supplierOptions = '<option value="">Izaberite dobavljača</option>';
         foreach ($supplierRows as $supplier) {
-            $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '">' . Html::escape((string) $supplier['name']) . '</option>';
+            $supplierOptions .= '<option data-i18n-raw value="' . Html::escape((string) $supplier['id']) . '">' . Html::escape((string) $supplier['name']) . '</option>';
         }
         $productOptions = '<option value="">Izaberite proizvod</option>';
         foreach ($productRows as $product) {
-            $productOptions .= '<option value="' . Html::escape((string) $product['id']) . '">' . Html::escape((string) $product['name']) . ' · ' . Html::escape((string) ($product['sku'] ?? 'bez šifre')) . '</option>';
+            $productOptions .= '<option data-i18n-raw value="' . Html::escape((string) $product['id']) . '">' . Html::escape((string) $product['name']) . ' · ' . Html::escape((string) ($product['sku'] ?? Translator::instance()->translate('catalog.no_sku'))) . '</option>';
         }
         $unitOptions = '';
         foreach ($units as $unit) {
             $selected = $editMapping && $editMapping['order_unit_id'] === $unit['id'] ? ' selected' : '';
-            $unitOptions .= '<option value="' . Html::escape((string) $unit['id']) . '"' . $selected . '>' . Html::escape((string) $unit['name']) . ' (' . Html::escape((string) $unit['symbol']) . ')</option>';
+            $unitOptions .= '<option data-i18n-raw value="' . Html::escape((string) $unit['id']) . '"' . $selected . '>' . Html::escape((string) $unit['name']) . ' (' . Html::escape((string) $unit['symbol']) . ')</option>';
         }
         $supplierForm = '';
         $mappingForm = '';
         if ($canManage) {
             $supplierForm = '<section class="panel"><h2>Novi dobavljač</h2><form method="post" action="/suppliers/save"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><div class="grid">
                 <div class="field"><label>Naziv</label><input name="name" maxlength="190" required></div>
-                <div class="field"><label>Šifra</label><input name="code" maxlength="60"></div>
+                <div class="field"><label>' . Html::escape(Translator::instance()->translate('catalog.form.sku')) . '</label><input name="code" maxlength="60"></div>
                 <div class="field"><label>Kontakt osoba</label><input name="contact_name" maxlength="190"></div>
                 <div class="field"><label>Email</label><input name="email" type="email" maxlength="190"></div>
                 <div class="field"><label>Telefon</label><input name="phone" maxlength="80"></div>
@@ -618,26 +1165,27 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
                 <div class="field"><label>Jedinica poručivanja</label><select name="order_unit_id" required>' . $unitOptions . '</select></div>
                 <div class="field"><label>Osnovnih jedinica u pakovanju</label><input name="units_per_order_unit" type="number" min="0.000001" step="0.000001" value="' . Html::escape((string) ($editMapping['units_per_order_unit'] ?? '1')) . '" required></div>
                 </div><label><input type="checkbox" name="preferred" value="1"' . ($editMapping && (int) $editMapping['is_preferred'] === 1 ? ' checked' : '') . '> Preferirani dobavljač za ovaj proizvod</label>
-                <div class="actions"><button type="submit">' . ($editMapping ? 'Sačuvaj vezu' : 'Poveži dobavljača') . '</button>' . ($editMapping ? '<a class="link" href="/suppliers">Odustani</a>' : '') . '</div></form></section>';
+                <div class="actions"><button type="submit">' . ($editMapping ? 'Sačuvaj vezu' : 'Poveži dobavljača') . '</button>' . ($editMapping ? '<a class="link" href="/suppliers">' . Html::escape(Translator::instance()->translate('catalog.form.cancel')) . '</a>' : '') . '</div></form></section>';
         }
         $supplierTable = '';
         foreach ($supplierRows as $supplier) {
-            $supplierTable .= '<tr><td>' . Html::escape((string) $supplier['name']) . '</td><td>' . Html::escape((string) ($supplier['pib'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['registration_number'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['jbkjs'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['contact_name'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['phone'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['email'] ?? '—')) . '</td><td>' . ((int) ($supplier['is_customer'] ?? 0) === 1 ? 'Da' : 'Ne') . '</td><td>' . (($supplier['vat_registered'] ?? null) === null ? '—' : ((int) $supplier['vat_registered'] === 1 ? 'Da' : 'Ne')) . '</td><td>' . Html::escape((string) $supplier['currency']) . '</td></tr>';
+            $supplierTable .= '<tr><td><span data-i18n-raw>' . Html::escape((string) $supplier['name']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['pib'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['registration_number'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['jbkjs'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['contact_name'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['phone'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['email'] ?? '—')) . '</span></td><td>' . ((int) ($supplier['is_customer'] ?? 0) === 1 ? 'Da' : 'Ne') . '</td><td>' . (($supplier['vat_registered'] ?? null) === null ? '—' : ((int) $supplier['vat_registered'] === 1 ? 'Da' : 'Ne')) . '</td><td><span data-i18n-raw>' . Html::escape((string) $supplier['currency']) . '</span></td></tr>';
         }
         $mappingTable = '';
         foreach ($mappings as $mapping) {
             $active = (int) $mapping['is_active'] === 1;
-            $mappingTable .= '<tr><td>' . Html::escape((string) $mapping['product_name']) . '</td><td>' . Html::escape((string) $mapping['supplier_name']) . '</td><td>' . Html::escape((string) ($mapping['supplier_sku'] ?? '—')) . '</td><td>' . Html::escape((string) $mapping['order_unit_symbol']) . ' × ' . Html::escape((string) $mapping['units_per_order_unit']) . '</td><td>' . ((int) $mapping['is_preferred'] === 1 ? 'Da' : 'Ne') . '</td><td>' . ($active ? 'Aktivna' : 'Neaktivna') . '</td><td>' .
+            $mappingTable .= '<tr><td><span data-i18n-raw>' . Html::escape((string) $mapping['product_name']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $mapping['supplier_name']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($mapping['supplier_sku'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $mapping['order_unit_symbol']) . ' × ' . Html::escape((string) $mapping['units_per_order_unit']) . '</span></td><td>' . ((int) $mapping['is_preferred'] === 1 ? 'Da' : 'Ne') . '</td><td>' . ($active ? 'Aktivna' : 'Neaktivna') . '</td><td>' .
                 ($canManage ? '<div class="actions"><a href="/suppliers?edit_mapping=' . rawurlencode((string) $mapping['id']) . '">' . ($active ? 'Izmeni' : 'Reaktiviraj / izmeni') . '</a>' . ($active ? '<form method="post" action="/suppliers/mapping-deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="mapping_id" value="' . Html::escape((string) $mapping['id']) . '"><button class="inline danger" type="submit">Deaktiviraj</button></form>' : '') . '</div>' : '—') . '</td></tr>';
         }
         $notice = isset($_GET['saved']) ? '<p class="notice">Dobavljač je dodat.</p>' : '';
         if (isset($_GET['mapped'])) { $notice = '<p class="notice">Veza proizvoda i dobavljača je sačuvana.</p>'; }
         if (isset($_GET['mapping_deactivated'])) { $notice = '<p class="notice">Veza je deaktivirana.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
-        $content = '<div class="toolbar"><div><h2>Dobavljači i veze proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/supplier-import">Uvoz dobavljača</a> · <a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $supplierForm . $mappingForm .
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
+        $content = '<div class="toolbar"><div><h2>Dobavljači i veze proizvoda</h2><p>' . Html::escape(Translator::instance()->translate('common.organization')) . ': <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/supplier-import">Uvoz dobavljača</a> · <a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $supplierForm . $mappingForm .
             '<section class="panel"><h2>Aktivni dobavljači (' . count($supplierRows) . ')</h2><table><thead><tr><th>Naziv</th><th>PIB</th><th>Matični broj</th><th>JBKJS</th><th>Kontakt</th><th>Telefon</th><th>Email</th><th>Kupac</th><th>PDV</th><th>Valuta</th></tr></thead><tbody>' . ($supplierTable ?: '<tr><td colspan="10">Nema dobavljača.</td></tr>') . '</tbody></table></section>' .
             '<section class="panel"><h2>Veze proizvoda i dobavljača (' . count($mappings) . ')</h2><table><thead><tr><th>Proizvod</th><th>Dobavljač</th><th>Šifra dobavljača</th><th>Pakovanje</th><th>Preferirani</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . ($mappingTable ?: '<tr><td colspan="7">Nema veza.</td></tr>') . '</tbody></table></section>';
-        renderPage('Dobavljači', $content, true);
+        $content = translateUiMarkup($content);
+        renderPage(Translator::instance()->translate('suppliers.title'), $content, true);
     }
 }
 
@@ -668,23 +1216,23 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
     $organizationId = (string) $activeMembership['organization_id'];
     if (!Authorization::allows($membershipId, $organizationId, 'supplier.manage')) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za uvoz dobavljača.</p>');
+        renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
     }
 
     $importer = new SupplierImportService();
     if ($method === 'POST' && !Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
     }
 
     if ($path === '/supplier-import/upload' && $method === 'POST') {
         try {
             $file = $_FILES['workbook'] ?? null;
             if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-                throw new RuntimeException('Izaberite XLSX fajl i proverite da li je upload uspešno završen.');
+                throw new CodedRuntimeException('import.error.file_required', 'Izaberite XLSX fajl i proverite da li je upload uspešno završen.');
             }
             if ((int) ($file['size'] ?? 0) > 10 * 1024 * 1024) {
-                throw new RuntimeException('Maksimalna veličina fajla je 10 MB.');
+                throw new CodedRuntimeException('import.error.file_too_large', 'Maksimalna veličina fajla je 10 MB.');
             }
             $batchId = $importer->stageXlsx(
                 $membershipId, $organizationId,
@@ -692,7 +1240,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
             );
             redirectTo('/supplier-import?batch=' . rawurlencode($batchId) . '&staged=1');
         } catch (Throwable $exception) {
-            redirectTo('/supplier-import?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/supplier-import?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -707,7 +1255,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
             );
             redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&resolved=1');
         } catch (Throwable $exception) {
-            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -720,7 +1268,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
             );
             redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&approved=1');
         } catch (Throwable $exception) {
-            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -731,7 +1279,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
             );
             redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&applied=' . $count);
         } catch (Throwable $exception) {
-            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -745,7 +1293,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                 $preview = $importer->getBatch($membershipId, $organizationId, $selectedId);
             } catch (Throwable $exception) {
                 http_response_code(404);
-                renderPage('Uvoz nije pronađen', '<p class="error">Tražena uvozna serija nije pronađena.</p>');
+            renderPage(Translator::instance()->translate('supplier_import.error.batch_not_found'), '<p class="error">' . Html::escape(Translator::instance()->translate('supplier_import.error.batch_not_found')) . '</p>');
             }
         }
 
@@ -754,7 +1302,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
         if (isset($_GET['resolved'])) { $notice = '<p class="notice">Odluka za red je sačuvana; prethodno odobrenje je poništeno.</p>'; }
         if (isset($_GET['approved'])) { $notice = '<p class="notice">Tačna verzija uvozne serije je odobrena.</p>'; }
         if (isset($_GET['applied'])) { $notice = '<p class="notice">Izmenjeno ili dodato dobavljača: ' . (int) $_GET['applied'] . '.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
 
         $uploadForm = '<section class="panel"><h2>Učitaj Octopus registar dobavljača</h2>
             <p>Prihvata se XLSX do 10 MB. Potrebna su polja PIB, Matični broj, JBKJS, Naziv, Adresa, Telefon, Email, Kupac, Dobavljač, U sistemu PDV i Aktivan. Prvi radni list se koristi za uvoz.</p>
@@ -765,7 +1313,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
 
         $batchRows = '';
         foreach ($batches as $batch) {
-            $batchRows .= '<tr><td><a href="/supplier-import?batch=' . rawurlencode((string) $batch['id']) . '">' . Html::escape((string) $batch['source_filename']) . '</a></td><td>' . Html::escape((string) $batch['created_at']) . '</td><td>' . Html::escape((string) $batch['status']) . '</td><td>' . (int) $batch['total_rows'] . '</td><td>' . (int) $batch['matched_rows'] . '</td><td>' . (int) $batch['new_rows'] . '</td><td>' . (int) $batch['manual_review_rows'] . '</td><td>' . (int) $batch['excluded_rows'] . '</td></tr>';
+            $batchRows .= '<tr><td><a href="/supplier-import?batch=' . rawurlencode((string) $batch['id']) . '"><span data-i18n-raw>' . Html::escape((string) $batch['source_filename']) . '</span></a></td><td><span data-i18n-raw>' . Html::escape((string) $batch['created_at']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $batch['status']) . '</span></td><td>' . (int) $batch['total_rows'] . '</td><td>' . (int) $batch['matched_rows'] . '</td><td>' . (int) $batch['new_rows'] . '</td><td>' . (int) $batch['manual_review_rows'] . '</td><td>' . (int) $batch['excluded_rows'] . '</td></tr>';
         }
         $batchTable = '<section class="panel"><h2>Uvozne serije</h2><table><thead><tr><th>Fajl</th><th>Vreme</th><th>Status</th><th>Ukupno</th><th>Poklopljeni</th><th>Novi</th><th>Provera</th><th>Izuzeti</th></tr></thead><tbody>' . ($batchRows ?: '<tr><td colspan="8">Nema uvoznih serija.</td></tr>') . '</tbody></table></section>';
 
@@ -785,8 +1333,8 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                 $supplierOptions = '<option value="">Izaberite postojećeg dobavljača</option>';
                 foreach ($supplierRows as $supplier) {
                     $selected = (string) ($row['matched_supplier_id'] ?? '') === (string) $supplier['id'] ? ' selected' : '';
-                    $inactiveLabel = (int) $supplier['is_active'] === 1 ? '' : ' (neaktivan)';
-                    $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . $inactiveLabel . '</option>';
+                    $inactiveLabel = (int) $supplier['is_active'] === 1 ? '' : ' (' . Translator::instance()->translate('admin.status.inactive') . ')';
+                    $supplierOptions .= '<option data-i18n-raw value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . $inactiveLabel . '</option>';
                 }
                 $decision = Html::escape((string) $row['resolution']);
                 $decisionForm = '';
@@ -805,21 +1353,9 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                         <select name="supplier_id">' . $supplierOptions . '</select>
                         <button class="inline" type="submit">Sačuvaj odluku</button></form>';
                 }
-                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td><strong>' . Html::escape((string) ($data['Naziv'] ?? '')) .
-                    '</strong><br><small>' . Html::escape((string) ($data['Adresa'] ?? '')) . '</small></td><td>PIB: ' . Html::escape((string) ($data['PIB'] ?? '')) .
-                    '<br>MB: ' . Html::escape((string) ($data['Matični broj'] ?? '')) .
-                    '<br>JBKJS: ' . Html::escape((string) ($data['JBKJS'] ?? '')) .
-                    '</td><td>Telefon: ' . Html::escape((string) ($data['Telefon'] ?? '')) .
-                    '<br>Email: ' . Html::escape((string) ($data['Email'] ?? '')) .
-                    '</td><td>Kupac: ' . Html::escape((string) ($data['Kupac'] ?? '')) .
-                    '<br>PDV: ' . Html::escape((string) ($data['U sistemu PDV'] ?? '')) .
-                    '<br>Aktivan: ' . Html::escape((string) ($data['Aktivan'] ?? '')) .
-                    '</td><td>' . Html::escape($statusLabels[(string) $row['match_status']] ?? (string) $row['match_status']) .
-                    '</td><td>' . Html::escape((string) $row['match_method']) .
-                    '<br><small>' . Html::escape((string) ($row['match_reason'] ?? '')) . '</small></td>' .
-                    '<td>' . $decision . '</td><td>' . $decisionForm . '</td></tr>';
+                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td><strong><span data-i18n-raw>' . Html::escape((string) ($data['Naziv'] ?? '')) . '</span></strong><br><small><span data-i18n-raw>' . Html::escape((string) ($data['Adresa'] ?? '')) . '</span></small></td><td>PIB: <span data-i18n-raw>' . Html::escape((string) ($data['PIB'] ?? '')) . '</span><br>MB: <span data-i18n-raw>' . Html::escape((string) ($data['Matični broj'] ?? '')) . '</span><br>JBKJS: <span data-i18n-raw>' . Html::escape((string) ($data['JBKJS'] ?? '')) . '</span></td><td>Telefon: <span data-i18n-raw>' . Html::escape((string) ($data['Telefon'] ?? '')) . '</span><br>Email: <span data-i18n-raw>' . Html::escape((string) ($data['Email'] ?? '')) . '</span></td><td>Kupac: <span data-i18n-raw>' . Html::escape((string) ($data['Kupac'] ?? '')) . '</span><br>PDV: <span data-i18n-raw>' . Html::escape((string) ($data['U sistemu PDV'] ?? '')) . '</span><br>Aktivan: <span data-i18n-raw>' . Html::escape((string) ($data['Aktivan'] ?? '')) . '</span></td><td>' . Html::escape($statusLabels[(string) $row['match_status']] ?? (string) $row['match_status']) . '</td><td><span data-i18n-raw>' . Html::escape((string) $row['match_method']) . '</span><br><small data-i18n-raw>' . Html::escape((string) ($row['match_reason'] ?? '')) . '</small></td><td><span data-i18n-raw>' . $decision . '</span></td><td>' . $decisionForm . '</td></tr>';
             }
-            $previewHtml = '<section class="panel"><h2>Pregled uvoza: ' . Html::escape((string) $preview['source_filename']) . '</h2>
+            $previewHtml = '<section class="panel"><h2>Pregled uvoza: ' . '<span data-i18n-raw>' . Html::escape((string) $preview['source_filename']) . '</span></h2>
                 <p>Ukupno: ' . (int) $preview['total_rows'] . ' · Poklopljeni: ' . (int) $preview['matched_rows'] .
                 ' · Novi kandidati: ' . (int) $preview['new_rows'] . ' · Ručna provera: ' . (int) $preview['manual_review_rows'] .
                 ' · Izuzeti: ' . (int) $preview['excluded_rows'] . '</p>
@@ -835,9 +1371,10 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
             }
         }
 
-        $content = '<div class="toolbar"><div><h2>Uvoz registra dobavljača</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/suppliers">Nazad na dobavljače</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
+        $content = '<div class="toolbar"><div><h2>Uvoz registra dobavljača</h2><p>' . Html::escape(Translator::instance()->translate('common.organization')) . ': <strong>' . '<span data-i18n-raw>' . Html::escape((string) $_SESSION['organization_name']) . '</span></strong></p></div><div><a href="/suppliers">Nazad na dobavljače</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . $uploadForm . $previewHtml . $batchControls . $batchTable;
-        renderPage('Uvoz dobavljača', $content, true);
+        $content = translateUiMarkup($content);
+        renderPage(Translator::instance()->translate('supplier_import.title'), $content, true);
     }
 }
 
@@ -867,7 +1404,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
 
     if ($path !== '/categories' && !Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
     }
     if ($path === '/categories/save' && $method === 'POST') {
         try {
@@ -881,7 +1418,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
             }
             redirectTo('/categories?saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/categories?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/categories?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
     if ($path === '/categories/deactivate' && $method === 'POST') {
@@ -889,13 +1426,13 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
             $catalog->deactivateCategory($membershipId, $organizationId, (string) ($_POST['category_id'] ?? ''));
             redirectTo('/categories?deactivated=1');
         } catch (Throwable $exception) {
-            redirectTo('/categories?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/categories?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
     if ($path === '/categories' && $method === 'GET') {
         if (!Procura\Auth\Authorization::allows($membershipId, $organizationId, 'catalog.view')) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled kategorija.</p>');
+            renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
         }
         $canManage = Procura\Auth\Authorization::allows($membershipId, $organizationId, 'catalog.manage');
         $categories = $catalog->listCategories($membershipId, $organizationId);
@@ -907,7 +1444,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
                 break;
             }
         }
-        $parentOptions = '<option value="">Bez nadređene kategorije</option>';
+        $parentOptions = '<option value="">' . Html::escape(Translator::instance()->translate('category.parent_none')) . '</option>';
         foreach ($categories as $category) {
             if ((int) $category['is_active'] !== 1 || ($editing && $category['id'] === $editing['id'])) { continue; }
             $selected = $editing && $editing['parent_id'] === $category['id'] ? ' selected' : '';
@@ -920,26 +1457,26 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
                 if ($candidate['id'] === $category['parent_id']) { $parentName = (string) $candidate['name']; break; }
             }
             $active = (int) $category['is_active'] === 1;
-            $rows .= '<tr><td>' . Html::escape((string) $category['name']) . '</td><td>' . Html::escape($parentName) . '</td><td>' . ($active ? '<span class="status">Aktivna</span>' : '<span class="status inactive">Neaktivna</span>') . '</td><td>' .
+            $rows .= '<tr><td>' . Html::escape((string) $category['name']) . '</td><td>' . Html::escape($parentName) . '</td><td>' . ($active ? '<span class="status">' . Html::escape(Translator::instance()->translate('category.status.active')) . '</span>' : '<span class="status inactive">' . Html::escape(Translator::instance()->translate('category.status.inactive')) . '</span>') . '</td><td>' .
                 ($canManage && $active
-                    ? '<div class="actions"><a href="/categories?edit=' . rawurlencode((string) $category['id']) . '">Izmeni</a><form method="post" action="/categories/deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="category_id" value="' . Html::escape((string) $category['id']) . '"><button class="inline danger" type="submit">Deaktiviraj</button></form></div>'
+                    ? '<div class="actions"><a href="/categories?edit=' . rawurlencode((string) $category['id']) . '">' . Html::escape(Translator::instance()->translate('category.action.edit')) . '</a><form method="post" action="/categories/deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="category_id" value="' . Html::escape((string) $category['id']) . '"><button class="inline danger" type="submit">' . Html::escape(Translator::instance()->translate('category.action.deactivate')) . '</button></form></div>'
                     : '—') . '</td></tr>';
         }
         $form = '';
         if ($canManage) {
-            $form = '<section class="panel"><h2>' . ($editing ? 'Izmena kategorije' : 'Nova kategorija') . '</h2><form method="post" action="/categories/save">
+            $form = '<section class="panel"><h2>' . ($editing ? Translator::instance()->translate('category.form.edit_title') : Translator::instance()->translate('category.form.new_title')) . '</h2><form method="post" action="/categories/save">
                 <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
                 <input type="hidden" name="category_id" value="' . Html::escape((string) ($editing['id'] ?? '')) . '">
-                <div class="grid"><div class="field"><label for="category-name">Naziv</label><input id="category-name" name="name" maxlength="120" required value="' . Html::escape((string) ($editing['name'] ?? '')) . '"></div>
-                <div class="field"><label for="parent_id">Nadređena kategorija</label><select id="parent_id" name="parent_id">' . $parentOptions . '</select></div></div>
-                <div class="actions"><button class="inline" type="submit">' . ($editing ? 'Sačuvaj' : 'Dodaj kategoriju') . '</button>' . ($editing ? '<a class="link" href="/categories">Odustani</a>' : '') . '</div></form></section>';
+                <div class="grid"><div class="field"><label for="category-name">' . Html::escape(Translator::instance()->translate('category.form.name')) . '</label><input id="category-name" name="name" maxlength="120" required value="' . Html::escape((string) ($editing['name'] ?? '')) . '"></div>
+                <div class="field"><label for="parent_id">' . Html::escape(Translator::instance()->translate('category.form.parent')) . '</label><select id="parent_id" name="parent_id">' . $parentOptions . '</select></div></div>
+                <div class="actions"><button class="inline" type="submit">' . ($editing ? Translator::instance()->translate('common.save') : Translator::instance()->translate('category.form.add')) . '</button>' . ($editing ? '<a class="link" href="/categories">' . Html::escape(Translator::instance()->translate('common.cancel')) . '</a>' : '') . '</div></form></section>';
         }
-        $notice = isset($_GET['saved']) ? '<p class="notice">Kategorija je sačuvana.</p>' : '';
-        if (isset($_GET['deactivated'])) { $notice = '<p class="notice">Kategorija je deaktivirana.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
-        $content = '<div class="toolbar"><div><h2>Šifarnik kategorija</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/catalog">Proizvodi</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $form .
-            '<section class="panel"><table><thead><tr><th>Kategorija</th><th>Nadređena</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">Nema kategorija.</td></tr>') . '</tbody></table></section>';
-        renderPage('Šifarnik kategorija', $content, true);
+        $notice = isset($_GET['saved']) ? '<p class="notice">' . Html::escape(Translator::instance()->translate('category.notice.saved')) . '</p>' : '';
+        if (isset($_GET['deactivated'])) { $notice = '<p class="notice">' . Html::escape(Translator::instance()->translate('category.notice.deactivated')) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
+        $content = '<div class="toolbar"><div><h2>' . Html::escape(Translator::instance()->translate('category.title')) . '</h2><p>' . Html::escape(Translator::instance()->translate('common.organization')) . ': <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/catalog">' . Html::escape(Translator::instance()->translate('category.link.products')) . '</a> · <a href="/app">' . Html::escape(Translator::instance()->translate('common.dashboard')) . '</a></div></div>' . $notice . $form .
+            '<section class="panel"><table><thead><tr><th>' . Html::escape(Translator::instance()->translate('category.table.category')) . '</th><th>' . Html::escape(Translator::instance()->translate('category.table.parent')) . '</th><th>' . Html::escape(Translator::instance()->translate('common.status')) . '</th><th>' . Html::escape(Translator::instance()->translate('common.actions')) . '</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">' . Html::escape(Translator::instance()->translate('category.empty')) . '</td></tr>') . '</tbody></table></section>';
+        renderPage(Translator::instance()->translate('category.title'), $content, true);
     }
 }
 
@@ -1003,7 +1540,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
 
     if ($path !== '/catalog' && !Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p><p><a href="/catalog">Nazad na šifarnik</a></p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p><p><a href="/catalog">' . Html::escape(Translator::instance()->translate('common.back')) . '</a></p>');
     }
 
     if ($path === '/catalog/save' && $method === 'POST') {
@@ -1029,7 +1566,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
                     static fn (array $product): bool => $product['id'] === $productId
                 ))[0] ?? null;
                 if ($existing === null || (int) $existing['is_active'] !== 1) {
-                    throw new RuntimeException('Aktivan proizvod nije pronađen.');
+                    throw new CodedRuntimeException('catalog.error.product_not_found', 'Aktivan proizvod nije pronađen.');
                 }
                 // SKU is the stable catalog code and is intentionally not editable here.
                 $catalog->updateProduct(
@@ -1055,7 +1592,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             );
             redirectTo('/catalog?saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/catalog?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1064,7 +1601,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             $catalog->deactivateProduct($membershipId, $organizationId, (string) ($_POST['product_id'] ?? ''));
             redirectTo('/catalog?deactivated=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/catalog?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1076,7 +1613,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             );
             redirectTo('/catalog?edit=' . rawurlencode($productId) . '&alias_saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1088,14 +1625,14 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             );
             redirectTo('/catalog?edit=' . rawurlencode($productId) . '&alias_saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
     if ($path === '/catalog' && $method === 'GET') {
         if (!Procura\Auth\Authorization::allows($membershipId, $organizationId, 'catalog.view')) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled šifarnika.</p>');
+            renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
         }
         $canManage = Procura\Auth\Authorization::allows($membershipId, $organizationId, 'catalog.manage');
         $allProducts = $catalog->listProducts($membershipId, $organizationId, true);
@@ -1118,7 +1655,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             }
         }
 
-        $options = '<option value="">Bez kategorije</option>';
+        $options = '<option value="">' . Html::escape(Translator::instance()->translate('catalog.form.no_category')) . '</option>';
         foreach ($categories as $category) {
             if ((int) $category['is_active'] !== 1) { continue; }
             $selected = $editing !== null && $editing['category_id'] === $category['id'] ? ' selected' : '';
@@ -1137,36 +1674,36 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
                 $media .= '<div><img src="/catalog/image?id=' . rawurlencode((string) $product['id']) . '" alt="" loading="lazy" style="width:56px;height:56px;object-fit:contain"></div>';
             }
             if (!empty($product['external_url'])) {
-                $media .= '<div><a href="' . Html::escape((string) $product['external_url']) . '" target="_blank" rel="noopener noreferrer">Spoljni link</a></div>';
+                $media .= '<div><a href="' . Html::escape((string) $product['external_url']) . '" target="_blank" rel="noopener noreferrer">' . Html::escape(Translator::instance()->translate('catalog.external_link')) . '</a></div>';
             }
-            $rows .= '<tr><td>' . Html::escape((string) ($product['sku'] ?? '—')) . '</td><td>' . $media . '<strong>' . Html::escape((string) $product['name']) . '</strong><div class="muted">' . Html::escape((string) ($product['description'] ?? '')) . '</div></td><td>' . Html::escape((string) ($product['category_name'] ?? '—')) . '</td><td>' . Html::escape((string) $product['unit_symbol']) . '</td><td><span class="status">Aktivan</span></td><td>' .
-                ($canManage ? '<div class="actions"><a href="/catalog?edit=' . rawurlencode((string) $product['id']) . '">Izmeni</a><form method="post" action="/catalog/deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="product_id" value="' . Html::escape((string) $product['id']) . '"><button class="inline danger" type="submit">Deaktiviraj</button></form></div>' : '—') .
+            $rows .= '<tr><td>' . Html::escape((string) ($product['sku'] ?? '—')) . '</td><td>' . $media . '<strong>' . Html::escape((string) $product['name']) . '</strong><div class="muted">' . Html::escape((string) ($product['description'] ?? '')) . '</div></td><td>' . Html::escape((string) ($product['category_name'] ?? '—')) . '</td><td>' . Html::escape((string) $product['unit_symbol']) . '</td><td><span class="status">' . Html::escape(Translator::instance()->translate('catalog.status.active')) . '</span></td><td>' .
+                ($canManage ? '<div class="actions"><a href="/catalog?edit=' . rawurlencode((string) $product['id']) . '">' . Html::escape(Translator::instance()->translate('catalog.action.edit')) . '</a><form method="post" action="/catalog/deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="product_id" value="' . Html::escape((string) $product['id']) . '"><button class="inline danger" type="submit">' . Html::escape(Translator::instance()->translate('catalog.action.deactivate')) . '</button></form></div>' : '—') .
                 '</td></tr>';
         }
-        if ($rows === '') { $rows = '<tr><td colspan="6">Nema aktivnih proizvoda.</td></tr>'; }
+        if ($rows === '') { $rows = '<tr><td colspan="6">' . Html::escape(Translator::instance()->translate('catalog.empty.active')) . '</td></tr>'; }
 
         $inactiveRows = '';
         foreach ($inactiveProducts as $product) {
-            $inactiveRows .= '<tr><td>' . Html::escape((string) ($product['sku'] ?? '—')) . '</td><td>' . Html::escape((string) $product['name']) . '</td><td>' . Html::escape((string) $product['unit_symbol']) . '</td><td><span class="status inactive">Neaktivan</span></td></tr>';
+            $inactiveRows .= '<tr><td>' . Html::escape((string) ($product['sku'] ?? '—')) . '</td><td>' . Html::escape((string) $product['name']) . '</td><td>' . Html::escape((string) $product['unit_symbol']) . '</td><td><span class="status inactive">' . Html::escape(Translator::instance()->translate('catalog.status.inactive')) . '</span></td></tr>';
         }
 
         $editForm = '';
         if ($canManage) {
-            $editForm = '<section class="panel"><h2>' . ($editing ? 'Izmena proizvoda' : 'Novi proizvod') . '</h2>
+            $editForm = '<section class="panel"><h2>' . ($editing ? Html::escape(Translator::instance()->translate('catalog.form.edit_title')) : Html::escape(Translator::instance()->translate('catalog.form.new_title'))) . '</h2>
                 <form method="post" action="/catalog/save" enctype="multipart/form-data">
                 <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
                 <input type="hidden" name="product_id" value="' . Html::escape((string) ($editing['id'] ?? '')) . '">
                 <div class="grid">
-                <div class="field"><label for="name">Naziv proizvoda</label><input id="name" name="name" maxlength="190" required value="' . Html::escape((string) ($editing['name'] ?? '')) . '"></div>
-                ' . (!$editing ? '<div class="field"><label for="sku">Šifra (ne menja se kasnije)</label><input id="sku" name="sku" maxlength="80"></div>' : '<div class="field"><label>Šifra</label><input value="' . Html::escape((string) ($editing['sku'] ?? '')) . '" disabled></div>') . '
-                <div class="field"><label for="category_id">Kategorija</label><select id="category_id" name="category_id">' . $options . '</select></div>
-                <div class="field"><label for="unit_id">Osnovna jedinica mere</label><select id="unit_id" name="unit_id" required>' . $unitOptions . '</select></div>
-                <div class="field"><label for="barcode">Barkod</label><input id="barcode" name="barcode" maxlength="80" value="' . Html::escape((string) ($editing['barcode'] ?? '')) . '"></div>
+                <div class="field"><label for="name">' . Html::escape(Translator::instance()->translate('catalog.form.name')) . '</label><input id="name" name="name" maxlength="190" required value="' . Html::escape((string) ($editing['name'] ?? '')) . '"></div>
+                ' . (!$editing ? '<div class="field"><label for="sku">' . Html::escape(Translator::instance()->translate('catalog.form.sku_new')) . '</label><input id="sku" name="sku" maxlength="80"></div>' : '<div class="field"><label>' . Html::escape(Translator::instance()->translate('catalog.form.sku')) . '</label><input value="' . Html::escape((string) ($editing['sku'] ?? '')) . '" disabled></div>') . '
+                <div class="field"><label for="category_id">' . Html::escape(Translator::instance()->translate('catalog.form.category')) . '</label><select id="category_id" name="category_id">' . $options . '</select></div>
+                <div class="field"><label for="unit_id">' . Html::escape(Translator::instance()->translate('catalog.form.unit')) . '</label><select id="unit_id" name="unit_id" required>' . $unitOptions . '</select></div>
+                <div class="field"><label for="barcode">' . Html::escape(Translator::instance()->translate('catalog.form.barcode')) . '</label><input id="barcode" name="barcode" maxlength="80" value="' . Html::escape((string) ($editing['barcode'] ?? '')) . '"></div>
                 </div>
-                <div class="field"><label for="description">Opis / napomena</label><input id="description" name="description" maxlength="500" value="' . Html::escape((string) ($editing['description'] ?? '')) . '"></div>
-                <div class="field"><label for="product_image">Fotografija proizvoda (JPEG, PNG ili WebP; do 5 MB)</label><input id="product_image" name="product_image" type="file" accept="image/jpeg,image/png,image/webp">' . (!empty($editing['image_path']) ? '<p class="muted">Postoji fotografija. <label><input type="checkbox" name="remove_image" value="1"> Ukloni postojeću fotografiju</label></p>' : '') . '</div>
-                <div class="field"><label for="external_url">Eksterni link proizvoda</label><input id="external_url" name="external_url" type="url" maxlength="2048" placeholder="https://..." value="' . Html::escape((string) ($editing['external_url'] ?? '')) . '"></div>
-                <div class="actions"><button class="inline" type="submit">' . ($editing ? 'Sačuvaj izmene' : 'Dodaj proizvod') . '</button>' . ($editing ? '<a class="link" href="/catalog">Odustani</a>' : '') . '</div>
+                <div class="field"><label for="description">' . Html::escape(Translator::instance()->translate('catalog.form.description')) . '</label><input id="description" name="description" maxlength="500" value="' . Html::escape((string) ($editing['description'] ?? '')) . '"></div>
+                <div class="field"><label for="product_image">' . Html::escape(Translator::instance()->translate('catalog.form.image')) . '</label><input id="product_image" name="product_image" type="file" accept="image/jpeg,image/png,image/webp">' . (!empty($editing['image_path']) ? '<p class="muted">' . Html::escape(Translator::instance()->translate('catalog.form.image_exists')) . ' <label><input type="checkbox" name="remove_image" value="1"> ' . Html::escape(Translator::instance()->translate('catalog.form.remove_image')) . '</label></p>' : '') . '</div>
+                <div class="field"><label for="external_url">' . Html::escape(Translator::instance()->translate('catalog.form.external_url')) . '</label><input id="external_url" name="external_url" type="url" maxlength="2048" placeholder="https://..." value="' . Html::escape((string) ($editing['external_url'] ?? '')) . '"></div>
+                <div class="actions"><button class="inline" type="submit">' . ($editing ? Html::escape(Translator::instance()->translate('catalog.form.save')) : Html::escape(Translator::instance()->translate('catalog.form.add'))) . '</button>' . ($editing ? '<a class="link" href="/catalog">' . Html::escape(Translator::instance()->translate('catalog.form.cancel')) . '</a>' : '') . '</div>
                 </form></section>';
         }
 
@@ -1177,21 +1714,21 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             $aliases = $searchService->listAliases($membershipId, $organizationId, (string) $editing['id']);
             $aliasRows = '';
             foreach ($aliases as $alias) {
-                $aliasRows .= '<tr><td>' . Html::escape((string) $alias['alias']) . '</td><td><form method="post" action="/catalog/alias/delete"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="product_id" value="' . Html::escape((string) $editing['id']) . '"><input type="hidden" name="alias_id" value="' . Html::escape((string) $alias['id']) . '"><button class="inline danger" type="submit">Ukloni</button></form></td></tr>';
+                $aliasRows .= '<tr><td>' . Html::escape((string) $alias['alias']) . '</td><td><form method="post" action="/catalog/alias/delete"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="product_id" value="' . Html::escape((string) $editing['id']) . '"><input type="hidden" name="alias_id" value="' . Html::escape((string) $alias['id']) . '"><button class="inline danger" type="submit">' . Html::escape(Translator::instance()->translate('catalog.alias.remove')) . '</button></form></td></tr>';
             }
-            $aliasManager = '<section class="panel"><h2>Alternativni nazivi za pretragu</h2><p class="muted">Dodajte nazive dobavljača, skraćenice ili drugi način pisanja. Alijasi su vidljivi samo unutar ove organizacije.</p><form method="post" action="/catalog/alias/add" class="actions"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="product_id" value="' . Html::escape((string) $editing['id']) . '"><input name="alias" maxlength="190" placeholder="Alternativni naziv" required><button class="inline" type="submit">Dodaj alias</button></form><table><thead><tr><th>Alias</th><th>Akcija</th></tr></thead><tbody>' . ($aliasRows ?: '<tr><td colspan="2">Još nema alternativnih naziva.</td></tr>') . '</tbody></table></section>';
+            $aliasManager = '<section class="panel"><h2>' . Html::escape(Translator::instance()->translate('catalog.alias.title')) . '</h2><p class="muted">' . Html::escape(Translator::instance()->translate('catalog.alias.help')) . '</p><form method="post" action="/catalog/alias/add" class="actions"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="product_id" value="' . Html::escape((string) $editing['id']) . '"><input name="alias" maxlength="190" placeholder="' . Html::escape(Translator::instance()->translate('catalog.alias.placeholder')) . '" required><button class="inline" type="submit">' . Html::escape(Translator::instance()->translate('catalog.alias.add')) . '</button></form><table><thead><tr><th>' . Html::escape(Translator::instance()->translate('catalog.alias.table.alias')) . '</th><th>' . Html::escape(Translator::instance()->translate('catalog.alias.table.action')) . '</th></tr></thead><tbody>' . ($aliasRows ?: '<tr><td colspan="2">' . Html::escape(Translator::instance()->translate('catalog.alias.empty')) . '</td></tr>') . '</tbody></table></section>';
         }
 
         $notice = '';
-        if (isset($_GET['saved'])) { $notice = '<p class="notice">Promene su sačuvane.</p>'; }
-        if (isset($_GET['deactivated'])) { $notice = '<p class="notice">Proizvod je deaktiviran. Istorija je sačuvana.</p>'; }
-        if (isset($_GET['alias_saved'])) { $notice = '<p class="notice">Alternativni naziv je sačuvan.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['saved'])) { $notice = '<p class="notice">' . Html::escape(Translator::instance()->translate('catalog.notice.saved')) . '</p>'; }
+        if (isset($_GET['deactivated'])) { $notice = '<p class="notice">' . Html::escape(Translator::instance()->translate('catalog.notice.deactivated')) . '</p>'; }
+        if (isset($_GET['alias_saved'])) { $notice = '<p class="notice">' . Html::escape(Translator::instance()->translate('catalog.alias.notice.saved')) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
 
-        $content = '<div class="toolbar"><div><h2>Šifarnik proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a> · <form method="post" action="/logout" style="display:inline"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">Odjava</button></form></div></div>' . $notice . $editForm . $aliasManager .
-            '<section class="panel"><div class="toolbar"><h2>Aktivni proizvodi (' . count($allProducts) . ')</h2><form method="get" action="/catalog" class="actions"><input name="q" placeholder="Pretraga: šifra, naziv, kategorija, barkod" value="' . Html::escape($search) . '" style="min-width:280px"><button class="inline secondary" type="submit">Pretraži</button>' . ($search !== '' ? '<a class="link" href="/catalog">Poništi</a>' : '') . '</form></div><table><thead><tr><th>Šifra</th><th>Proizvod</th><th>Kategorija</th><th>JM</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . $rows . '</tbody></table></section>' .
-            '<section class="panel"><h2>Neaktivni proizvodi (' . count($inactiveProducts) . ')</h2><table><thead><tr><th>Šifra</th><th>Proizvod</th><th>JM</th><th>Status</th></tr></thead><tbody>' . ($inactiveRows ?: '<tr><td colspan="4">Nema neaktivnih proizvoda.</td></tr>') . '</tbody></table></section>';
-        renderPage('Šifarnik proizvoda', $content, true);
+        $content = '<div class="toolbar"><div><h2>' . Html::escape(Translator::instance()->translate('catalog.title')) . '</h2><p>' . Html::escape(Translator::instance()->translate('common.organization')) . ': <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">' . Html::escape(Translator::instance()->translate('common.dashboard')) . '</a> · <form method="post" action="/logout" style="display:inline"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">' . Html::escape(Translator::instance()->translate('catalog.logout')) . '</button></form></div></div>' . $notice . $editForm . $aliasManager .
+            '<section class="panel"><div class="toolbar"><h2>' . Html::escape(Translator::instance()->translate('catalog.section.active')) . ' (' . count($allProducts) . ')</h2><form method="get" action="/catalog" class="actions"><input name="q" placeholder="' . Html::escape(Translator::instance()->translate('catalog.search.placeholder')) . '" value="' . Html::escape($search) . '" style="min-width:280px"><button class="inline secondary" type="submit">' . Html::escape(Translator::instance()->translate('catalog.search.submit')) . '</button>' . ($search !== '' ? '<a class="link" href="/catalog">' . Html::escape(Translator::instance()->translate('catalog.search.clear')) . '</a>' : '') . '</form></div><table><thead><tr><th>' . Html::escape(Translator::instance()->translate('catalog.table.sku')) . '</th><th>' . Html::escape(Translator::instance()->translate('catalog.table.product')) . '</th><th>' . Html::escape(Translator::instance()->translate('catalog.table.category')) . '</th><th>' . Html::escape(Translator::instance()->translate('catalog.table.unit')) . '</th><th>' . Html::escape(Translator::instance()->translate('common.status')) . '</th><th>' . Html::escape(Translator::instance()->translate('common.actions')) . '</th></tr></thead><tbody>' . $rows . '</tbody></table></section>' .
+            '<section class="panel"><h2>' . Html::escape(Translator::instance()->translate('catalog.section.inactive')) . ' (' . count($inactiveProducts) . ')</h2><table><thead><tr><th>' . Html::escape(Translator::instance()->translate('catalog.table.sku')) . '</th><th>' . Html::escape(Translator::instance()->translate('catalog.table.product')) . '</th><th>' . Html::escape(Translator::instance()->translate('catalog.table.unit')) . '</th><th>' . Html::escape(Translator::instance()->translate('common.status')) . '</th></tr></thead><tbody>' . ($inactiveRows ?: '<tr><td colspan="4">' . Html::escape(Translator::instance()->translate('catalog.empty.inactive')) . '</td></tr>') . '</tbody></table></section>';
+        renderPage(Translator::instance()->translate('catalog.title'), $content, true);
     }
 }
 
@@ -1217,40 +1754,40 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
     $organizationId = (string) $activeMembership['organization_id'];
     if (!Authorization::allows($membershipId, $organizationId, 'purchase_order.manage')) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled porudžbenica.</p>');
+        renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
     }
 
     if ($path === '/purchase-orders/cancel' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
             $purchaseOrderId = trim((string) ($_POST['purchase_order_id'] ?? ''));
             if ($purchaseOrderId === '') {
-                throw new RuntimeException('Nedostaje identifikator porudžbenice.');
+                throw new CodedRuntimeException('purchase_order.error.id_required', 'Nedostaje identifikator porudžbenice.');
             }
             (new PurchaseOrderService())->cancel($membershipId, $organizationId, $purchaseOrderId);
             redirectTo('/purchase-orders?cancelled=1');
         } catch (Throwable $exception) {
-            redirectTo('/purchase-orders?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/purchase-orders?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
     if ($path === '/purchase-orders/mark-ordered' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
             $purchaseOrderId = trim((string) ($_POST['purchase_order_id'] ?? ''));
             if ($purchaseOrderId === '') {
-                throw new RuntimeException('Nedostaje identifikator porudžbenice.');
+                throw new CodedRuntimeException('purchase_order.error.id_required', 'Nedostaje identifikator porudžbenice.');
             }
             (new PurchaseOrderService())->markOrdered($membershipId, $organizationId, $purchaseOrderId);
             redirectTo('/purchase-orders?ordered=1');
         } catch (Throwable $exception) {
-            redirectTo('/purchase-orders?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/purchase-orders?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1259,14 +1796,14 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
             $orders = (new PurchaseOrderService())->listVisible($membershipId, $organizationId);
         } catch (Throwable $exception) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">Nije moguće učitati porudžbenice.</p>');
+            renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
         }
         $statusLabels = [
-            'draft' => 'Nacrt',
-            'ordered' => 'Poručeno · čeka isporuku',
-            'partially_received' => 'Delimično primljeno',
-            'received' => 'Primljeno',
-            'cancelled' => 'Otkazano',
+            'draft' => Translator::instance()->translate('po.status.draft'),
+            'ordered' => Translator::instance()->translate('po.status.ordered'),
+            'partially_received' => Translator::instance()->translate('po.status.partial'),
+            'received' => Translator::instance()->translate('po.status.received'),
+            'cancelled' => Translator::instance()->translate('po.status.cancelled'),
         ];
         $cards = '';
         foreach ($orders as $order) {
@@ -1274,50 +1811,48 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
             foreach ($order['items'] as $item) {
                 $allocations = '';
                 foreach ($item['allocations'] as $allocation) {
-                    $allocations .= '<div class="muted">' . Html::escape((string) $allocation['location_name']) .
-                        ' · ' . Html::escape((string) $allocation['quantity']) . ' ' .
-                        Html::escape((string) $item['unit_symbol']) . ' · ' .
-                        Html::escape((string) $allocation['request_number']) . '</div>';
+                    $allocations .= '<div class="muted">' . '<span data-i18n-raw>' . Html::escape((string) $allocation['location_name']) . ' · ' . Html::escape((string) $allocation['quantity']) . ' ' . Html::escape((string) $item['unit_symbol']) . ' · ' . Html::escape((string) $allocation['request_number']) . '</span>' . '</div>';
                 }
                 $lineTotal = $item['unit_price'] === null ? '—' :
                     Html::escape(number_format((float) $item['quantity'] * (float) $item['unit_price'], 2, ',', '.')) .
                     ' ' . Html::escape((string) $order['currency']);
-                $lines .= '<tr><td><strong>' . Html::escape((string) $item['product_name']) .
-                    '</strong><div class="muted">' . Html::escape((string) ($item['sku'] ?? '')) . '</div></td><td>' .
+                $lines .= '<tr><td><strong>' . '<span data-i18n-raw>' . Html::escape((string) $item['product_name']) . '</span>' .
+                    '</strong><div class="muted" data-i18n-raw>' . Html::escape((string) ($item['sku'] ?? '')) . '</div></td><td>' .
                     Html::escape((string) $item['quantity']) . ' ' . Html::escape((string) $item['unit_symbol']) .
                     '</td><td>' . $lineTotal . '</td><td>' . $allocations . '</td></tr>';
             }
             $status = (string) $order['status'];
             $action = '';
             if ($status === 'draft') {
-                $action = '<form method="post" action="/purchase-orders/mark-ordered" onsubmit="return confirm(\'Potvrdite da je porudžbenica poslata dobavljaču. Ova akcija menja status povezanih trebovanja.\')">' .
+                $action = '<form method="post" action="/purchase-orders/mark-ordered" data-confirm="' . Html::escape(Translator::instance()->translate('po.confirm.send')) . '">' .
                     '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
                     '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
                     '<button class="inline" type="submit">Potvrdi slanje dobavljaču</button></form>';
             }
             if (in_array($status, ['draft', 'ordered'], true)
                 && (new PurchaseOrderService())->canCancel($membershipId, $organizationId, (string) $order['id'])) {
-                $action .= '<form method="post" action="/purchase-orders/cancel" onsubmit="return confirm(\'Otkazati porudžbenicu? Oslobođene količine biće vraćene u raspoloživo trebovanje.\')">' .
+                $action .= '<form method="post" action="/purchase-orders/cancel" data-confirm="' . Html::escape(Translator::instance()->translate('po.confirm.cancel')) . '">' .
                     '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
                     '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
                     '<button class="inline danger" type="submit">Otkaži porudžbenicu</button></form>';
             }
             $cards .= '<section class="panel"><div class="toolbar"><div><h2>' .
-                Html::escape((string) $order['order_number']) . ' · ' . Html::escape((string) $order['supplier_name']) .
+                '<span data-i18n-raw>' . Html::escape((string) $order['order_number']) . ' · ' . Html::escape((string) $order['supplier_name']) . '</span>' .
                 '</h2><div class="muted">Kreirano: ' . Html::escape((string) $order['created_at']) .
                 ' · Poslato: ' . Html::escape((string) ($order['ordered_at'] ?? '—')) .
                 '</div></div><div><span class="status">' .
                 Html::escape($statusLabels[$status] ?? $status) . '</span></div></div>' .
-                ($order['note'] ? '<p>' . Html::escape((string) $order['note']) . '</p>' : '') .
+                ($order['note'] ? '<p data-i18n-raw>' . Html::escape((string) $order['note']) . '</p>' : '') .
                 '<table><thead><tr><th>Proizvod</th><th>Količina</th><th>Vrednost</th><th>Raspodela po objektima / trebovanjima</th></tr></thead><tbody>' .
                 $lines . '</tbody></table><div class="actions">' . $action . '</div></section>';
         }
         $notice = isset($_GET['ordered']) ? '<p class="notice">Slanje porudžbenice je evidentirano. Povezana trebovanja su ažurirana.</p>' : '';
         if (isset($_GET['cancelled'])) { $notice = '<p class="notice">Porudžbenica je otkazana. Raspoložive količine su oslobođene.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Porudžbenice</h2><p>Pregled nacrta, poslatih i primljenih porudžbenica.</p></div><div><a href="/deliveries">Prijem robe</a> · <a href="/purchase-orders">Porudžbenice</a> · <a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . ($cards !== '' ? $cards : '<section class="panel">Nema porudžbenica za lokacije kojima imate pristup.</section>');
-        renderPage('Porudžbenice', $content, true);
+        $content = translateUiMarkup($content);
+        renderPage(Translator::instance()->translate('po.title'), $content, true);
     }
 }
 
@@ -1340,11 +1875,11 @@ if (in_array($path, ['/deliveries/confirm', '/deliveries/stock-entered'], true))
     $organizationId = (string) $activeMembership['organization_id'];
     if (!Authorization::allows($membershipId, $organizationId, 'delivery.confirm')) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za potvrdu otpremnica.</p>');
+        renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
     }
     if (!Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
     }
     try {
         $service = new \Procura\Receiving\DeliveryConfirmationService();
@@ -1365,7 +1900,7 @@ if (in_array($path, ['/deliveries/confirm', '/deliveries/stock-entered'], true))
         );
         redirectTo('/deliveries?stock_entered=1');
     } catch (Throwable $exception) {
-        redirectTo('/deliveries?error=' . rawurlencode($exception->getMessage()));
+        redirectTo('/deliveries?error=' . rawurlencode(ErrorPresenter::code($exception)));
     }
 }
 
@@ -1393,7 +1928,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
     $canConfirm = Authorization::allows($membershipId, $organizationId, 'delivery.confirm');
     if (!$canReceive && !$canConfirm) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za prijem ili potvrdu robe.</p>');
+        renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
     }
 
     $db = Database::connection();
@@ -1407,10 +1942,10 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
     $receivingLocations = $locationQuery->fetchAll(PDO::FETCH_ASSOC);
 
     if ($path === '/deliveries/receive' && $method === 'POST') {
-        if (!$canReceive) { http_response_code(403); renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za prijem robe.</p>'); }
+        if (!$canReceive) { http_response_code(403); renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>'); }
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
             $poId = trim((string) ($_POST['purchase_order_id'] ?? ''));
@@ -1420,14 +1955,14 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
             $allocationInputs = $_POST['allocation'] ?? [];
             if ($poId === '' || $locationId === '' || !is_array($selected) || !is_array($quantities)
                 || !is_array($allocationInputs) || $selected === [] || count($selected) > 100) {
-                throw new RuntimeException('Izaberite porudžbenicu, mesto prijema i najmanje jednu stavku.');
+                throw new CodedRuntimeException('delivery.error.form_required', 'Izaberite porudžbenicu, mesto prijema i najmanje jednu stavku.');
             }
             $receivable = (new DeliveryService())->listReceivable($membershipId, $organizationId);
             $order = null;
             foreach ($receivable as $candidate) {
                 if (hash_equals((string) $candidate['id'], $poId)) { $order = $candidate; break; }
             }
-            if ($order === null) { throw new RuntimeException('Porudžbenica nije dostupna za prijem.'); }
+            if ($order === null) { throw new CodedRuntimeException('delivery.error.order_not_found', 'Porudžbenica nije dostupna za prijem.'); }
             $byItem = [];
             foreach ($order['items'] as $line) { $byItem[(string) $line['id']] = $line; }
             $items = [];
@@ -1435,7 +1970,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
             foreach ($selected as $rawItemId) {
                 $itemId = trim((string) $rawItemId);
                 if ($itemId === '' || isset($seen[$itemId]) || !isset($byItem[$itemId])) {
-                    throw new RuntimeException('Izabrana stavka nije validna ili je ponovljena.');
+                    throw new CodedRuntimeException('delivery.error.line_invalid', 'Izabrana stavka nije validna ili je ponovljena.');
                 }
                 $seen[$itemId] = true;
                 $line = $byItem[$itemId];
@@ -1466,7 +2001,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
             redirectTo('/deliveries?received=' . rawurlencode((string) ($result['delivery_number'] ?? $result['delivery_id'])) .
                 '&status=' . rawurlencode((string) $result['purchase_order_status']));
         } catch (Throwable $exception) {
-            redirectTo('/deliveries?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/deliveries?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1477,12 +2012,12 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
                 $orders = (new DeliveryService())->listReceivable($membershipId, $organizationId);
             } catch (Throwable $exception) {
                 http_response_code(403);
-                renderPage('Nedozvoljen pristup', '<p class="error">Nije moguće učitati porudžbenice za prijem.</p>');
+                renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
             }
         }
-        $locationOptions = '<option value="">Izaberite mesto prijema</option>';
+        $locationOptions = '<option value="">' . Html::escape(Translator::instance()->translate('delivery.location.choose')) . '</option>';
         foreach ($receivingLocations as $location) {
-            $locationOptions .= '<option value="' . Html::escape((string) $location['id']) . '">' .
+            $locationOptions .= '<option data-i18n-raw value="' . Html::escape((string) $location['id']) . '">' .
                 Html::escape((string) $location['name']) . '</option>';
         }
         $orderCards = '';
@@ -1494,15 +2029,13 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
                 foreach ($line['allocations'] as $allocation) {
                     if (!Decimal::isPositive((string) $allocation['remaining_quantity'])) { continue; }
                     $reqId = (string) $allocation['requisition_item_id'];
-                    $allocationInputs .= '<div class="field"><label>' . Html::escape((string) $allocation['location_name']) .
-                        ' · ' . Html::escape((string) $allocation['request_number']) . ' · preostalo ' .
-                        Html::escape((string) $allocation['remaining_quantity']) . ' ' . Html::escape((string) $line['unit_symbol']) .
+                    $allocationInputs .= '<div class="field"><label>' . '<span data-i18n-raw>' . Html::escape((string) $allocation['location_name']) . ' · ' . Html::escape((string) $allocation['request_number']) . '</span> · preostalo <span data-i18n-raw>' . Html::escape((string) $allocation['remaining_quantity']) . ' ' . Html::escape((string) $line['unit_symbol']) . '</span>' .
                         '</label><input type="number" min="0" max="' . Html::escape((string) $allocation['remaining_quantity']) .
                         '" step="0.0001" name="allocation[' . Html::escape((string) $line['id']) . '][' . Html::escape($reqId) .
                         ']" value="' . Html::escape((string) $allocation['remaining_quantity']) . '"></div>';
                 }
                 $rows .= '<tr><td><input type="checkbox" name="item_id[]" value="' . Html::escape((string) $line['id']) .
-                    '" checked></td><td><strong>' . Html::escape((string) $line['product_name']) . '</strong><div class="muted">' .
+                    '" checked></td><td><strong>' . '<span data-i18n-raw>' . Html::escape((string) $line['product_name']) . '</span></strong><div class="muted" data-i18n-raw>' .
                     Html::escape((string) ($line['sku'] ?? '')) . '</div></td><td>' .
                     Html::escape((string) $line['quantity']) . ' ' . Html::escape((string) $line['unit_symbol']) .
                     '</td><td>' . Html::escape((string) $line['already_received']) . ' ' . Html::escape((string) $line['unit_symbol']) .
@@ -1513,8 +2046,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
                     ']" maxlength="500" placeholder="Manjak, oštećenje..."></td></tr>';
             }
             if ($rows === '') { continue; }
-            $orderCards .= '<section class="panel"><h2>' . Html::escape((string) $order['order_number']) .
-                ' · ' . Html::escape((string) $order['supplier_name']) . '</h2><p class="muted">Status: ' .
+            $orderCards .= '<section class="panel"><h2>' . '<span data-i18n-raw>' . Html::escape((string) $order['order_number']) . ' · ' . Html::escape((string) $order['supplier_name']) . '</span></h2><p class="muted">Status: ' .
                 Html::escape((string) $order['status']) . '</p><form method="post" action="/deliveries/receive">' .
                 '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
                 '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
@@ -1551,11 +2083,10 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
             foreach ($openQuery->fetchAll(PDO::FETCH_ASSOC) as $delivery) {
                 $deliveryLabel = Html::escape((string) ($delivery['delivery_number'] ?: $delivery['id']));
                 $heading = '<strong>Otpremnica ' . $deliveryLabel . '</strong> · ' .
-                    Html::escape((string) $delivery['supplier_name']) . ' · ' .
-                    Html::escape((string) $delivery['location_name']) .
-                    '<div class="muted">Porudžbenica ' . Html::escape((string) $delivery['order_number']) .
-                    ' · Prijem ' . Html::escape((string) $delivery['received_at']) .
-                    ' · Kanal obaveštavanja: ' . Html::escape((string) $delivery['delivery_communication_channel']) . '</div>';
+                    '<span data-i18n-raw>' . Html::escape((string) $delivery['supplier_name']) . ' · ' . Html::escape((string) $delivery['location_name']) . '</span>' .
+                    '<div class="muted">Porudžbenica <span data-i18n-raw>' . Html::escape((string) $delivery['order_number']) . '</span>' .
+                    ' · Prijem <span data-i18n-raw>' . Html::escape((string) $delivery['received_at']) . '</span>' .
+                    ' · Kanal obaveštavanja: <span data-i18n-raw>' . Html::escape((string) $delivery['delivery_communication_channel']) . '</span></div>';
                 if ($delivery['confirmed_at'] === null) {
                     $confirmationCards .= '<section class="panel">' . $heading .
                         '<form method="post" action="/deliveries/confirm">' .
@@ -1580,11 +2111,12 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
             ' je evidentiran. Status porudžbenice: ' . Html::escape((string) ($_GET['status'] ?? '')) . '.</p>' : '';
         if (isset($_GET['confirmed'])) { $notice = '<p class="notice">Potvrda otpremnice je evidentirana.</p>'; }
         if (isset($_GET['stock_entered'])) { $notice = '<p class="notice">Robni unos je potvrđen.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Prijem robe</h2><p>Evidentiranje otpremnica i raspodele primljene robe po objektima.</p></div><div><a href="/purchase-orders">Porudžbenice</a> · <a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . ($canConfirm ? '<h2>Potvrda otpremnica / robni unos</h2>' . ($confirmationCards !== '' ? $confirmationCards : '<section class="panel">Nema otpremnica koje čekaju potvrdu ili završetak robnog unosa.</section>') : '') .
             ($canReceive ? ($orderCards !== '' ? $orderCards : '<section class="panel">Nema porudžbenica sa količinom koja čeka prijem.</section>') : '');
-        renderPage('Prijem robe', $content, true);
+        $content = translateUiMarkup($content);
+        renderPage(Translator::instance()->translate('delivery.title'), $content, true);
     }
 }
 
@@ -1611,13 +2143,13 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
     $organizationId = (string) $activeMembership['organization_id'];
     if (!Authorization::allows($membershipId, $organizationId, 'purchase_order.manage')) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za kreiranje porudžbenica.</p>');
+        renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
     }
 
     if ($path === '/purchase-orders/create' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
             $supplierId = trim((string) ($_POST['supplier_id'] ?? ''));
@@ -1625,7 +2157,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
             $quantities = $_POST['quantity'] ?? [];
             if ($supplierId === '' || !is_array($itemIds) || !is_array($quantities)
                 || count($itemIds) > 100 || $itemIds === []) {
-                throw new RuntimeException('Izaberite dobavljača i najmanje jednu stavku.');
+                throw new CodedRuntimeException('purchase_order.error.form_required', 'Izaberite dobavljača i najmanje jednu stavku.');
             }
             $worklist = (new RequisitionService())->listProcurementWorklist($membershipId, $organizationId);
             $byId = [];
@@ -1639,17 +2171,17 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
             foreach ($itemIds as $index => $rawId) {
                 $itemId = trim((string) $rawId);
                 if ($itemId === '' || isset($seen[$itemId]) || !isset($byId[$itemId])) {
-                    throw new RuntimeException('Izabrana stavka nije dostupna ili je ponovljena. Osvežite pregled.');
+                    throw new CodedRuntimeException('purchase_order.error.item_unavailable', 'Izabrana stavka nije dostupna ili je ponovljena. Osvežite pregled.');
                 }
                 $seen[$itemId] = true;
                 $row = $byId[$itemId];
                 if (!in_array($row['status'], ['requested', 'ordered_pending_delivery'], true)) {
-                    throw new RuntimeException('Stavka na čekanju ne može biti poručena.');
+                    throw new CodedRuntimeException('purchase_order.error.on_hold', 'Stavka na čekanju ne može biti poručena.');
                 }
                 $qty = trim((string) ($quantities[$itemId] ?? ''));
                 $qty = $normalizeQuantity($qty);
                 if (!Decimal::isPositive($qty) || Decimal::compare($qty, (string) $row['remaining_quantity']) > 0) {
-                    throw new RuntimeException('Količina prelazi preostalu količinu za stavku: ' . (string) $row['product_name']);
+                    throw new CodedRuntimeException('purchase_order.error.allocation_exceeded', 'Količina prelazi preostalu količinu za stavku: ' . (string) $row['product_name']);
                 }
                 $key = (string) $row['product_id'] . ':' . (string) $row['unit_id'];
                 if (!isset($groups[$key])) {
@@ -1681,7 +2213,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
             );
             redirectTo('/purchase-orders/new?created=' . rawurlencode($created['order_number']));
         } catch (Throwable $exception) {
-            redirectTo('/purchase-orders/new?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/purchase-orders/new?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1691,28 +2223,28 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
             $worklist = (new RequisitionService())->listProcurementWorklist($membershipId, $organizationId);
         } catch (Throwable $exception) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">Nije moguće učitati dobavljače ili potrebe za nabavku.</p>');
+            renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
         }
         $supplierOptions = '<option value="">Izaberite dobavljača</option>';
         foreach ($suppliers as $supplier) {
-            $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '">' .
+            $supplierOptions .= '<option data-i18n-raw value="' . Html::escape((string) $supplier['id']) . '">' .
                 Html::escape((string) $supplier['name']) . ' (' . Html::escape((string) $supplier['currency']) . ')</option>';
         }
         $rows = '';
         foreach ($worklist as $row) {
             $remaining = (string) $row['remaining_quantity'];
             if (!in_array($row['status'], ['requested', 'ordered_pending_delivery'], true) || !Decimal::isPositive($remaining)) { continue; }
-            $status = $row['status'] === 'requested' ? 'Za poručivanje' : 'Delimično raspoređeno / čeka isporuku';
+            $status = $row['status'] === 'requested' ? Translator::instance()->translate('po.new.status.requested') : Translator::instance()->translate('po.new.status.partial');
             $rows .= '<tr><td><input type="checkbox" name="item_id[]" value="' . Html::escape((string) $row['item_id']) . '" aria-label="Izaberi ' . Html::escape((string) $row['product_name']) . '"></td><td><strong>' .
-                Html::escape((string) $row['product_name']) . '</strong><div class="muted">' . Html::escape((string) ($row['sku'] ?? '')) . '</div></td><td>' .
-                Html::escape((string) $row['location_name']) . '</td><td>' . Html::escape((string) $row['request_number']) . '</td><td>' .
+                '<span data-i18n-raw>' . Html::escape((string) $row['product_name']) . '</span></strong><div class="muted" data-i18n-raw>' . Html::escape((string) ($row['sku'] ?? '')) . '</div></td><td>' .
+                '<span data-i18n-raw>' . Html::escape((string) $row['location_name']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $row['request_number']) . '</span>' . '</td><td>' .
                 Html::escape(Decimal::formatLocalized((string) $row['requested_quantity'])) . ' ' . Html::escape((string) $row['unit_symbol']) . '</td><td>' .
                 Html::escape($remaining) . ' ' . Html::escape((string) $row['unit_symbol']) . '</td><td><input name="quantity[' . Html::escape((string) $row['item_id']) . ']" type="number" min="0.0001" max="' . Html::escape($remaining) . '" step="0.0001" value="' . Html::escape($remaining) . '" required></td><td>' .
-                Html::escape($status) . '</td><td>' . Html::escape((string) ($row['selected_supplier_name'] ?? '—')) . '</td></tr>';
+                Html::escape($status) . '</td><td>' . '<span data-i18n-raw>' . Html::escape((string) ($row['selected_supplier_name'] ?? '—')) . '</span></td></tr>';
         }
         $notice = '';
         if (isset($_GET['created'])) { $notice = '<p class="notice">Nacrt porudžbenice ' . Html::escape((string) $_GET['created']) . ' je kreiran. Potrebe još nisu označene kao poručene.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Nova porudžbenica</h2><p>Izaberite dobavljača i stavke koje želite da objedinite u jednu porudžbenicu.</p></div><div><a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . '<section class="panel"><form method="post" action="/purchase-orders/create"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
             '<div class="grid"><div class="field"><label for="supplier_id">Dobavljač</label><select id="supplier_id" name="supplier_id" required>' . $supplierOptions . '</select></div>' .
@@ -1721,7 +2253,8 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
             '<table><thead><tr><th>Izbor</th><th>Proizvod</th><th>Objekat</th><th>Trebovanje</th><th>Traženo</th><th>Preostalo</th><th>Za poručivanje</th><th>Status</th><th>Predloženi dobavljač</th></tr></thead><tbody>' .
             ($rows !== '' ? $rows : '<tr><td colspan="9">Nema otvorenih stavki sa preostalom količinom.</td></tr>') . '</tbody></table>' .
             '<div class="actions"><button class="inline" type="submit"' . ($rows === '' || $suppliers === [] ? ' disabled' : '') . '>Kreiraj nacrt porudžbenice</button><a href="/procurement">Odustani</a></div></form></section>';
-        renderPage('Nova porudžbenica', $content, true);
+        $content = translateUiMarkup($content);
+        renderPage(Translator::instance()->translate('po.new.title'), $content, true);
     }
 }
 
@@ -1749,13 +2282,13 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
     if ($path === '/procurement/status' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
             $itemId = trim((string) ($_POST['item_id'] ?? ''));
             $action = trim((string) ($_POST['action'] ?? ''));
             if ($itemId === '') {
-                throw new RuntimeException('Nedostaje stavka trebovanja.');
+                throw new CodedRuntimeException('requisition.error.item_required', 'Nedostaje stavka trebovanja.');
             }
             $service = new RequisitionService();
             if ($action === 'hold') {
@@ -1764,11 +2297,11 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
             } elseif ($action === 'release') {
                 $service->releaseHold($membershipId, $organizationId, $itemId);
             } else {
-                throw new RuntimeException('Nepoznata promena statusa.');
+                throw new CodedRuntimeException('requisition.error.status_invalid', 'Nepoznata promena statusa.');
             }
             redirectTo('/procurement?updated=1');
         } catch (Throwable $exception) {
-            redirectTo('/procurement?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/procurement?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1776,7 +2309,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
         $worklist = (new RequisitionService())->listProcurementWorklist($membershipId, $organizationId);
     } catch (Throwable $exception) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za nabavni pregled ili vam nisu dodeljene lokacije.</p><p><a href="/app">Kontrolna tabla</a></p>');
+        renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p><p><a href="/app">' . Html::escape(Translator::instance()->translate('common.back')) . '</a></p>');
     }
 
     if ($path === '/procurement/export' && $method === 'GET') {
@@ -1796,7 +2329,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
                     'sku' => (string) ($row['sku'] ?? ''),
                     'unit' => (string) $row['unit_symbol'],
                     'quantity' => '0.0000',
-                    'supplier' => (string) ($row['selected_supplier_name'] ?? ((string) ($row['supplier_selection_source'] ?? '') === 'ambiguous' ? 'Više povezanih dobavljača — potreban izbor' : 'Dobavljač nije povezan')),
+                    'supplier' => (string) ($row['selected_supplier_name'] ?? ((string) ($row['supplier_selection_source'] ?? '') === 'ambiguous' ? Translator::instance()->translate('procurement.supplier.ambiguous') : Translator::instance()->translate('procurement.supplier.not_linked'))),
                     'status' => (string) $row['status'],
                     'requests' => [],
                 ];
@@ -1811,16 +2344,15 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
         foreach ($byLocation as $location) {
             $rows = '';
             foreach ($location['rows'] as $line) {
-                $rows .= '<tr><td><strong>' . Html::escape($line['name']) . '</strong><div class="muted">' .
-                    Html::escape($line['sku']) . '</div></td><td>' .
-                    Html::escape(Decimal::formatLocalized($line['quantity'])) . ' ' . Html::escape($line['unit']) .
-                    '</td><td>' . Html::escape($line['supplier']) . '</td><td>' .
-                    Html::escape(implode(', ', array_unique($line['requests']))) . '</td><td>' .
-                    Html::escape($line['status'] === 'ordered_pending_delivery' ? 'Poručeno delimično · ostatak za nabavku' : 'Za poručivanje') . '</td></tr>';
+                $statusText = $line['status'] === 'ordered_pending_delivery'
+                    ? Translator::instance()->translate('procurement.export.status.partial')
+                    : Translator::instance()->translate('procurement.export.status.requested');
+                $rows .= '<tr><td><strong><span data-i18n-raw>' . Html::escape($line['name']) . '</span></strong><div class="muted" data-i18n-raw>' . Html::escape($line['sku']) . '</div></td><td>'
+                    . Html::escape(Decimal::formatLocalized($line['quantity'])) . ' <span data-i18n-raw>' . Html::escape($line['unit']) . '</span></td><td><span data-i18n-raw>' . Html::escape($line['supplier']) . '</span></td><td><span data-i18n-raw>' . Html::escape(implode(', ', array_unique($line['requests']))) . '</span></td><td>'
+                    . Html::escape($statusText) . '</td></tr>';
             }
-            $sections .= '<section class="panel export-location"><h2>' . Html::escape($location['name']) .
-                '</h2><table><thead><tr><th>Artikal</th><th>Količina</th><th>Dobavljač</th><th>Trebovanje</th><th>Status</th></tr></thead><tbody>' .
-                $rows . '</tbody></table></section>';
+            $sections .= '<section class="panel export-location"><h2><span data-i18n-raw>' . Html::escape($location['name']) . '</span></h2><table><thead><tr><th>Artikal</th><th>Količina</th><th>Dobavljač</th><th>Trebovanje</th><th>Status</th></tr></thead><tbody>'
+                . $rows . '</tbody></table></section>';
         }
         $exportContent = '<style>
             .export-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:22px}
@@ -1828,12 +2360,12 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
             .export-location h2{font-size:18px;margin:0 0 12px}
             .print-button{background:#17212b;color:#fff;border:0;border-radius:7px;padding:10px 16px;font-weight:700;cursor:pointer}
             @media print{body{background:#fff!important;padding:0!important}.page,.container,main{max-width:none!important;width:100%!important;padding:0!important}.panel{box-shadow:none!important;border:1px solid #d8dde3!important}.print-button,.screen-only{display:none!important}.export-location{break-inside:avoid}table{font-size:11px!important}}
-        </style><div class="export-head"><div><h1>Spisak za nabavku</h1><p class="muted">Be Well · Generisano ' .
-            Html::escape(date('d.m.Y. H:i')) . '</p><p class="muted">Lokacije su prikazane odvojeno. Količine nisu objedinjene između objekata.</p></div>' .
-            '<button class="print-button screen-only" type="button" onclick="window.print()">Štampaj / Sačuvaj kao PDF</button></div>' .
-            ($sections !== '' ? $sections : '<section class="panel">Nema stavki za izvoz.</section>') .
-            '<p class="muted screen-only"><a href="/procurement">Nazad na nabavni pregled</a></p>';
-        renderPage('Spisak za nabavku', $exportContent, true);
+        </style><div class="export-head"><div><h1>Spisak za nabavku</h1><p class="muted">Be Well · Generisano <span data-i18n-raw>' . Html::escape(date('d.m.Y. H:i')) . '</span></p><p class="muted">Lokacije su prikazane odvojeno. Količine nisu objedinjene između objekata.</p></div>'
+            . '<button class="print-button screen-only" type="button" data-action="print">Štampaj / Sačuvaj kao PDF</button></div>'
+            . ($sections !== '' ? $sections : '<section class="panel">Nema stavki za izvoz.</section>')
+            . '<p class="muted screen-only"><a href="/procurement">Nazad na nabavni pregled</a></p>';
+        $exportContent = translateUiMarkup($exportContent);
+        renderPage(Translator::instance()->translate('procurement.export.title'), $exportContent, true);
     }
 
     foreach ($worklist as &$row) {
@@ -1880,12 +2412,12 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
     }
 
     $labels = [
-        'requested' => 'Za poručivanje',
-        'draft' => 'U nacrtu porudžbenice',
-        'ordered_pending_delivery' => 'Poručeno · čeka isporuku',
-        'partially_received' => 'Delimično primljeno',
-        'received' => 'Primljeno',
-        'on_hold' => 'Na čekanju',
+        'requested' => Translator::instance()->translate('procurement.status.requested'),
+        'draft' => Translator::instance()->translate('procurement.status.draft'),
+        'ordered_pending_delivery' => Translator::instance()->translate('procurement.status.ordered'),
+        'partially_received' => Translator::instance()->translate('procurement.status.partial'),
+        'received' => Translator::instance()->translate('procurement.status.received'),
+        'on_hold' => Translator::instance()->translate('procurement.status.hold'),
     ];
     $requestedCount = count(array_filter($worklist, static fn(array $r): bool => $r['procurement_stage'] === 'requested'));
     $draftCount = count(array_filter($worklist, static fn(array $r): bool => $r['procurement_stage'] === 'draft'));
@@ -1898,14 +2430,14 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
         $product = $group['product'];
         $detailRows = '';
         foreach ($group['rows'] as $line) {
-            $detailRows .= '<tr><td>' . Html::escape((string) $line['location_name']) . '</td><td>' .
+            $detailRows .= '<tr><td>' . '<span data-i18n-raw>' . Html::escape((string) $line['location_name']) . '</span></td><td>' .
                 Html::escape(Decimal::formatLocalized((string) $line['requested_quantity'])) . ' ' . Html::escape((string) $line['unit_symbol']) .
-                '</td><td>' . Html::escape((string) $line['request_number']) . '<div class="muted">' . Html::escape((string) $line['requested_at']) . '</div></td><td><span class="status">' .
+                '</td><td>' . '<span data-i18n-raw>' . Html::escape((string) $line['request_number']) . '</span><div class="muted" data-i18n-raw>' . Html::escape((string) $line['requested_at']) . '</div></td><td><span class="status">' .
                 Html::escape($labels[(string) $line['procurement_stage']] ?? (string) $line['status']) . '</span>' .
                 ((string) $line['procurement_stage'] === 'on_hold' && trim((string) ($line['hold_note'] ?? '')) !== ''
-                    ? '<div class="muted">Razlog: ' . Html::escape((string) $line['hold_note']) . '</div>' : '') .
+                    ? '<div class="muted">Razlog: <span data-i18n-raw>' . Html::escape((string) $line['hold_note']) . '</span></div>' : '') .
                 '</td><td>' .
-                Html::escape((string) ($line['selected_supplier_name'] ?? ((string) ($line['supplier_selection_source'] ?? '') === 'ambiguous' ? 'Više povezanih dobavljača — potreban izbor' : 'Dobavljač nije povezan'))) . '</td><td>' .
+                '<span data-i18n-raw>' . Html::escape((string) ($line['selected_supplier_name'] ?? ((string) ($line['supplier_selection_source'] ?? '') === 'ambiguous' ? 'Više povezanih dobavljača — potreban izbor' : 'Dobavljač nije povezan'))) . '</span></td><td>' .
                 Html::escape(Decimal::formatLocalized((string) $line['draft_quantity'])) . ' / ' . Html::escape(Decimal::formatLocalized((string) $line['ordered_quantity'])) . ' / ' . Html::escape(Decimal::formatLocalized((string) $line['received_quantity'])) . ' ' .
                 Html::escape((string) $line['unit_symbol']) . '</td><td>';
             if ((string) $line['status'] === 'requested') {
@@ -1926,7 +2458,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
         }
         $total = (string) $group['total'];
         $cards .= '<section class="panel"><div class="toolbar"><div><strong>' .
-            Html::escape((string) $product['product_name']) . '</strong><div class="muted">' .
+            '<span data-i18n-raw>' . Html::escape((string) $product['product_name']) . '</span></strong><div class="muted" data-i18n-raw>' .
             Html::escape((string) ($product['sku'] ?? '')) . ' · ' . count($group['locations']) . ' lokacija · ' .
             count($group['rows']) . ' stavki</div></div><div><strong>' .
             Html::escape(Decimal::formatLocalized($total)) . ' ' .
@@ -1936,7 +2468,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
     }
 
     $statusOptions = [
-        'active' => 'Sve aktivne potrebe',
+        'active' => Translator::instance()->translate('procurement.status.all'),
         'requested' => 'Za poručivanje',
         'draft' => 'U nacrtu porudžbenice',
         'ordered_pending_delivery' => 'Poručeno – čeka isporuku',
@@ -1949,7 +2481,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
         $options .= '<option value="' . Html::escape($value) . '"' . ($statusFilter === $value ? ' selected' : '') . '>' . Html::escape($label) . '</option>';
     }
     $notice = isset($_GET['updated']) ? '<p class="notice">Status stavke je ažuriran.</p>' : '';
-    if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+    if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
     $activeCount = count(array_filter($worklist, static fn(array $r): bool => $r['procurement_stage'] !== 'received'));
     $content = $notice . '<div class="toolbar"><div><h2>Nabavni pregled</h2><p>Objedinjene potrebe svih lokacija kojima imate pristup.</p></div><div><a href="/purchase-orders">Porudžbenice</a> · <a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/procurement/export" target="_blank">Izvezi spisak za nabavku</a> · <a href="/app">Kontrolna tabla</a> · <a href="/requisitions">Trebovanja</a></div></div>' .
         '<div class="grid"><section class="panel"><strong>' . $activeCount . '</strong><div class="muted">Aktivne stavke</div></section>' .
@@ -1961,7 +2493,8 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
         '<section class="panel"><strong>' . $holdCount . '</strong><div class="muted">Na čekanju</div></section></div>' .
         '<section class="panel"><form method="get" action="/procurement" class="toolbar"><div class="field"><label for="q">Pretraga</label><input id="q" name="q" placeholder="Proizvod, šifra, objekat, trebovanje, dobavljač" value="' . Html::escape($search) . '"></div><div class="field"><label for="status">Status</label><select id="status" name="status">' . $options . '</select></div><button class="inline" type="submit">Filtriraj</button><a href="/procurement">Poništi</a></form></section>' .
         ($cards !== '' ? $cards : '<section class="panel"><p>Nema aktivnih potreba koje odgovaraju filterima.</p></section>');
-    renderPage('Nabavni pregled', $content, true);
+    $content = translateUiMarkup($content);
+    renderPage(Translator::instance()->translate('procurement.title'), $content, true);
 }
 
 // Requisition entry and location-scoped worklist.
@@ -1993,10 +2526,10 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
     if ($path === '/requisitions/create' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
-            if (!$canCreate) { throw new RuntimeException('Nemate dozvolu za kreiranje trebovanja.'); }
+            if (!$canCreate) { throw new CodedRuntimeException('common.error.forbidden', 'Nemate dozvolu za kreiranje trebovanja.'); }
             $locationId = trim((string) ($_POST['location_id'] ?? ''));
             $productIds = $_POST['product_id'] ?? [];
             $quantities = $_POST['quantity'] ?? [];
@@ -2005,7 +2538,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
             if (!is_array($productIds) || !is_array($quantities) || !is_array($unitIds) || !is_array($lineNotes)
                 || count($productIds) !== count($quantities) || count($productIds) !== count($unitIds)
                 || count($productIds) > 100) {
-                throw new RuntimeException('Proverite stavke trebovanja.');
+                throw new CodedRuntimeException('common.error.validation', 'Proverite stavke trebovanja.');
             }
             $lines = [];
             foreach ($productIds as $i => $productId) {
@@ -2023,14 +2556,14 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
             );
             redirectTo('/requisitions?created=' . rawurlencode($created['request_number']));
         } catch (Throwable $exception) {
-            redirectTo('/requisitions?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/requisitions?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
     if ($path === '/requisitions' && $method === 'GET') {
         if (!$canViewOwn && !$canViewLocation && !$canCreate) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za trebovanja.</p>');
+            renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
         }
 
         $locationQuery = $db->prepare(
@@ -2052,12 +2585,12 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
         $units = (new CatalogService())->listUnits();
         $unitOptions = '';
         foreach ($units as $unit) {
-            $unitOptions .= '<option value="' . Html::escape((string) $unit['id']) . '">' .
+            $unitOptions .= '<option data-i18n-raw value="' . Html::escape((string) $unit['id']) . '">' .
                 Html::escape((string) $unit['symbol']) . '</option>';
         }
-        $locationOptions = '<option value="">Izaberite lokaciju</option>';
+        $locationOptions = '<option value="">' . Html::escape(Translator::instance()->translate('requisition.location')) . '</option>';
         foreach ($locations as $location) {
-            $locationOptions .= '<option value="' . Html::escape((string) $location['id']) . '">' .
+            $locationOptions .= '<option data-i18n-raw value="' . Html::escape((string) $location['id']) . '">' .
                 Html::escape((string) $location['name']) . '</option>';
         }
 
@@ -2067,8 +2600,8 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
                 <form method="post" action="/requisitions/create" id="requisition-form">
                 <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
                 <div class="field"><label for="location_id">Lokacija</label><select id="location_id" name="location_id" required>' . $locationOptions . '</select></div>
-                <div id="requisition-lines"><div class="request-line">
-                    <div class="field"><label>Proizvod</label><div class="product-autocomplete"><input type="hidden" name="product_id[]" class="product-id"><input type="search" class="product-search" placeholder="Počnite da kucate naziv ili šifru…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" required><div class="product-suggestions" role="listbox" hidden></div></div><div class="muted">Unesite bar 2 slova i izaberite proizvod sa liste.</div></div>
+                <div id="requisition-lines" data-no-results="' . Html::escape(Translator::instance()->translate('requisition.search.no_results')) . '" data-select-product="' . Html::escape(Translator::instance()->translate('requisition.search.select_product')) . '" data-remove-line="' . Html::escape(Translator::instance()->translate('requisition.form.remove_line')) . '"><div class="request-line">
+                    <div class="field"><label>Proizvod</label><div class="product-autocomplete"><input type="hidden" name="product_id[]" class="product-id"><input type="search" class="product-search" placeholder="' . Html::escape(Translator::instance()->translate('requisition.product.placeholder')) . '" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" required><div class="product-suggestions" role="listbox" hidden></div></div><div class="muted">Unesite bar 2 slova i izaberite proizvod sa liste.</div></div>
                     <div class="grid"><div class="field"><label>Količina</label><input name="quantity[]" type="number" min="0.0001" max="999999999999.9999" step="0.0001" inputmode="decimal" required></div>
                     <div class="field"><label>Jedinica</label><select name="unit_id[]" required>' . $unitOptions . '</select></div></div>
                     <div class="field"><label>Napomena za stavku</label><input name="line_note[]" maxlength="500"></div>
@@ -2107,28 +2640,29 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
             $head = $group['head'];
             $itemRows = '';
             foreach ($group['items'] as $item) {
-                $itemRows .= '<tr><td>' . Html::escape((string) $item['product_name']) . '</td><td>' .
+                $itemRows .= '<tr><td>' . '<span data-i18n-raw>' . Html::escape((string) $item['product_name']) . '</span></td><td>' .
                     Html::escape(Decimal::formatLocalized((string) $item['requested_quantity'])) . ' ' . Html::escape((string) $item['unit_symbol']) .
                     '</td><td><span class="status">' . Html::escape($statusLabels[(string) $item['status']] ?? (string) $item['status']) . '</span></td></tr>';
             }
-            $cards .= '<section class="panel"><div class="toolbar"><div><strong>' . Html::escape((string) $head['request_number']) .
-                '</strong><div class="muted">' . Html::escape((string) $head['location_name']) . ' · ' .
-                Html::escape((string) $head['requested_at']) . '</div></div></div><table><thead><tr><th>Proizvod</th><th>Količina</th><th>Status</th></tr></thead><tbody>' .
+            $cards .= '<section class="panel"><div class="toolbar"><div><strong>' . '<span data-i18n-raw>' . Html::escape((string) $head['request_number']) . '</span>' .
+                '</strong><div class="muted"><span data-i18n-raw>' . Html::escape((string) $head['location_name']) . ' · ' .
+                Html::escape((string) $head['requested_at']) . '</span>' . '</div></div></div><table><thead><tr><th>Proizvod</th><th>Količina</th><th>Status</th></tr></thead><tbody>' .
                 $itemRows . '</tbody></table></section>';
         }
         $notice = '';
-        if (isset($_GET['created'])) { $notice = '<p class="notice">Trebovanje ' . Html::escape((string) $_GET['created']) . ' je evidentirano.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['created'])) { $notice = '<p class="notice">Trebovanje <span data-i18n-raw>' . Html::escape((string) $_GET['created']) . '</span> je evidentirano.</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Trebovanja</h2><p>Organizacija: <strong>' .
-            Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' .
+            '<span data-i18n-raw>' . Html::escape((string) $_SESSION['organization_name']) . '</span></strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . $form . '<h2>Pregled trebovanja</h2>' .
             ($cards !== '' ? $cards : '<section class="panel"><p>Trenutno nema trebovanja za prikaz.</p></section>');
-        renderPage('Trebovanja', $content, true);
+        $content = translateUiMarkup($content);
+        renderPage(Translator::instance()->translate('requisition.title'), $content, true);
     }
 }
 
 
-if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/admin/users/permissions', '/admin/users/password', '/admin/password-policy'], true)) {
+if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/admin/users/permissions', '/admin/users/password', '/admin/password-policy', '/admin/default-language'], true)) {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
     }
@@ -2153,12 +2687,12 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
     if ($path !== '/admin' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p><p><a href="/admin">Nazad na administraciju</a></p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p><p><a href="/admin">' . Html::escape(Translator::instance()->translate('common.back')) . '</a></p>');
         }
         try {
             if ($path === '/admin/users/create') {
                 $locations = $_POST['location_ids'] ?? [];
-                if (!is_array($locations)) { throw new RuntimeException('Neispravan izbor lokacija.'); }
+                if (!is_array($locations)) { throw new CodedRuntimeException('admin.error.location_selection_invalid', 'Neispravan izbor lokacija.'); }
                 $admin->createMembership(
                     $membershipId, $organizationId,
                     (string) ($_POST['email'] ?? ''),
@@ -2173,7 +2707,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
 
             if ($path === '/admin/users/permissions') {
                 $permissions = $_POST['permission_codes'] ?? [];
-                if (!is_array($permissions)) { throw new RuntimeException('Neispravan izbor privilegija.'); }
+                if (!is_array($permissions)) { throw new CodedRuntimeException('admin.error.permission_selection_invalid', 'Neispravan izbor privilegija.'); }
                 $admin->setMembershipPermissions(
                     $membershipId, $organizationId,
                     (string) ($_POST['membership_id'] ?? ''),
@@ -2184,12 +2718,29 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
 
             if ($path === '/admin/password-policy') {
                 $requirements = $_POST['requirements'] ?? [];
-                if (!is_array($requirements)) { throw new RuntimeException('Neispravan izbor pravila lozinke.'); }
+                if (!is_array($requirements)) { throw new CodedRuntimeException('admin.error.password_rule_selection_invalid', 'Neispravan izbor pravila lozinke.'); }
                 $admin->savePasswordPolicy(
                     $membershipId, $organizationId,
                     (int) ($_POST['minimum_length'] ?? 4), $requirements
                 );
                 redirectTo('/admin?password_policy_updated=1');
+            }
+
+            if ($path === '/admin/default-language') {
+                // listUsers enforces the existing organization administration permission.
+                $admin->listUsers($membershipId, $organizationId);
+                $language = trim((string) ($_POST['default_language'] ?? ''));
+                if ($language !== '' && !in_array($language, Translator::supportedLocales(), true)) {
+                    throw new CodedRuntimeException('common.error.invalid_language', 'Izabrani jezik nije podržan.');
+                }
+                $statement = Database::connection()->prepare(
+                    'UPDATE organizations SET default_language = :language, updated_at = NOW() WHERE id = :organization_id'
+                );
+                $statement->execute([
+                    'language' => $language === '' ? null : $language,
+                    'organization_id' => $organizationId,
+                ]);
+                redirectTo('/admin?default_language_updated=1');
             }
 
             if ($path === '/admin/users/password') {
@@ -2203,7 +2754,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
             }
 
             $locations = $_POST['location_ids'] ?? [];
-            if (!is_array($locations)) { throw new RuntimeException('Neispravan izbor lokacija.'); }
+            if (!is_array($locations)) { throw new CodedRuntimeException('admin.error.location_selection_invalid', 'Neispravan izbor lokacija.'); }
             $admin->updateMembership(
                 $membershipId, $organizationId,
                 (string) ($_POST['membership_id'] ?? ''),
@@ -2214,7 +2765,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
             );
             redirectTo('/admin?updated=1');
         } catch (Throwable $exception) {
-            redirectTo('/admin?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/admin?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -2225,17 +2776,25 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
             $locations = $admin->listLocations($membershipId, $organizationId);
         } catch (Throwable $exception) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">' . Html::escape($exception->getMessage()) . '</p><p><a href="/app">Kontrolna tabla</a></p>');
+            renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(ErrorPresenter::message($exception)) . '</p><p><a href="/app">' . Html::escape(Translator::instance()->translate('common.back')) . '</a></p>');
         }
 
         $roleOptions = '';
         foreach ($roles as $role) {
-            $roleOptions .= '<option value="' . Html::escape((string) $role['code']) . '">' . Html::escape((string) $role['name']) . '</option>';
+            $roleOptions .= '<option data-i18n-raw value="' . Html::escape((string) $role['code']) . '">' . Html::escape(translateRoleName((string) $role['code'], (string) $role['name'])) . '</option>';
         }
         $locationChecks = '';
         foreach ($locations as $location) {
-            $locationChecks .= '<label><input type="checkbox" name="location_ids[]" value="' . Html::escape((string) $location['id']) . '"> <span>' . Html::escape((string) $location['name']) . '</span></label>';
+            $locationChecks .= '<label><input type="checkbox" name="location_ids[]" value="' . Html::escape((string) $location['id']) . '"> <span data-i18n-raw>' . Html::escape((string) $location['name']) . '</span></label>';
         }
+        $defaultLanguage = (string) ($activeMembership['organization_default_language'] ?? '');
+        $defaultLanguageOptions = '<option value="">Sistemski podrazumevani jezik</option>';
+        foreach (Translator::supportedLocales() as $localeOption) {
+            $selected = $defaultLanguage === $localeOption ? ' selected' : '';
+            $label = $localeOption === 'sr' ? 'Srpski' : 'English';
+            $defaultLanguageOptions .= '<option value="' . Html::escape($localeOption) . '"' . $selected . '>' . $label . '</option>';
+        }
+        $defaultLanguageForm = '<section class="panel"><h2>Podrazumevani jezik organizacije</h2><form method="post" action="/admin/default-language"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><div class="field"><label for="organization-language">Jezik</label><select id="organization-language" name="default_language">' . $defaultLanguageOptions . '</select></div><button class="inline" type="submit">Sačuvaj jezik organizacije</button></form></section>';
         $policyForm = '';
         $policy = null;
         try {
@@ -2272,18 +2831,18 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
             $rowRoleOptions = '';
             foreach ($roles as $role) {
                 $selected = $userRoleCode === $role['code'] ? ' selected' : '';
-                $rowRoleOptions .= '<option value="' . Html::escape((string) $role['code']) . '"' . $selected . '>' . Html::escape((string) $role['name']) . '</option>';
+                $rowRoleOptions .= '<option data-i18n-raw value="' . Html::escape((string) $role['code']) . '"' . $selected . '>' . Html::escape(translateRoleName((string) $role['code'], (string) $role['name'])) . '</option>';
             }
             $rowLocations = '';
             foreach ($locations as $location) {
                 $checked = in_array((string) $location['id'], $userLocationIds, true) ? ' checked' : '';
-                $rowLocations .= '<label><input type="checkbox" name="location_ids[]" value="' . Html::escape((string) $location['id']) . '"' . $checked . '> <span>' . Html::escape((string) $location['name']) . '</span></label>';
+                $rowLocations .= '<label><input type="checkbox" name="location_ids[]" value="' . Html::escape((string) $location['id']) . '"' . $checked . '> <span data-i18n-raw>' . Html::escape((string) $location['name']) . '</span></label>';
             }
             $active = $user['membership_status'] === 'active';
             $status = $active ? '<span class="status">Aktivan</span>' : '<span class="status inactive">Neaktivan</span>';
             $roleCell = $canEditRole
                 ? '<select name="role_code" required>' . $rowRoleOptions . '</select>'
-                : '<strong>' . Html::escape($userRoleCode !== '' ? $userRoleCode : 'Bez uloge') . '</strong><div class="muted">Samo administrator organizacije može menjati ovu ulogu.</div>';
+                : '<strong data-i18n-raw>' . Html::escape($userRoleCode !== '' ? translateRoleName($userRoleCode, $userRoleCode) : Translator::instance()->translate('admin.role.none')) . '</strong><div class="muted">Samo administrator organizacije može menjati ovu ulogu.</div>';
             $editForm = $canEditRole
                 ? '<form class="membership-edit" method="post" action="/admin/users/update"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="membership_id" value="' . Html::escape((string) $user['membership_id']) . '"><div class="field role-field"><label>Uloga</label>' . $roleCell . '</div><label class="check-row"><input type="checkbox" name="all_locations_access" value="1"' . ($allLocations ? ' checked' : '') . '> <span>Pristup svim lokacijama</span></label><div class="location-checks">' . $rowLocations . '</div><label class="check-row"><input type="checkbox" name="active" value="1"' . ($active ? ' checked' : '') . '> <span>Članstvo aktivno</span></label><div><button class="inline secondary" type="submit">Sačuvaj</button></div></form>'
                 : $status . '<div class="muted">Upravljanje ovom ulogom je ograničeno.</div>';
@@ -2310,7 +2869,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
             if ($canManagePasswordPolicy) {
                 $passwordForm = '<details class="admin-permissions"><summary>Postavi novu lozinku</summary><form method="post" action="/admin/users/password"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="membership_id" value="' . Html::escape((string) $user['membership_id']) . '"><label for="new-password-' . Html::escape((string) $user['membership_id']) . '">Nova lozinka</label><input id="new-password-' . Html::escape((string) $user['membership_id']) . '" name="new_password" type="password" minlength="' . (int) ($policy['minimum_length'] ?? 4) . '" maxlength="4096" autocomplete="new-password" required><label class="check-row"><input type="checkbox" name="global_password_ack" value="1" required> <span>Razumem da se menja prijava ovog naloga u svim organizacijama.</span></label><button class="inline secondary" type="submit">Sačuvaj novu lozinku</button></form></details>';
             }
-            $rows .= '<tr><td><strong>' . Html::escape((string) $user['full_name']) . '</strong><div class="muted">' . Html::escape((string) $user['email']) . '</div>' . $permissionForm . $passwordForm . '</td><td>' . $status . '</td><td>' . $editForm . '</td><td>' . Html::escape($allLocations ? 'Sve lokacije' : (string) ($user['location_names'] ?? '—')) . '</td></tr>';
+            $rows .= '<tr><td><strong data-i18n-raw>' . Html::escape((string) $user['full_name']) . '</strong><div class="muted" data-i18n-raw>' . Html::escape((string) $user['email']) . '</div>' . $permissionForm . $passwordForm . '</td><td>' . $status . '</td><td>' . $editForm . '</td><td>' . Html::escape($allLocations ? 'Sve lokacije' : (string) ($user['location_names'] ?? '—')) . '</td></tr>';
         }
 
         $notice = '';
@@ -2319,17 +2878,18 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
         if (isset($_GET['permissions_updated'])) { $notice = '<p class="notice">Finansijske privilegije su ažurirane.</p>'; }
         if (isset($_GET['password_policy_updated'])) { $notice = '<p class="notice">Pravila lozinki su sačuvana.</p>'; }
         if (isset($_GET['password_updated'])) { $notice = '<p class="notice">Lozinka je promenjena. Korisnik koristi novu lozinku pri prijavi u sve organizacije.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['default_language_updated'])) { $notice = '<p class="notice">Podrazumevani jezik organizacije je sačuvan.</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         $minimumPasswordLength = (int) ($policy['minimum_length'] ?? 4);
         $complexityText = [];
-        foreach ([['require_uppercase', 'veliko slovo'], ['require_lowercase', 'malo slovo'], ['require_number', 'cifru'], ['require_symbol', 'poseban znak']] as [$key, $label]) {
+        foreach ([['require_uppercase', Translator::instance()->translate('admin.password.uppercase')], ['require_lowercase', Translator::instance()->translate('admin.password.lowercase')], ['require_number', Translator::instance()->translate('admin.password.number')], ['require_symbol', Translator::instance()->translate('admin.password.symbol')]] as [$key, $label]) {
             if ((int) ($policy[$key] ?? 0) === 1) { $complexityText[] = $label; }
         }
-        $passwordHint = 'Najmanje ' . $minimumPasswordLength . ' znaka' . ($complexityText ? ' i ' . implode(', ', $complexityText) : '') . '. Za postojeći nalog ostavite prazno.';
+        $passwordHint = Translator::instance()->translate('admin.password.hint_min') . ' ' . $minimumPasswordLength . ' ' . Translator::instance()->translate('admin.password.hint_characters') . ($complexityText ? ' ' . Translator::instance()->translate('admin.password.hint_and') . ' ' . implode(', ', $complexityText) : '') . '. ' . Translator::instance()->translate('admin.password.hint_existing');
         $createForm = '<section class="panel admin-create"><h2>Dodaj korisnika</h2><p class="muted">Ako email već postoji u PROCURA sistemu, dodaće se članstvo u ovu organizaciju. Postojeći globalni nalog i pristup drugim organizacijama se ne menjaju.</p><form method="post" action="/admin/users/create"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><div class="grid"><div class="field"><label for="admin-name">Ime i prezime</label><input id="admin-name" name="full_name" maxlength="190" required></div><div class="field"><label for="admin-email">Email</label><input id="admin-email" name="email" type="email" maxlength="190" required></div><div class="field"><label for="admin-password">Početna lozinka (samo za novi nalog)</label><input id="admin-password" name="initial_password" type="password" minlength="' . $minimumPasswordLength . '" autocomplete="new-password"><small>' . Html::escape($passwordHint) . '</small></div><div class="field"><label for="admin-role">Uloga</label><select id="admin-role" name="role_code" required>' . $roleOptions . '</select></div></div><div class="field"><label class="check-row"><input type="checkbox" name="all_locations_access" value="1"> <span>Pristup svim lokacijama (podrazumevano za Nabavku)</span></label><p class="muted">Lokacije (ako nije uključen pristup svim lokacijama):</p><div class="location-checks">' . $locationChecks . '</div></div><button type="submit">Kreiraj članstvo</button></form></section>';
-        $content = '<div class="toolbar"><div><h2>Administracija korisnika</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' . $notice . $createForm .
-            $policyForm . '<section class="panel admin-members"><h2>Članovi organizacije (' . count($users) . ')</h2><table><thead><tr><th>Korisnik</th><th>Status</th><th>Uloga i dodela lokacija</th><th>Trenutne lokacije</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">Nema članova organizacije.</td></tr>') . '</tbody></table></section>';
-        renderPage('Administracija korisnika', $content, true);
+        $content = '<div class="toolbar"><div><h2>Administracija korisnika</h2><p>Organizacija: <strong data-i18n-raw>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' . $notice . $createForm .
+            $defaultLanguageForm . $policyForm . '<section class="panel admin-members"><h2>Članovi organizacije (' . count($users) . ')</h2><table><thead><tr><th>Korisnik</th><th>Status</th><th>Uloga i dodela lokacija</th><th>Trenutne lokacije</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">Nema članova organizacije.</td></tr>') . '</tbody></table></section>';
+        renderPage(Translator::instance()->translate('admin.title'), translateUiMarkup($content), true);
     }
 }
 
@@ -2366,20 +2926,20 @@ if ($path === '/app' && $method === 'GET') {
     $_SESSION['organization_name'] = $activeMembership['organization_name'];
     $_SESSION['memberships'] = $memberships;
 
-    $name = Html::escape((string) ($_SESSION['user_name'] ?? 'Korisnik'));
-    $organization = Html::escape((string) ($_SESSION['organization_name'] ?? 'Organizacija'));
+    $name = Html::escape((string) ($_SESSION['user_name'] ?? Translator::instance()->translate('dashboard.user_fallback')));
+    $organization = Html::escape((string) ($_SESSION['organization_name'] ?? Translator::instance()->translate('common.organization')));
     $menuItems = [
-        ['purchase_order.manage', '/procurement', 'Nabavni pregled', 'Otvorene potrebe i priprema nabavke.'],
-        ['purchase_order.manage', '/purchase-orders', 'Porudžbenice', 'Pregled nacrta i poslatih porudžbenica.'],
-        ['delivery.receive', '/deliveries', 'Prijem robe', 'Evidencija pristiglih isporuka.'],
-        ['requisition.create', '/requisitions', 'Trebovanja', 'Unos i pregled zahteva za robu.'],
-        ['requisition.view_own', '/requisitions', 'Trebovanja', 'Pregled sopstvenih zahteva za robu.'],
-        ['requisition.view_location', '/requisitions', 'Trebovanja', 'Pregled zahteva za dostupne lokacije.'],
-        ['catalog.view', '/catalog', 'Proizvodi', 'Pregled šifarnika proizvoda.'],
-        ['catalog.view', '/categories', 'Kategorije', 'Pregled kategorija proizvoda.'],
-        ['supplier.view', '/suppliers', 'Dobavljači', 'Pregled dobavljača i veza sa proizvodima.'],
-        ['catalog.manage', '/catalog-import', 'Uvoz kataloga', 'Učitavanje i kontrola Excel kataloga.'],
-        ['users.manage', '/admin', 'Administracija korisnika', 'Članovi, uloge i pristup.'],
+        ['purchase_order.manage', '/procurement', Translator::instance()->translate('dashboard.menu.procurement'), Translator::instance()->translate('dashboard.menu.procurement_desc')],
+        ['purchase_order.manage', '/purchase-orders', Translator::instance()->translate('dashboard.menu.orders'), Translator::instance()->translate('dashboard.menu.orders_desc')],
+        ['delivery.receive', '/deliveries', Translator::instance()->translate('dashboard.menu.receiving'), Translator::instance()->translate('dashboard.menu.receiving_desc')],
+        ['requisition.create', '/requisitions', Translator::instance()->translate('dashboard.menu.requisitions'), Translator::instance()->translate('dashboard.menu.requisitions_desc')],
+        ['requisition.view_own', '/requisitions', Translator::instance()->translate('dashboard.menu.requisitions'), Translator::instance()->translate('dashboard.menu.requisitions_own_desc')],
+        ['requisition.view_location', '/requisitions', Translator::instance()->translate('dashboard.menu.requisitions'), Translator::instance()->translate('dashboard.menu.requisitions_location_desc')],
+        ['catalog.view', '/catalog', Translator::instance()->translate('dashboard.menu.products'), Translator::instance()->translate('dashboard.menu.products_desc')],
+        ['catalog.view', '/categories', Translator::instance()->translate('dashboard.menu.categories'), Translator::instance()->translate('dashboard.menu.categories_desc')],
+        ['supplier.view', '/suppliers', Translator::instance()->translate('dashboard.menu.suppliers'), Translator::instance()->translate('dashboard.menu.suppliers_desc')],
+        ['catalog.manage', '/catalog-import', Translator::instance()->translate('dashboard.menu.import'), Translator::instance()->translate('dashboard.menu.import_desc')],
+        ['users.manage', '/admin', Translator::instance()->translate('dashboard.menu.admin'), Translator::instance()->translate('dashboard.menu.admin_desc')],
     ];
     $seenMenus = [];
     $menuHtml = '';
@@ -2391,9 +2951,17 @@ if ($path === '/app' && $method === 'GET') {
         $seenMenus[$url] = true;
         $menuHtml .= '<a class="module-card" href="' . Html::escape($url) . '"><strong>' . Html::escape($label) . '</strong><span class="muted">' . Html::escape($description) . '</span></a>';
     }
-    $dashboard = '<div class="toolbar"><div><h2>Dobro došli, ' . $name . '</h2><p>Organizacija: <strong>' . $organization . '</strong></p></div><form method="post" action="/logout"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">Odjavi se</button></form></div>' .
+    $languageOptions = '<option value="">Automatski (organizacija / sistem)</option>';
+    foreach (Translator::supportedLocales() as $localeOption) {
+        $selectedLanguage = (string) ($activeMembership['user_language'] ?? '') === $localeOption ? ' selected' : '';
+        $languageLabel = $localeOption === 'sr' ? 'Srpski' : 'English';
+        $languageOptions .= '<option value="' . Html::escape($localeOption) . '"' . $selectedLanguage . '>' . $languageLabel . '</option>';
+    }
+    $languageForm = '<form method="post" action="/settings/language" class="toolbar"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><label for="user-language">Jezik</label><select id="user-language" name="language_preference">' . $languageOptions . '</select><button class="inline secondary" type="submit">Sačuvaj jezik</button></form>';
+    $languageNotice = isset($_GET['language_updated']) ? '<p class="notice">Podešavanje jezika je sačuvano.</p>' : '';
+    $dashboard = '<div class="toolbar"><div><h2>Dobro došli, <span data-i18n-raw>' . $name . '</span></h2><p>Organizacija: <strong data-i18n-raw>' . $organization . '</strong></p></div><form method="post" action="/logout"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">Odjavi se</button></form></div>' . $languageNotice . $languageForm .
         '<section class="module-grid">' . ($menuHtml !== '' ? $menuHtml : '<section class="panel"><p>Vašem nalogu trenutno nisu dodeljene dostupne funkcije.</p></section>') . '</section><div class="muted">PROCURA · Be Well pilot</div>';
-    renderPage('Kontrolna tabla', $dashboard, true);
+    renderPage(Translator::instance()->translate('common.dashboard'), translateUiMarkup($dashboard), true);
 }
 
 if ($path === '/' && $method === 'GET') {
@@ -2401,5 +2969,5 @@ if ($path === '/' && $method === 'GET') {
 }
 
 http_response_code(404);
-renderPage('Stranica nije pronađena', '<p>Tražena stranica ne postoji.</p>');
+    renderPage(Translator::instance()->translate('common.error.not_found'), '<p>' . Html::escape(Translator::instance()->translate('common.error.not_found')) . '</p>');
 

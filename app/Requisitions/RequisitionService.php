@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Procura\Requisitions;
 
 use InvalidArgumentException;
+use Procura\Core\CodedInvalidArgumentException;
 use PDO;
 use PDOException;
 use Procura\Audit\AuditLogger;
@@ -11,6 +12,7 @@ use Procura\Auth\Authorization;
 use Procura\Core\Database;
 use Procura\Core\Decimal;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 
 final class RequisitionService
 {
@@ -34,10 +36,10 @@ final class RequisitionService
     ): array {
         $this->authorize($membershipId, $organizationId, 'requisition.create');
         if (!Authorization::canAccessLocation($membershipId, $organizationId, $locationId)) {
-            throw new RuntimeException('You are not authorized for this location.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for this location.');
         }
         if ($lines === [] || count($lines) > 100) {
-            throw new InvalidArgumentException('A requisition must contain between 1 and 100 lines.');
+            throw new CodedInvalidArgumentException('requisition.error.line_count', 'A requisition must contain between 1 and 100 lines.');
         }
         $note = self::nullableText($note, 2000, 'Requisition note');
 
@@ -45,7 +47,7 @@ final class RequisitionService
         $seenProducts = [];
         foreach ($lines as $line) {
             if (!is_array($line)) {
-                throw new InvalidArgumentException('Invalid requisition line.');
+                throw new CodedInvalidArgumentException('requisition.error.line_invalid', 'Invalid requisition line.');
             }
             $productId = trim((string) ($line['product_id'] ?? ''));
             $unitId = trim((string) ($line['unit_id'] ?? ''));
@@ -53,10 +55,10 @@ final class RequisitionService
             $supplierId = self::nullableText(isset($line['selected_supplier_id']) ? (string) $line['selected_supplier_id'] : null, 36, 'Supplier');
             $lineNote = self::nullableText(isset($line['note']) ? (string) $line['note'] : null, 500, 'Line note');
             if ($productId === '' || $unitId === '') {
-                throw new InvalidArgumentException('Product and unit are required.');
+                throw new CodedInvalidArgumentException('requisition.error.product_unit_required', 'Product and unit are required.');
             }
             if (isset($seenProducts[$productId])) {
-                throw new InvalidArgumentException('A requisition cannot contain the same product twice.');
+                throw new CodedInvalidArgumentException('requisition.error.duplicate_product', 'A requisition cannot contain the same product twice.');
             }
             $seenProducts[$productId] = true;
             $normalized[] = [
@@ -157,10 +159,10 @@ final class RequisitionService
         $own = Authorization::allows($membershipId, $organizationId, 'requisition.view_own');
         $locationView = Authorization::allows($membershipId, $organizationId, 'requisition.view_location');
         if (!$own && !$locationView) {
-            throw new RuntimeException('You are not authorized to view requisitions.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to view requisitions.');
         }
         if ($locationId !== null && !Authorization::canAccessLocation($membershipId, $organizationId, $locationId)) {
-            throw new RuntimeException('You are not authorized for this location.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for this location.');
         }
         $sql = 'SELECT r.id AS requisition_id, r.request_number, r.location_id, l.name AS location_name,
                        r.requested_by_membership_id, r.requested_at, r.note AS requisition_note,
@@ -213,7 +215,7 @@ final class RequisitionService
     {
         if (!Authorization::allows($membershipId, $organizationId, 'requisition.view_location')
             || !Authorization::allows($membershipId, $organizationId, 'purchase_order.manage')) {
-            throw new RuntimeException('You are not authorized to view the procurement worklist.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to view the procurement worklist.');
         }
 
         $query = Database::connection()->prepare(
@@ -318,7 +320,7 @@ final class RequisitionService
         $increment = self::quantity($increment);
         $reason = trim($reason);
         if ($reason === '' || strlen($reason) > 500) {
-            throw new InvalidArgumentException('A reason of 1 to 500 characters is required.');
+            throw new CodedInvalidArgumentException('requisition.error.reason_required', 'A reason of 1 to 500 characters is required.');
         }
 
         $db = Database::connection();
@@ -333,10 +335,10 @@ final class RequisitionService
             $find->execute(['item' => $itemId, 'org' => $organizationId]);
             $line = $find->fetch(PDO::FETCH_ASSOC);
             if (!$line || !in_array($line['status'], self::ACTIVE_STATUSES, true)) {
-                throw new InvalidArgumentException('Only active requisition lines can be increased.');
+                throw new CodedInvalidArgumentException('requisition.error.increase_active_only', 'Only active requisition lines can be increased.');
             }
             if (!Authorization::canAccessLocation($requesterMembershipId, $organizationId, (string) $line['location_id'])) {
-                throw new RuntimeException('You are not authorized for this location.');
+                throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for this location.');
             }
 
             $pending = $db->prepare(
@@ -346,7 +348,7 @@ final class RequisitionService
             );
             $pending->execute(['item' => $itemId, 'org' => $organizationId]);
             if ($pending->fetchColumn() !== false) {
-                throw new InvalidArgumentException('A quantity increase is already awaiting approval.');
+                throw new CodedInvalidArgumentException('requisition.error.increase_pending', 'A quantity increase is already awaiting approval.');
             }
 
             $previous = (string) $line['requested_quantity'];
@@ -392,7 +394,7 @@ final class RequisitionService
     ): void {
         $reason = trim($reason);
         if ($reason === '' || strlen($reason) > 500) {
-            throw new InvalidArgumentException('A rejection reason of 1 to 500 characters is required.');
+            throw new CodedInvalidArgumentException('requisition.error.rejection_reason', 'A rejection reason of 1 to 500 characters is required.');
         }
         $this->decideAdditionalQuantity($approverMembershipId, $organizationId, $adjustmentId, false, $reason);
     }
@@ -421,19 +423,19 @@ final class RequisitionService
             $find->execute(['id' => $adjustmentId, 'org' => $organizationId]);
             $adjustment = $find->fetch(PDO::FETCH_ASSOC);
             if (!$adjustment || $adjustment['status'] !== 'pending') {
-                throw new InvalidArgumentException('Pending quantity adjustment not found.');
+                throw new CodedInvalidArgumentException('requisition.error.adjustment_not_found', 'Pending quantity adjustment not found.');
             }
             if ($adjustment['requested_by_membership_id'] === $approverMembershipId) {
-                throw new RuntimeException('The requester cannot approve their own quantity increase.');
+                throw new CodedRuntimeException('requisition.error.self_approval', 'The requester cannot approve their own quantity increase.');
             }
             if (!Authorization::canAccessLocation($approverMembershipId, $organizationId, (string) $adjustment['location_id'])) {
-                throw new RuntimeException('You are not authorized for this location.');
+                throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for this location.');
             }
 
             if ($approve) {
                 if (!in_array($adjustment['item_status'], self::ACTIVE_STATUSES, true)
                     || (string) $adjustment['current_quantity'] !== (string) $adjustment['previous_quantity']) {
-                    throw new InvalidArgumentException('The requisition line changed; submit a new quantity request.');
+                    throw new CodedInvalidArgumentException('requisition.error.line_changed', 'The requisition line changed; submit a new quantity request.');
                 }
                 $db->prepare(
                     'UPDATE requisition_items SET requested_quantity = :quantity, updated_at = UTC_TIMESTAMP()
@@ -505,7 +507,7 @@ final class RequisitionService
             $reasonCode = trim((string) $reasonCode);
             $note = self::nullableText($note, 500, 'Hold note');
             if ($reasonCode === '' || strlen($reasonCode) > 60 || $note === null) {
-                throw new InvalidArgumentException('A hold reason code and explanatory note are required.');
+                throw new CodedInvalidArgumentException('requisition.error.hold_reason_required', 'A hold reason code and explanatory note are required.');
             }
         }
         $db = Database::connection();
@@ -519,15 +521,15 @@ final class RequisitionService
             );
             $find->execute(['item' => $itemId, 'org' => $organizationId]);
             $row = $find->fetch(PDO::FETCH_ASSOC);
-            if (!$row) { throw new InvalidArgumentException('Requisition item not found.'); }
+            if (!$row) { throw new CodedInvalidArgumentException('requisition.error.item_not_found', 'Requisition item not found.'); }
             if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $row['location_id'])) {
-                throw new RuntimeException('You are not authorized for this location.');
+                throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for this location.');
             }
             if ($target === 'on_hold' && $row['status'] !== 'requested') {
-                throw new InvalidArgumentException('Only requested items can be put on hold.');
+                throw new CodedInvalidArgumentException('requisition.error.hold_requested_only', 'Only requested items can be put on hold.');
             }
             if ($target === 'requested' && $row['status'] !== 'on_hold') {
-                throw new InvalidArgumentException('Only on-hold items can be released.');
+                throw new CodedInvalidArgumentException('requisition.error.release_on_hold_only', 'Only on-hold items can be released.');
             }
             $db->prepare(
                 'UPDATE requisition_items SET status = :status, hold_reason_code = :reason,
@@ -559,14 +561,14 @@ final class RequisitionService
         );
         $product->execute(['id' => $line['product_id'], 'org' => $organizationId]);
         $baseUnit = $product->fetchColumn();
-        if ($baseUnit === false) { throw new InvalidArgumentException('Product is not active in this organization.'); }
+        if ($baseUnit === false) { throw new CodedInvalidArgumentException('common.error.product_inactive', 'Product is not active in this organization.'); }
         if (!hash_equals((string) $baseUnit, $line['unit_id'])) {
-            throw new InvalidArgumentException('Requisition unit must match the product base unit.');
+            throw new CodedInvalidArgumentException('requisition.error.base_unit_mismatch', 'Requisition unit must match the product base unit.');
         }
         if ($line['supplier_id'] !== null) {
             $supplier = $db->prepare('SELECT id FROM suppliers WHERE id = :id AND organization_id = :org AND is_active = 1');
             $supplier->execute(['id' => $line['supplier_id'], 'org' => $organizationId]);
-            if ($supplier->fetchColumn() === false) { throw new InvalidArgumentException('Selected supplier is not active in this organization.'); }
+            if ($supplier->fetchColumn() === false) { throw new CodedInvalidArgumentException('import.error.supplier_inactive', 'Selected supplier is not active in this organization.'); }
         }
     }
 
@@ -581,31 +583,31 @@ final class RequisitionService
              WHERE organization_id = :org AND location_id = :location AND product_id = :product FOR UPDATE'
         );
         $lock->execute(['org' => $organizationId, 'location' => $locationId, 'product' => $productId]);
-        if ($lock->fetchColumn() === false) { throw new RuntimeException('Could not lock requisition demand key.'); }
+        if ($lock->fetchColumn() === false) { throw new CodedRuntimeException('common.error.generic', 'Could not lock requisition demand key.'); }
     }
 
     private function assertActiveLocation(PDO $db, string $organizationId, string $locationId): void
     {
         $query = $db->prepare('SELECT id FROM locations WHERE id = :id AND organization_id = :org AND is_active = 1');
         $query->execute(['id' => $locationId, 'org' => $organizationId]);
-        if ($query->fetchColumn() === false) { throw new InvalidArgumentException('Location is not active in this organization.'); }
+        if ($query->fetchColumn() === false) { throw new CodedInvalidArgumentException('common.error.location_inactive', 'Location is not active in this organization.'); }
     }
 
     private function authorize(string $membershipId, string $organizationId, string $permission): void
     {
         if (!Authorization::allows($membershipId, $organizationId, $permission)) {
-            throw new RuntimeException('You are not authorized for this requisition operation.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for this requisition operation.');
         }
     }
 
     private static function quantity(mixed $value): string
     {
         if (!is_string($value) && !is_int($value) && !is_float($value)) {
-            throw new InvalidArgumentException('Quantity must be numeric.');
+            throw new CodedInvalidArgumentException('common.error.quantity_numeric', 'Quantity must be numeric.');
         }
         $raw = trim((string) $value);
         if (!preg_match('/^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/', $raw) || !Decimal::isPositive($raw)) {
-            throw new InvalidArgumentException('Quantity must be greater than zero with at most four decimal places.');
+            throw new CodedInvalidArgumentException('common.error.quantity_precision', 'Quantity must be greater than zero with at most four decimal places.');
         }
         return Decimal::format(Decimal::normalize($raw));
     }
@@ -615,7 +617,7 @@ final class RequisitionService
         if ($value === null) { return null; }
         $value = trim($value);
         if ($value === '') { return null; }
-        if (strlen($value) > $max) { throw new InvalidArgumentException($label . ' is too long.'); }
+        if (strlen($value) > $max) { throw new CodedInvalidArgumentException('common.error.validation', $label . ' is too long.'); }
         return $value;
     }
 

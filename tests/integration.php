@@ -470,6 +470,10 @@ try {
         $authenticated !== null && count($authenticated['memberships']) === 2
     );
 
+    // Exercise the real HTTP login, organization selection, persisted language
+    // preference, session and localized AJAX response against these fixtures.
+    require __DIR__ . '/i18n_http_e2e.php';
+
     $assert(
         'permission_allowed_in_own_organization',
         Authorization::allows($membershipA, $organizationA, $permissionCode)

@@ -4,12 +4,14 @@ declare(strict_types=1);
 namespace Procura\Receiving;
 
 use InvalidArgumentException;
+use Procura\Core\CodedInvalidArgumentException;
 use PDO;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\Database;
 use Procura\Core\Decimal;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 use Throwable;
 
 final class DeliveryService
@@ -34,20 +36,20 @@ final class DeliveryService
         ?string $idempotencyKey = null
     ): array {
         if (!Authorization::allows($membershipId, $organizationId, 'delivery.receive')) {
-            throw new RuntimeException('You are not authorized to receive deliveries.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to receive deliveries.');
         }
         if (!Authorization::canAccessLocation($membershipId, $organizationId, $receivingLocationId)) {
-            throw new RuntimeException('You are not authorized for the receiving location.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for the receiving location.');
         }
         if ($items === [] || count($items) > 100) {
-            throw new InvalidArgumentException('A delivery must contain between 1 and 100 purchase-order lines.');
+            throw new CodedInvalidArgumentException('delivery.error.line_count', 'A delivery must contain between 1 and 100 purchase-order lines.');
         }
         $deliveryNumber = self::nullableText($deliveryNumber, 100, 'Delivery number');
         $note = self::nullableText($note, 2000, 'Delivery note');
         $receivedAt = self::dateTime($receivedAt);
         $idempotencyKey = trim((string) $idempotencyKey);
         if (!preg_match('/^[a-f0-9]{64}$/', $idempotencyKey)) {
-            throw new InvalidArgumentException('A valid 64-character idempotency key is required for every delivery receipt.');
+            throw new CodedInvalidArgumentException('delivery.error.idempotency_invalid', 'A valid 64-character idempotency key is required for every delivery receipt.');
         }
         $fingerprint = hash('sha256', json_encode([
             'purchase_order_id' => $purchaseOrderId,
@@ -71,7 +73,7 @@ final class DeliveryService
             $poQuery->execute(['id' => $purchaseOrderId, 'org' => $organizationId]);
             $po = $poQuery->fetch(PDO::FETCH_ASSOC);
             if (!$po) {
-                throw new InvalidArgumentException('Purchase order was not found in this organization.');
+                throw new CodedInvalidArgumentException('delivery.error.order_not_found', 'Purchase order was not found in this organization.');
             }
             $existingRequest = $db->prepare(
                 'SELECT id, delivery_number, request_fingerprint
@@ -87,7 +89,7 @@ final class DeliveryService
             $existingDelivery = $existingRequest->fetch(PDO::FETCH_ASSOC);
             if ($existingDelivery) {
                 if (!hash_equals((string) $existingDelivery['request_fingerprint'], $fingerprint)) {
-                    throw new InvalidArgumentException('This idempotency key was already used with different delivery data.');
+                    throw new CodedInvalidArgumentException('delivery.error.idempotency_conflict', 'This idempotency key was already used with different delivery data.');
                 }
                 $statusQuery = $db->prepare('SELECT status FROM purchase_orders WHERE id = :po AND organization_id = :org');
                 $statusQuery->execute(['po' => $purchaseOrderId, 'org' => $organizationId]);
@@ -101,7 +103,7 @@ final class DeliveryService
                 ];
             }
             if (!in_array($po['status'], ['ordered', 'partially_received'], true)) {
-                throw new InvalidArgumentException('Only an ordered or partially received purchase order can be received.');
+                throw new CodedInvalidArgumentException('delivery.error.order_state', 'Only an ordered or partially received purchase order can be received.');
             }
 
             $deliveryId = self::uuid();
@@ -119,17 +121,17 @@ final class DeliveryService
             $seenPoItems = [];
             foreach ($items as $item) {
                 if (!is_array($item)) {
-                    throw new InvalidArgumentException('Invalid delivery line.');
+                    throw new CodedInvalidArgumentException('delivery.error.line_invalid', 'Invalid delivery line.');
                 }
                 $poItemId = trim((string) ($item['purchase_order_item_id'] ?? ''));
                 $receivedQuantity = self::quantity($item['received_quantity'] ?? null);
                 $unitId = trim((string) ($item['unit_id'] ?? ''));
                 $allocations = $item['allocations'] ?? null;
                 if ($poItemId === '' || $unitId === '' || !is_array($allocations) || $allocations === []) {
-                    throw new InvalidArgumentException('Each delivery line needs a purchase-order item, unit and demand allocations.');
+                    throw new CodedInvalidArgumentException('delivery.error.line_incomplete', 'Each delivery line needs a purchase-order item, unit and demand allocations.');
                 }
                 if (isset($seenPoItems[$poItemId])) {
-                    throw new InvalidArgumentException('A purchase-order item may appear only once on a delivery note.');
+                    throw new CodedInvalidArgumentException('delivery.error.duplicate_order_item', 'A purchase-order item may appear only once on a delivery note.');
                 }
                 $seenPoItems[$poItemId] = true;
 
@@ -142,7 +144,7 @@ final class DeliveryService
                 $poItemQuery->execute(['item' => $poItemId, 'po' => $purchaseOrderId, 'org' => $organizationId]);
                 $poItem = $poItemQuery->fetch(PDO::FETCH_ASSOC);
                 if (!$poItem || $poItem['unit_id'] !== $unitId) {
-                    throw new InvalidArgumentException('Delivery line must reference a purchase-order item with the same unit.');
+                    throw new CodedInvalidArgumentException('delivery.error.unit_mismatch', 'Delivery line must reference a purchase-order item with the same unit.');
                 }
 
                 $receivedQuery = $db->prepare(
@@ -155,7 +157,7 @@ final class DeliveryService
                 $alreadyReceived = (string) $receivedQuery->fetchColumn();
                 $remainingPo = self::subtract($poItem['quantity'], $alreadyReceived);
                 if (self::compare($receivedQuantity, $remainingPo) > 0) {
-                    throw new InvalidArgumentException('Received quantity exceeds the outstanding purchase-order quantity.');
+                    throw new CodedInvalidArgumentException('delivery.error.quantity_exceeds_order', 'Received quantity exceeds the outstanding purchase-order quantity.');
                 }
 
                 $deliveryItemId = self::uuid();
@@ -174,12 +176,12 @@ final class DeliveryService
                 $seenDemand = [];
                 foreach ($allocations as $allocation) {
                     if (!is_array($allocation)) {
-                        throw new InvalidArgumentException('Invalid received-quantity allocation.');
+                        throw new CodedInvalidArgumentException('delivery.error.allocation_invalid', 'Invalid received-quantity allocation.');
                     }
                     $reqItemId = trim((string) ($allocation['requisition_item_id'] ?? ''));
                     $allocatedReceived = self::quantity($allocation['quantity'] ?? null);
                     if ($reqItemId === '' || isset($seenDemand[$reqItemId])) {
-                        throw new InvalidArgumentException('A requisition line may appear only once per delivery item.');
+                        throw new CodedInvalidArgumentException('delivery.error.duplicate_requisition_line', 'A requisition line may appear only once per delivery item.');
                     }
                     $seenDemand[$reqItemId] = true;
 
@@ -196,13 +198,13 @@ final class DeliveryService
                     if (!$demand || $demand['product_id'] !== $poItem['product_id']
                         || $demand['unit_id'] !== $unitId
                         || $demand['status'] !== 'ordered_pending_delivery') {
-                        throw new InvalidArgumentException('Received quantity must map to an ordered requisition line with the same product and unit.');
+                        throw new CodedInvalidArgumentException('delivery.error.requisition_mapping', 'Received quantity must map to an ordered requisition line with the same product and unit.');
                     }
                     // The receivable worklist hides orders unless every destination
                     // is accessible. Enforce the same boundary in the service so a
                     // direct call cannot bypass the worklist's location filtering.
                     if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $demand['location_id'])) {
-                        throw new RuntimeException('You are not authorized for every destination location included in this delivery.');
+                        throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for every destination location included in this delivery.');
                     }
 
                     $poAllocationQuery = $db->prepare(
@@ -216,7 +218,7 @@ final class DeliveryService
                     ]);
                     $poAllocated = (string) $poAllocationQuery->fetchColumn();
                     if (self::compare($poAllocated, '0') <= 0) {
-                        throw new InvalidArgumentException('Received quantity is not allocated to this requisition line on the selected purchase order.');
+                        throw new CodedInvalidArgumentException('delivery.error.not_allocated', 'Received quantity is not allocated to this requisition line on the selected purchase order.');
                     }
 
                     $receivedAllocationQuery = $db->prepare(
@@ -232,7 +234,7 @@ final class DeliveryService
                     $alreadyReceivedForDemand = (string) $receivedAllocationQuery->fetchColumn();
                     $remainingDemand = self::subtract($poAllocated, $alreadyReceivedForDemand);
                     if (self::compare($allocatedReceived, $remainingDemand) > 0) {
-                        throw new InvalidArgumentException('Received allocation exceeds the quantity ordered for this requisition line.');
+                        throw new CodedInvalidArgumentException('delivery.error.allocation_exceeds_order', 'Received allocation exceeds the quantity ordered for this requisition line.');
                     }
 
                     $allocationSum = self::add($allocationSum, $allocatedReceived);
@@ -249,7 +251,7 @@ final class DeliveryService
                 }
 
                 if (self::compare($allocationSum, $receivedQuantity) !== 0) {
-                    throw new InvalidArgumentException('The sum of received allocations must equal the received quantity.');
+                    throw new CodedInvalidArgumentException('delivery.error.allocation_total_mismatch', 'The sum of received allocations must equal the received quantity.');
                 }
             }
 
@@ -275,7 +277,7 @@ final class DeliveryService
                 $totalReceivedQuery->execute(['item' => $line['id'], 'org' => $organizationId]);
                 $totalReceived = (string) $totalReceivedQuery->fetchColumn();
                 if (self::compare($totalReceived, (string) $line['requested_quantity']) > 0) {
-                    throw new InvalidArgumentException('Total received quantity exceeds the requisition quantity.');
+                    throw new CodedInvalidArgumentException('delivery.error.requisition_quantity_exceeded', 'Total received quantity exceeds the requisition quantity.');
                 }
                 if (self::compare($totalReceived, (string) $line['requested_quantity']) === 0
                     && $line['status'] === 'ordered_pending_delivery') {
@@ -357,7 +359,7 @@ final class DeliveryService
     public function listReceivable(string $membershipId, string $organizationId): array
     {
         if (!Authorization::allows($membershipId, $organizationId, 'delivery.receive')) {
-            throw new RuntimeException('You are not authorized to view receivable orders.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to view receivable orders.');
         }
         $db = Database::connection();
         $query = $db->prepare(
@@ -453,7 +455,7 @@ final class DeliveryService
         if ((!is_string($value) && !is_int($value) && !is_float($value))
             || !preg_match('/^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/', trim((string) $value))
             || !Decimal::isPositive((string) $value)) {
-            throw new InvalidArgumentException('Quantity must be greater than zero with at most four decimal places.');
+            throw new CodedInvalidArgumentException('common.error.quantity_precision', 'Quantity must be greater than zero with at most four decimal places.');
         }
         return Decimal::format(Decimal::normalize($value));
     }
@@ -478,7 +480,7 @@ final class DeliveryService
         if ($value === null) { return null; }
         $value = trim($value);
         if ($value === '') { return null; }
-        if (strlen($value) > $max) { throw new InvalidArgumentException($label . ' is too long.'); }
+        if (strlen($value) > $max) { throw new CodedInvalidArgumentException('common.error.validation', $label . ' is too long.'); }
         return $value;
     }
 
@@ -487,7 +489,7 @@ final class DeliveryService
         if ($value === null || trim($value) === '') { return null; }
         $date = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value);
         if (!$date || $date->format('Y-m-d H:i:s') !== $value) {
-            throw new InvalidArgumentException('Received-at must use YYYY-MM-DD HH:MM:SS.');
+            throw new CodedInvalidArgumentException('delivery.error.received_at_format', 'Received-at must use YYYY-MM-DD HH:MM:SS.');
         }
         return $value;
     }

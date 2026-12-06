@@ -4,11 +4,13 @@ declare(strict_types=1);
 namespace Procura\Receiving;
 
 use InvalidArgumentException;
+use Procura\Core\CodedInvalidArgumentException;
 use PDO;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\Database;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 use Throwable;
 
 /**
@@ -27,14 +29,14 @@ final class DeliveryConfirmationService
     ): array {
         $this->authorize($membershipId, $organizationId);
         if (!$communicationNotified) {
-            throw new InvalidArgumentException('Potvrdite da je obaveštenje poslato na kanal organizacije.');
+            throw new CodedInvalidArgumentException('delivery_confirmation.error.notification_required', 'Potvrdite da je obaveštenje poslato na kanal organizacije.');
         }
         if (!in_array($stockEntryStatus, ['entered', 'delegated'], true)) {
-            throw new InvalidArgumentException('Izaberite da li je roba uneta ili je unos delegiran.');
+            throw new CodedInvalidArgumentException('delivery_confirmation.error.entry_status_required', 'Izaberite da li je roba uneta ili je unos delegiran.');
         }
         $stockEntryReference = trim((string) $stockEntryReference) ?: null;
         if ($stockEntryReference !== null && strlen($stockEntryReference) > 120) {
-            throw new InvalidArgumentException('Referenca knjiženja je predugačka.');
+            throw new CodedInvalidArgumentException('delivery_confirmation.error.reference_too_long', 'Referenca knjiženja je predugačka.');
         }
         $db = Database::connection();
         $db->beginTransaction();
@@ -50,13 +52,13 @@ final class DeliveryConfirmationService
             $query->execute(['delivery' => $deliveryId, 'org' => $organizationId]);
             $delivery = $query->fetch(PDO::FETCH_ASSOC);
             if (!$delivery) {
-                throw new InvalidArgumentException('Otpremnica nije pronađena u ovoj organizaciji.');
+                throw new CodedInvalidArgumentException('delivery_confirmation.error.delivery_not_found', 'Otpremnica nije pronađena u ovoj organizaciji.');
             }
             if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $delivery['received_at_location_id'])) {
-                throw new RuntimeException('Nemate pristup lokaciji prijema ove otpremnice.');
+                throw new CodedRuntimeException('common.error.forbidden', 'Nemate pristup lokaciji prijema ove otpremnice.');
             }
             if ($delivery['confirmed_at'] !== null) {
-                throw new InvalidArgumentException('Potvrda otpremnice već postoji. Za završetak delegiranog unosa koristite posebnu akciju.');
+                throw new CodedInvalidArgumentException('delivery_confirmation.error.already_confirmed', 'Potvrda otpremnice već postoji. Za završetak delegiranog unosa koristite posebnu akciju.');
             }
             $entered = $stockEntryStatus === 'entered';
             $update = $db->prepare(
@@ -117,7 +119,7 @@ final class DeliveryConfirmationService
         $this->authorize($membershipId, $organizationId);
         $reference = trim((string) $reference) ?: null;
         if ($reference !== null && strlen($reference) > 120) {
-            throw new InvalidArgumentException('Referenca knjiženja je predugačka.');
+            throw new CodedInvalidArgumentException('delivery_confirmation.error.reference_too_long', 'Referenca knjiženja je predugačka.');
         }
         $db = Database::connection();
         $db->beginTransaction();
@@ -129,13 +131,13 @@ final class DeliveryConfirmationService
             $query->execute(['delivery' => $deliveryId, 'org' => $organizationId]);
             $delivery = $query->fetch(PDO::FETCH_ASSOC);
             if (!$delivery) {
-                throw new InvalidArgumentException('Otpremnica nije pronađena u ovoj organizaciji.');
+                throw new CodedInvalidArgumentException('delivery_confirmation.error.delivery_not_found', 'Otpremnica nije pronađena u ovoj organizaciji.');
             }
             if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $delivery['received_at_location_id'])) {
-                throw new RuntimeException('Nemate pristup lokaciji prijema ove otpremnice.');
+                throw new CodedRuntimeException('common.error.forbidden', 'Nemate pristup lokaciji prijema ove otpremnice.');
             }
             if ($delivery['stock_entry_status'] !== 'delegated' || $delivery['stock_entered_at'] !== null) {
-                throw new InvalidArgumentException('Samo delegirani, još nezavršeni unos može biti potvrđen.');
+                throw new CodedInvalidArgumentException('delivery_confirmation.error.delegated_only', 'Samo delegirani, još nezavršeni unos može biti potvrđen.');
             }
             $db->prepare(
                 'UPDATE deliveries
@@ -170,7 +172,7 @@ final class DeliveryConfirmationService
     private function authorize(string $membershipId, string $organizationId): void
     {
         if (!Authorization::allows($membershipId, $organizationId, 'delivery.confirm')) {
-            throw new RuntimeException('Nemate dozvolu za potvrdu otpremnice.');
+            throw new CodedRuntimeException('delivery_confirmation.error.forbidden', 'Nemate dozvolu za potvrdu otpremnice.');
         }
     }
 }

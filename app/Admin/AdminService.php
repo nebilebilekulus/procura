@@ -4,12 +4,14 @@ declare(strict_types=1);
 namespace Procura\Admin;
 
 use InvalidArgumentException;
+use Procura\Core\CodedInvalidArgumentException;
 use PDO;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Auth\PasswordPolicy;
 use Procura\Core\Database;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 
 /**
  * Organization-scoped membership administration.
@@ -86,7 +88,7 @@ final class AdminService
         $this->authorize($actorMembershipId, $organizationId);
         $this->authorizePasswordPolicy($actorMembershipId, $organizationId);
         if ($minimumLength < 4 || $minimumLength > 128) {
-            throw new InvalidArgumentException('Minimalna dužina mora biti između 4 i 128 znakova.');
+            throw new CodedInvalidArgumentException('admin.error.password_min_length', 'Minimalna dužina mora biti između 4 i 128 znakova.');
         }
         $values = [];
         foreach (['uppercase', 'lowercase', 'number', 'symbol'] as $name) {
@@ -168,13 +170,13 @@ final class AdminService
         $initialPassword = $initialPassword ?? '';
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) {
-            throw new InvalidArgumentException('Unesite ispravnu email adresu.');
+            throw new CodedInvalidArgumentException('admin.error.email_invalid', 'Unesite ispravnu email adresu.');
         }
         if (self::length($fullName) < 2 || self::length($fullName) > 190) {
-            throw new InvalidArgumentException('Ime i prezime moraju imati 2 do 190 karaktera.');
+            throw new CodedInvalidArgumentException('admin.error.name_length', 'Ime i prezime moraju imati 2 do 190 karaktera.');
         }
         if (strlen($initialPassword) > 4096) {
-            throw new InvalidArgumentException('Početna lozinka je predugačka.');
+            throw new CodedInvalidArgumentException('admin.error.initial_password_length', 'Početna lozinka je predugačka.');
         }
 
         $db = Database::connection();
@@ -189,7 +191,7 @@ final class AdminService
 
             if ($user) {
                 if ((int) $user['is_active'] !== 1) {
-                    throw new InvalidArgumentException('Postojeći korisnički nalog je globalno deaktiviran. Potrebna je platform administracija.');
+                    throw new CodedInvalidArgumentException('admin.error.user_globally_inactive', 'Postojeći korisnički nalog je globalno deaktiviran. Potrebna je platform administracija.');
                 }
                 $userId = (string) $user['id'];
                 $existingMembership = $db->prepare(
@@ -197,7 +199,7 @@ final class AdminService
                 );
                 $existingMembership->execute(['organization_id' => $organizationId, 'user_id' => $userId]);
                 if ($existingMembership->fetchColumn()) {
-                    throw new InvalidArgumentException('Korisnik je već član ove organizacije. Izmenite postojeći nalog.');
+                    throw new CodedInvalidArgumentException('admin.error.already_member', 'Korisnik je već član ove organizacije. Izmenite postojeći nalog.');
                 }
             } else {
                 PasswordPolicy::assertValid($initialPassword, PasswordPolicy::forOrganization($organizationId));
@@ -278,10 +280,10 @@ final class AdminService
             $memberQuery->execute(['membership_id' => $membershipId, 'organization_id' => $organizationId]);
             $member = $memberQuery->fetch();
             if (!$member) {
-                throw new InvalidArgumentException('Članstvo nije pronađeno u ovoj organizaciji.');
+                throw new CodedInvalidArgumentException('admin.error.membership_not_found', 'Članstvo nije pronađeno u ovoj organizaciji.');
             }
             if ($membershipId === $actorMembershipId && !$active) {
-                throw new InvalidArgumentException('Ne možete deaktivirati sopstveno članstvo.');
+                throw new CodedInvalidArgumentException('admin.error.self_deactivation', 'Ne možete deaktivirati sopstveno članstvo.');
             }
 
             $role = $this->findAssignableRole($db, $actorMembershipId, $organizationId, $roleCode);
@@ -289,7 +291,7 @@ final class AdminService
 
             $previousRoleCode = $this->currentRoleCode($db, $organizationId, $membershipId);
             if ($previousRoleCode === 'org_admin' && !$this->isOrgAdmin($actorMembershipId, $organizationId)) {
-                throw new InvalidArgumentException('Samo administrator organizacije može menjati članstvo drugog administratora.');
+                throw new CodedInvalidArgumentException('admin.error.admin_membership_protected', 'Samo administrator organizacije može menjati članstvo drugog administratora.');
             }
             if ((!$active || $roleCode !== 'org_admin') && $previousRoleCode === 'org_admin') {
                 $count = $db->prepare(
@@ -305,7 +307,7 @@ final class AdminService
                 );
                 $count->execute(['organization_id' => $organizationId, 'membership_id' => $membershipId]);
                 if ((int) $count->fetchColumn() === 0) {
-                    throw new InvalidArgumentException('Organizacija mora imati najmanje jednog aktivnog administratora.');
+                    throw new CodedInvalidArgumentException('admin.error.last_admin_required', 'Organizacija mora imati najmanje jednog aktivnog administratora.');
                 }
             }
 
@@ -367,11 +369,11 @@ final class AdminService
         $this->authorize($actorMembershipId, $organizationId);
         $this->authorizePasswordPolicy($actorMembershipId, $organizationId);
         if (!$acknowledgeGlobalChange) {
-            throw new InvalidArgumentException('Potvrdite da promena utiče na prijavu korisnika u svim organizacijama.');
+            throw new CodedInvalidArgumentException('admin.error.global_password_confirmation', 'Potvrdite da promena utiče na prijavu korisnika u svim organizacijama.');
         }
         PasswordPolicy::assertValid($newPassword, PasswordPolicy::forOrganization($organizationId));
         if (strlen($newPassword) > 4096) {
-            throw new InvalidArgumentException('Lozinka je predugačka.');
+            throw new CodedInvalidArgumentException('admin.error.password_too_long', 'Lozinka je predugačka.');
         }
 
         $db = Database::connection();
@@ -386,7 +388,7 @@ final class AdminService
             $target->execute(['membership_id' => $targetMembershipId, 'organization_id' => $organizationId]);
             $userId = $target->fetchColumn();
             if ($userId === false) {
-                throw new InvalidArgumentException('Aktivni korisnik nije pronađen u ovoj organizaciji.');
+                throw new CodedInvalidArgumentException('admin.error.active_user_not_found', 'Aktivni korisnik nije pronađen u ovoj organizaciji.');
             }
             $db->prepare('UPDATE users SET password_hash = :password_hash, updated_at = UTC_TIMESTAMP() WHERE id = :id')
                 ->execute(['password_hash' => password_hash($newPassword, PASSWORD_DEFAULT), 'id' => $userId]);
@@ -452,7 +454,7 @@ final class AdminService
         )));
         foreach ($codes as $code) {
             if (!in_array($code, self::INDIVIDUAL_PERMISSION_CODES, true)) {
-                throw new InvalidArgumentException('Izabrana privilegija ne može se dodeliti individualno.');
+                throw new CodedInvalidArgumentException('admin.error.permission_not_assignable', 'Izabrana privilegija ne može se dodeliti individualno.');
             }
         }
 
@@ -495,7 +497,7 @@ final class AdminService
                     $findPermission->execute(['code' => $code]);
                     $permissionId = $findPermission->fetchColumn();
                     if ($permissionId === false) {
-                        throw new RuntimeException('Nedostaje definicija privilegije: ' . $code);
+                        throw new CodedRuntimeException('common.error.generic', 'Nedostaje definicija privilegije: ' . $code);
                     }
                     $insert->execute([
                         'organization_id' => $organizationId,
@@ -528,14 +530,14 @@ final class AdminService
     {
         $this->authorize($actorMembershipId, $organizationId);
         if (!$this->isOrgAdmin($actorMembershipId, $organizationId)) {
-            throw new RuntimeException('Samo administrator organizacije može dodeljivati finansijske privilegije.');
+            throw new CodedRuntimeException('admin.error.finance_permission_forbidden', 'Samo administrator organizacije može dodeljivati finansijske privilegije.');
         }
     }
 
     private function authorizePasswordPolicy(string $actorMembershipId, string $organizationId): void
     {
         if (!$this->isOrgAdmin($actorMembershipId, $organizationId)) {
-            throw new RuntimeException('Samo administrator organizacije može menjati pravila za lozinke.');
+            throw new CodedRuntimeException('admin.error.password_policy_forbidden', 'Samo administrator organizacije može menjati pravila za lozinke.');
         }
     }
 
@@ -550,14 +552,14 @@ final class AdminService
             'organization_id' => $organizationId,
         ]);
         if ($query->fetchColumn() === false) {
-            throw new InvalidArgumentException('Članstvo nije pronađeno u ovoj organizaciji.');
+            throw new CodedInvalidArgumentException('admin.error.membership_not_found', 'Članstvo nije pronađeno u ovoj organizaciji.');
         }
     }
 
     private function authorize(string $actorMembershipId, string $organizationId): void
     {
         if (!Authorization::allows($actorMembershipId, $organizationId, 'users.manage')) {
-            throw new RuntimeException('Nemate dozvolu za administraciju korisnika.');
+            throw new CodedRuntimeException('common.error.forbidden', 'Nemate dozvolu za administraciju korisnika.');
         }
     }
 
@@ -577,7 +579,7 @@ final class AdminService
     private function findAssignableRole(PDO $db, string $actorMembershipId, string $organizationId, string $roleCode): array
     {
         if ($roleCode === 'org_admin' && !$this->isOrgAdmin($actorMembershipId, $organizationId)) {
-            throw new InvalidArgumentException('Samo postojeći administrator organizacije može dodeliti ulogu administratora.');
+            throw new CodedInvalidArgumentException('admin.error.admin_role_assignment', 'Samo postojeći administrator organizacije može dodeliti ulogu administratora.');
         }
         $query = $db->prepare(
             'SELECT id, code, name FROM roles
@@ -586,7 +588,7 @@ final class AdminService
         $query->execute(['organization_id' => $organizationId, 'code' => $roleCode]);
         $role = $query->fetch();
         if (!$role) {
-            throw new InvalidArgumentException('Izabrana uloga ne postoji u ovoj organizaciji.');
+            throw new CodedInvalidArgumentException('admin.error.role_not_found', 'Izabrana uloga ne postoji u ovoj organizaciji.');
         }
         return $role;
     }
@@ -598,7 +600,7 @@ final class AdminService
             static fn (string $id): bool => $id !== ''
         )));
         if (!$ids && !$allLocationsAccess) {
-            throw new InvalidArgumentException('Dodelite najmanje jednu aktivnu lokaciju ili uključite pristup svim lokacijama.');
+            throw new CodedInvalidArgumentException('admin.error.location_required', 'Dodelite najmanje jednu aktivnu lokaciju ili uključite pristup svim lokacijama.');
         }
         if ($allLocationsAccess && !$ids) { return []; }
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
@@ -608,7 +610,7 @@ final class AdminService
         $query->execute(array_merge([$organizationId], $ids));
         $valid = $query->fetchAll(PDO::FETCH_COLUMN);
         if (count($valid) !== count($ids)) {
-            throw new InvalidArgumentException('Jedna ili više lokacija nisu aktivne ili ne pripadaju ovoj organizaciji.');
+            throw new CodedInvalidArgumentException('admin.error.location_invalid', 'Jedna ili više lokacija nisu aktivne ili ne pripadaju ovoj organizaciji.');
         }
         sort($valid);
         return $valid;
@@ -658,7 +660,7 @@ final class AdminService
     {
         $length = preg_match_all('/./us', $value, $matches);
         if ($length === false) {
-            throw new InvalidArgumentException('Tekst mora biti ispravan UTF-8.');
+            throw new CodedInvalidArgumentException('common.error.validation', 'Tekst mora biti ispravan UTF-8.');
         }
         return $length;
     }

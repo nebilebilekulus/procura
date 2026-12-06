@@ -4,10 +4,12 @@ declare(strict_types=1);
 namespace Procura\Catalog;
 
 use InvalidArgumentException;
+use Procura\Core\CodedInvalidArgumentException;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\Database;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 
 /**
  * Organization-scoped catalog read/write operations.
@@ -49,7 +51,7 @@ final class CatalogService
         $this->authorize($membershipId, $organizationId, 'catalog.manage');
         $name = trim($name);
         if ($name === '' || self::characterLength($name) > 120) {
-            throw new InvalidArgumentException('Category name must contain 1 to 120 characters.');
+            throw new CodedInvalidArgumentException('catalog.error.category_name_length', 'Category name must contain 1 to 120 characters.');
         }
 
         $id = self::uuid();
@@ -64,7 +66,7 @@ final class CatalogService
                 );
                 $parent->execute(['parent_id' => $parentId, 'organization_id' => $organizationId]);
                 if ($parent->fetchColumn() === false) {
-                    throw new InvalidArgumentException('Parent category is not active in this organization.');
+                    throw new CodedInvalidArgumentException('catalog.error.parent_inactive', 'Parent category is not active in this organization.');
                 }
             }
 
@@ -109,10 +111,10 @@ final class CatalogService
         $this->authorize($membershipId, $organizationId, 'catalog.manage');
         $name = trim($name);
         if ($name === '' || self::characterLength($name) > 120) {
-            throw new InvalidArgumentException('Category name must contain 1 to 120 characters.');
+            throw new CodedInvalidArgumentException('catalog.error.category_name_length', 'Category name must contain 1 to 120 characters.');
         }
         if ($parentId === $categoryId) {
-            throw new InvalidArgumentException('A category cannot be its own parent.');
+            throw new CodedInvalidArgumentException('catalog.error.category_self_parent', 'A category cannot be its own parent.');
         }
 
         $db = Database::connection();
@@ -125,7 +127,7 @@ final class CatalogService
             $find->execute(['id' => $categoryId, 'organization_id' => $organizationId]);
             $before = $find->fetch();
             if (!$before || (int) $before['is_active'] !== 1) {
-                throw new InvalidArgumentException('Active category not found in this organization.');
+                throw new CodedInvalidArgumentException('catalog.error.category_not_found', 'Active category not found in this organization.');
             }
 
             if ($parentId !== null) {
@@ -135,7 +137,7 @@ final class CatalogService
                 );
                 $parent->execute(['id' => $parentId, 'organization_id' => $organizationId]);
                 if ($parent->fetchColumn() === false) {
-                    throw new InvalidArgumentException('Parent category is not active in this organization.');
+                    throw new CodedInvalidArgumentException('catalog.error.parent_inactive', 'Parent category is not active in this organization.');
                 }
                 $descendants = $db->prepare(
                     'WITH RECURSIVE descendants AS (
@@ -154,7 +156,7 @@ final class CatalogService
                     'candidate_id' => $parentId,
                 ]);
                 if ($descendants->fetchColumn() !== false) {
-                    throw new InvalidArgumentException('A category cannot be moved beneath one of its descendants.');
+                    throw new CodedInvalidArgumentException('catalog.error.category_cycle', 'A category cannot be moved beneath one of its descendants.');
                 }
             }
 
@@ -191,7 +193,7 @@ final class CatalogService
             $find->execute(['id' => $categoryId, 'organization_id' => $organizationId]);
             $category = $find->fetch();
             if (!$category) {
-                throw new InvalidArgumentException('Category not found in this organization.');
+                throw new CodedInvalidArgumentException('catalog.error.category_not_found', 'Category not found in this organization.');
             }
             if ((int) $category['is_active'] === 0) {
                 $db->commit();
@@ -204,7 +206,7 @@ final class CatalogService
             );
             $children->execute(['id' => $categoryId, 'organization_id' => $organizationId]);
             if ((int) $children->fetchColumn() > 0) {
-                throw new InvalidArgumentException('Move or deactivate active subcategories first.');
+                throw new CodedInvalidArgumentException('catalog.error.category_has_children', 'Move or deactivate active subcategories first.');
             }
 
             $products = $db->prepare(
@@ -213,7 +215,7 @@ final class CatalogService
             );
             $products->execute(['id' => $categoryId, 'organization_id' => $organizationId]);
             if ((int) $products->fetchColumn() > 0) {
-                throw new InvalidArgumentException('Move active products to another category before deactivation.');
+                throw new CodedInvalidArgumentException('catalog.error.category_has_products', 'Move active products to another category before deactivation.');
             }
 
             $db->prepare(
@@ -274,13 +276,13 @@ final class CatalogService
         $barcode = self::nullableTrim($barcode);
 
         if ($name === '' || self::characterLength($name) > 190) {
-            throw new InvalidArgumentException('Product name must contain 1 to 190 characters.');
+            throw new CodedInvalidArgumentException('catalog.error.product_name_length', 'Product name must contain 1 to 190 characters.');
         }
         if ($sku !== null && self::characterLength($sku) > 80) {
-            throw new InvalidArgumentException('SKU must not exceed 80 characters.');
+            throw new CodedInvalidArgumentException('catalog.error.sku_length', 'SKU must not exceed 80 characters.');
         }
         if ($barcode !== null && self::characterLength($barcode) > 80) {
-            throw new InvalidArgumentException('Barcode must not exceed 80 characters.');
+            throw new CodedInvalidArgumentException('catalog.error.barcode_length', 'Barcode must not exceed 80 characters.');
         }
 
         $id = self::uuid();
@@ -291,7 +293,7 @@ final class CatalogService
             $unit = $db->prepare('SELECT id FROM units_of_measure WHERE id = :unit_id');
             $unit->execute(['unit_id' => $unitId]);
             if ($unit->fetchColumn() === false) {
-                throw new InvalidArgumentException('Unknown unit of measure.');
+                throw new CodedInvalidArgumentException('catalog.error.unit_unknown', 'Unknown unit of measure.');
             }
 
             if ($categoryId !== null) {
@@ -304,7 +306,7 @@ final class CatalogService
                     'organization_id' => $organizationId,
                 ]);
                 if ($category->fetchColumn() === false) {
-                    throw new InvalidArgumentException('Category is not active in this organization.');
+                    throw new CodedInvalidArgumentException('catalog.error.category_inactive', 'Category is not active in this organization.');
                 }
             }
 
@@ -372,13 +374,13 @@ final class CatalogService
         $description = self::nullableTrim($description);
         $barcode = self::nullableTrim($barcode);
         if ($name === '' || self::characterLength($name) > 190) {
-            throw new InvalidArgumentException('Product name must contain 1 to 190 characters.');
+            throw new CodedInvalidArgumentException('catalog.error.product_name_length', 'Product name must contain 1 to 190 characters.');
         }
         if ($sku !== null && self::characterLength($sku) > 80) {
-            throw new InvalidArgumentException('SKU must not exceed 80 characters.');
+            throw new CodedInvalidArgumentException('catalog.error.sku_length', 'SKU must not exceed 80 characters.');
         }
         if ($barcode !== null && self::characterLength($barcode) > 80) {
-            throw new InvalidArgumentException('Barcode must not exceed 80 characters.');
+            throw new CodedInvalidArgumentException('catalog.error.barcode_length', 'Barcode must not exceed 80 characters.');
         }
 
         $db = Database::connection();
@@ -391,13 +393,13 @@ final class CatalogService
             $find->execute(['id' => $productId, 'organization_id' => $organizationId]);
             $before = $find->fetch();
             if (!$before || (int) $before['is_active'] !== 1) {
-                throw new InvalidArgumentException('Active product not found in this organization.');
+                throw new CodedInvalidArgumentException('catalog.error.product_not_found', 'Active product not found in this organization.');
             }
 
             $unit = $db->prepare('SELECT id FROM units_of_measure WHERE id = :id');
             $unit->execute(['id' => $unitId]);
             if ($unit->fetchColumn() === false) {
-                throw new InvalidArgumentException('Unknown unit of measure.');
+                throw new CodedInvalidArgumentException('catalog.error.unit_unknown', 'Unknown unit of measure.');
             }
             if ($categoryId !== null) {
                 $category = $db->prepare(
@@ -406,7 +408,7 @@ final class CatalogService
                 );
                 $category->execute(['id' => $categoryId, 'organization_id' => $organizationId]);
                 if ($category->fetchColumn() === false) {
-                    throw new InvalidArgumentException('Category is not active in this organization.');
+                    throw new CodedInvalidArgumentException('catalog.error.category_inactive', 'Category is not active in this organization.');
                 }
             }
 
@@ -428,7 +430,8 @@ final class CatalogService
                     'order_organization_id' => $organizationId,
                 ]);
                 if ((int) $usage->fetchColumn() === 1) {
-                    throw new InvalidArgumentException(
+                    throw new CodedInvalidArgumentException(
+                        'products.error.base_unit_locked',
                         'Base unit cannot be changed after the product has been used in a requisition or purchase order.'
                     );
                 }
@@ -488,16 +491,16 @@ final class CatalogService
         $newDescription = self::nullableTrim($newDescription);
         $newBarcode = self::nullableTrim($newBarcode);
         if ($newName === '' || self::characterLength($newName) > 190) {
-            throw new InvalidArgumentException('Replacement product name must contain 1 to 190 characters.');
+            throw new CodedInvalidArgumentException('catalog.error.replacement_name_length', 'Replacement product name must contain 1 to 190 characters.');
         }
         if ($reason === '' || self::characterLength($reason) > 500) {
-            throw new InvalidArgumentException('A replacement reason of 1 to 500 characters is required.');
+            throw new CodedInvalidArgumentException('catalog.error.replacement_reason', 'A replacement reason of 1 to 500 characters is required.');
         }
         if ($newSku !== null && self::characterLength($newSku) > 80) {
-            throw new InvalidArgumentException('SKU must not exceed 80 characters.');
+            throw new CodedInvalidArgumentException('catalog.error.sku_length', 'SKU must not exceed 80 characters.');
         }
         if ($newBarcode !== null && self::characterLength($newBarcode) > 80) {
-            throw new InvalidArgumentException('Barcode must not exceed 80 characters.');
+            throw new CodedInvalidArgumentException('catalog.error.barcode_length', 'Barcode must not exceed 80 characters.');
         }
 
         $db = Database::connection();
@@ -511,13 +514,13 @@ final class CatalogService
             $find->execute(['id' => $oldProductId, 'organization_id' => $organizationId]);
             $old = $find->fetch();
             if (!$old || (int) $old['is_active'] !== 1) {
-                throw new InvalidArgumentException('Active source product not found in this organization.');
+                throw new CodedInvalidArgumentException('catalog.error.source_product_not_found', 'Active source product not found in this organization.');
             }
 
             $unit = $db->prepare('SELECT id FROM units_of_measure WHERE id = :id');
             $unit->execute(['id' => $newUnitId]);
             if ($unit->fetchColumn() === false) {
-                throw new InvalidArgumentException('Unknown replacement unit of measure.');
+                throw new CodedInvalidArgumentException('catalog.error.replacement_unit_unknown', 'Unknown replacement unit of measure.');
             }
             if ($newCategoryId !== null) {
                 $category = $db->prepare(
@@ -526,7 +529,7 @@ final class CatalogService
                 );
                 $category->execute(['id' => $newCategoryId, 'organization_id' => $organizationId]);
                 if ($category->fetchColumn() === false) {
-                    throw new InvalidArgumentException('Replacement category is not active in this organization.');
+                    throw new CodedInvalidArgumentException('catalog.error.replacement_category_inactive', 'Replacement category is not active in this organization.');
                 }
             }
 
@@ -609,7 +612,7 @@ final class CatalogService
             $find->execute(['id' => $productId, 'organization_id' => $organizationId]);
             $product = $find->fetch();
             if (!$product) {
-                throw new InvalidArgumentException('Product not found in this organization.');
+                throw new CodedInvalidArgumentException('catalog.error.product_not_found', 'Product not found in this organization.');
             }
             if ((int) $product['is_active'] === 0) {
                 $db->commit();
@@ -649,7 +652,7 @@ final class CatalogService
     private function authorize(string $membershipId, string $organizationId, string $permission): void
     {
         if (!Authorization::allows($membershipId, $organizationId, $permission)) {
-            throw new RuntimeException('You are not authorized to access this catalog operation.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to access this catalog operation.');
         }
     }
 
@@ -657,7 +660,7 @@ final class CatalogService
     {
         $matched = preg_match_all('/./us', $value, $characters);
         if ($matched === false) {
-            throw new InvalidArgumentException('Text must be valid UTF-8.');
+            throw new CodedInvalidArgumentException('common.error.validation', 'Text must be valid UTF-8.');
         }
         return $matched;
     }

@@ -4,11 +4,13 @@ declare(strict_types=1);
 namespace Procura\Suppliers;
 
 use InvalidArgumentException;
+use Procura\Core\CodedInvalidArgumentException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\Database;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 use Throwable;
 
 /**
@@ -39,13 +41,13 @@ final class SupplierImportService
     ): string {
         $this->authorize($membershipId, $organizationId);
         if (!is_file($temporaryPath) || !is_readable($temporaryPath)) {
-            throw new InvalidArgumentException('Uploaded workbook is not readable.');
+            throw new CodedInvalidArgumentException('import.error.workbook_unreadable', 'Uploaded workbook is not readable.');
         }
         if (strtolower(pathinfo($originalFilename, PATHINFO_EXTENSION)) !== 'xlsx') {
-            throw new InvalidArgumentException('Only .xlsx workbooks are accepted.');
+            throw new CodedInvalidArgumentException('import.error.xlsx_only', 'Only .xlsx workbooks are accepted.');
         }
         if ((int) filesize($temporaryPath) > 10 * 1024 * 1024) {
-            throw new InvalidArgumentException('Workbook exceeds the 10 MB upload limit.');
+            throw new CodedInvalidArgumentException('import.error.file_too_large', 'Workbook exceeds the 10 MB upload limit.');
         }
 
         $reader = IOFactory::createReaderForFile($temporaryPath);
@@ -54,7 +56,7 @@ final class SupplierImportService
         try {
             $sheet = $spreadsheet->getSheet(0);
             if ($sheet === null) {
-                throw new InvalidArgumentException('Workbook does not contain a worksheet.');
+                throw new CodedInvalidArgumentException('supplier_import.error.sheet_missing', 'Workbook does not contain a worksheet.');
             }
 
             $headerMap = [];
@@ -74,14 +76,14 @@ final class SupplierImportService
                     $column = $headerMap['usistemupdva'] ?? $headerMap['usistemupdvau'] ?? null;
                 }
                 if ($column === null) {
-                    throw new InvalidArgumentException('Missing required supplier column: ' . $label);
+                    throw new CodedInvalidArgumentException('supplier_import.error.required_column', 'Missing required supplier column: ' . $label);
                 }
                 $resolvedHeaders[$key] = $column;
             }
 
             $lastRow = $sheet->getHighestDataRow();
             if ($lastRow > 501) {
-                throw new InvalidArgumentException('Worksheet exceeds the 500-row import limit.');
+                throw new CodedInvalidArgumentException('supplier_import.error.rows_limit', 'Worksheet exceeds the 500-row import limit.');
             }
 
             $sourceRows = [];
@@ -103,12 +105,12 @@ final class SupplierImportService
                 ];
             }
             if ($sourceRows === []) {
-                throw new InvalidArgumentException('Worksheet contains no supplier data rows.');
+                throw new CodedInvalidArgumentException('supplier_import.error.no_data', 'Worksheet contains no supplier data rows.');
             }
 
             $sourceHash = hash_file('sha256', $temporaryPath);
             if ($sourceHash === false) {
-                throw new RuntimeException('Could not calculate workbook checksum.');
+                throw new CodedRuntimeException('common.error.generic', 'Could not calculate workbook checksum.');
             }
 
             $db = Database::connection();
@@ -261,7 +263,7 @@ final class SupplierImportService
         $batch->execute(['id' => $batchId, 'org' => $organizationId]);
         $result = $batch->fetch();
         if (!$result) {
-            throw new InvalidArgumentException('Supplier import batch not found.');
+            throw new CodedInvalidArgumentException('supplier_import.error.batch_not_found', 'Supplier import batch not found.');
         }
 
         $rows = $db->prepare(
@@ -286,10 +288,10 @@ final class SupplierImportService
     ): void {
         $this->authorize($membershipId, $organizationId);
         if (!in_array($resolution, ['create_new', 'update_existing', 'exclude'], true)) {
-            throw new InvalidArgumentException('Unsupported supplier import decision.');
+            throw new CodedInvalidArgumentException('supplier_import.error.decision_invalid', 'Unsupported supplier import decision.');
         }
         if (($resolution === 'update_existing') !== ($supplierId !== null)) {
-            throw new InvalidArgumentException('Select an existing supplier only when linking this row to it.');
+            throw new CodedInvalidArgumentException('supplier_import.error.link_existing_only', 'Select an existing supplier only when linking this row to it.');
         }
 
         $db = Database::connection();
@@ -302,7 +304,7 @@ final class SupplierImportService
             $batch->execute(['id' => $batchId, 'org' => $organizationId]);
             $status = $batch->fetchColumn();
             if ($status === false || in_array($status, ['applied', 'cancelled'], true)) {
-                throw new InvalidArgumentException('Supplier import batch is not editable.');
+                throw new CodedInvalidArgumentException('supplier_import.error.batch_not_editable', 'Supplier import batch is not editable.');
             }
 
             $rowQuery = $db->prepare(
@@ -314,10 +316,10 @@ final class SupplierImportService
             $rowQuery->execute(['batch' => $batchId, 'org' => $organizationId, 'row' => $sourceRowNumber]);
             $row = $rowQuery->fetch();
             if (!$row) {
-                throw new InvalidArgumentException('Supplier import row not found.');
+                throw new CodedInvalidArgumentException('supplier_import.error.row_not_found', 'Supplier import row not found.');
             }
             if ($row['match_status'] === 'excluded' && $resolution !== 'exclude') {
-                throw new InvalidArgumentException('Rows not marked as suppliers cannot be imported.');
+                throw new CodedInvalidArgumentException('supplier_import.error.row_not_supplier', 'Rows not marked as suppliers cannot be imported.');
             }
 
             $data = json_decode((string) $row['normalized_data'], true, 512, JSON_THROW_ON_ERROR);
@@ -328,7 +330,7 @@ final class SupplierImportService
                 $invalidPib = $pib !== null && !$zeroPib && strlen($pib) !== 9;
                 $invalidRegistration = $registration !== null && strlen($registration) !== 8;
                 if ($resolution === 'create_new' && ($zeroPib || $invalidPib || $invalidRegistration)) {
-                    throw new InvalidArgumentException('A new supplier requires a valid 9-digit PIB and 8-digit registration number, or blank identifiers.');
+                    throw new CodedInvalidArgumentException('supplier_import.error.identifiers_required', 'A new supplier requires a valid 9-digit PIB and 8-digit registration number, or blank identifiers.');
                 }
                 if ($resolution === 'update_existing' && ($zeroPib || $invalidPib)) {
                     $pib = null;
@@ -337,7 +339,7 @@ final class SupplierImportService
                     $registration = null;
                 }
                 if (trim((string) ($data['Naziv'] ?? '')) === '') {
-                    throw new InvalidArgumentException('A supplier name is required.');
+                    throw new CodedInvalidArgumentException('supplier_import.error.name_required', 'A supplier name is required.');
                 }
 
                 $batchRows = $db->prepare(
@@ -351,7 +353,7 @@ final class SupplierImportService
                     $otherRegistration = self::nullableDigits($otherData['Matični broj'] ?? null);
                     if (($pib !== null && trim($pib, '0') !== '' && $pib === $otherPib)
                         || ($registration !== null && strlen($registration) === 8 && $registration === $otherRegistration)) {
-                        throw new InvalidArgumentException('This legal identifier appears more than once in the workbook. Exclude the duplicate row or correct the source file.');
+                        throw new CodedInvalidArgumentException('supplier_import.error.duplicate_identifier', 'This legal identifier appears more than once in the workbook. Exclude the duplicate row or correct the source file.');
                     }
                 }
 
@@ -370,13 +372,13 @@ final class SupplierImportService
                     ]);
                     foreach ($duplicates->fetchAll(\PDO::FETCH_COLUMN) as $duplicateId) {
                         if ($resolution === 'create_new' || (string) $duplicateId !== (string) $supplierId) {
-                            throw new InvalidArgumentException('A PIB or registration number is already assigned to another supplier. Correct the source or choose the existing record.');
+                            throw new CodedInvalidArgumentException('supplier_import.error.identifier_in_use', 'A PIB or registration number is already assigned to another supplier. Correct the source or choose the existing record.');
                         }
                     }
                 }
             }
             if ($resolution === 'create_new' && trim((string) ($data['Naziv'] ?? '')) === '') {
-                throw new InvalidArgumentException('A supplier name is required.');
+                throw new CodedInvalidArgumentException('supplier_import.error.name_required', 'A supplier name is required.');
             }
             if ($resolution === 'update_existing') {
                 $supplier = $db->prepare(
@@ -385,7 +387,7 @@ final class SupplierImportService
                 );
                 $supplier->execute(['id' => $supplierId, 'org' => $organizationId]);
                 if ($supplier->fetchColumn() === false) {
-                    throw new InvalidArgumentException('Selected supplier was not found in this organization.');
+                    throw new CodedInvalidArgumentException('supplier_import.error.supplier_not_found', 'Selected supplier was not found in this organization.');
                 }
             }
 
@@ -442,7 +444,7 @@ final class SupplierImportService
             $batch->execute(['id' => $batchId, 'org' => $organizationId]);
             $record = $batch->fetch();
             if (!$record || (int) $record['version'] !== $version || $record['status'] !== 'validated') {
-                throw new InvalidArgumentException('Batch changed or is not ready for approval. Reload the preview.');
+                throw new CodedInvalidArgumentException('import.error.batch_changed', 'Batch changed or is not ready for approval. Reload the preview.');
             }
             $pending = $db->prepare(
                 'SELECT COUNT(*) FROM supplier_import_rows
@@ -450,7 +452,7 @@ final class SupplierImportService
             );
             $pending->execute(['batch' => $batchId, 'org' => $organizationId]);
             if ((int) $pending->fetchColumn() !== 0) {
-                throw new InvalidArgumentException('Resolve every manual-review row before approval.');
+                throw new CodedInvalidArgumentException('supplier_import.error.manual_review_pending', 'Resolve every manual-review row before approval.');
             }
             $db->prepare(
                 'UPDATE supplier_import_batches
@@ -479,7 +481,7 @@ final class SupplierImportService
         $lockQuery = $db->prepare('SELECT GET_LOCK(:name, 10)');
         $lockQuery->execute(['name' => $lockName]);
         if ((int) $lockQuery->fetchColumn() !== 1) {
-            throw new RuntimeException('Could not obtain the supplier import lock. Try again.');
+            throw new CodedRuntimeException('common.error.generic', 'Could not obtain the supplier import lock. Try again.');
         }
         try {
             $db->beginTransaction();
@@ -492,7 +494,7 @@ final class SupplierImportService
             $batch = $batchQuery->fetch();
             if (!$batch || $batch['status'] !== 'approved'
                 || (int) $batch['approved_version'] !== (int) $batch['version']) {
-                throw new InvalidArgumentException('Only the exact approved supplier batch version can be applied.');
+                throw new CodedInvalidArgumentException('supplier_import.error.approved_version_required', 'Only the exact approved supplier batch version can be applied.');
             }
 
             $rowsQuery = $db->prepare(
@@ -505,7 +507,7 @@ final class SupplierImportService
             $rowsQuery->execute(['batch' => $batchId, 'org' => $organizationId]);
             $rows = $rowsQuery->fetchAll();
             if ($rows === []) {
-                throw new InvalidArgumentException('Supplier import batch has no rows.');
+                throw new CodedInvalidArgumentException('supplier_import.error.empty_batch', 'Supplier import batch has no rows.');
             }
 
             $insert = $db->prepare(
@@ -538,7 +540,7 @@ final class SupplierImportService
             $applied = 0;
             foreach ($rows as $row) {
                 if ($row['resolution'] === 'pending' || $row['applied_supplier_id'] !== null) {
-                    throw new InvalidArgumentException('Batch contains unresolved or previously applied rows.');
+                    throw new CodedInvalidArgumentException('import.error.batch_rows_invalid', 'Batch contains unresolved or previously applied rows.');
                 }
                 if ($row['resolution'] === 'exclude') {
                     continue;
@@ -560,23 +562,23 @@ final class SupplierImportService
                     || ($phone !== null && mb_strlen($phone, 'UTF-8') > 80)
                     || ($address !== null && mb_strlen($address, 'UTF-8') > 255)
                     || ($jbkjs !== null && strlen($jbkjs) > 20)) {
-                    throw new InvalidArgumentException('A row has missing or unrecognized required values. Correct the workbook and upload it again.');
+                    throw new CodedInvalidArgumentException('supplier_import.error.required_values', 'A row has missing or unrecognized required values. Correct the workbook and upload it again.');
                 }
                 if ($pib !== null && trim($pib, '0') === '') {
                     if ($row['resolution'] === 'create_new') {
-                        throw new InvalidArgumentException('PIB 0 is not accepted for regular supplier import.');
+                        throw new CodedInvalidArgumentException('supplier_import.error.zero_pib', 'PIB 0 is not accepted for regular supplier import.');
                     }
                     $pib = null;
                 }
                 if ($pib !== null && strlen($pib) !== 9) {
                     if ($row['resolution'] === 'create_new') {
-                        throw new InvalidArgumentException('A new supplier requires a valid 9-digit PIB.');
+                        throw new CodedInvalidArgumentException('supplier_import.error.pib_required', 'A new supplier requires a valid 9-digit PIB.');
                     }
                     $pib = null;
                 }
                 if ($registration !== null && strlen($registration) !== 8) {
                     if ($row['resolution'] === 'create_new') {
-                        throw new InvalidArgumentException('A new supplier requires a valid 8-digit registration number.');
+                        throw new CodedInvalidArgumentException('supplier_import.error.registration_required', 'A new supplier requires a valid 8-digit registration number.');
                     }
                     $registration = null;
                 }
@@ -596,7 +598,7 @@ final class SupplierImportService
                             'registration_check' => $registration, 'registration_value' => $registration,
                         ]);
                         if ($duplicate->fetchColumn() !== false) {
-                            throw new InvalidArgumentException('A supplier with this PIB or registration number now exists. Review the batch again; no rows were applied.');
+                            throw new CodedInvalidArgumentException('supplier_import.error.identifier_conflict', 'A supplier with this PIB or registration number now exists. Review the batch again; no rows were applied.');
                         }
                     }
                     $supplierId = self::uuid();
@@ -615,11 +617,11 @@ final class SupplierImportService
                     );
                 } elseif ($row['resolution'] === 'update_existing') {
                     if (($pib !== null && strlen($pib) !== 9) || ($registration !== null && strlen($registration) !== 8)) {
-                        throw new InvalidArgumentException('A legal identifier has an invalid length. Correct the workbook before applying.');
+                        throw new CodedInvalidArgumentException('supplier_import.error.identifier_length', 'A legal identifier has an invalid length. Correct the workbook before applying.');
                     }
                     $supplierId = (string) ($row['matched_supplier_id'] ?? '');
                     if ($supplierId === '') {
-                        throw new InvalidArgumentException('An update decision is missing its target supplier.');
+                        throw new CodedInvalidArgumentException('supplier_import.error.target_missing', 'An update decision is missing its target supplier.');
                     }
                     $beforeQuery = $db->prepare(
                         'SELECT id, pib, registration_number, jbkjs, vat_registered, is_customer,
@@ -629,7 +631,7 @@ final class SupplierImportService
                     $beforeQuery->execute(['id' => $supplierId, 'org' => $organizationId]);
                     $before = $beforeQuery->fetch();
                     if (!$before) {
-                        throw new InvalidArgumentException('Target supplier no longer exists in this organization. Reload and review the batch.');
+                        throw new CodedInvalidArgumentException('supplier_import.error.target_not_found', 'Target supplier no longer exists in this organization. Reload and review the batch.');
                     }
                     if ($pib !== null || $registration !== null) {
                         $duplicate = $db->prepare(
@@ -645,7 +647,7 @@ final class SupplierImportService
                             'registration_check' => $registration, 'registration_value' => $registration,
                         ]);
                         if ($duplicate->fetchColumn() !== false) {
-                            throw new InvalidArgumentException('A legal identifier is now assigned to another supplier. Review the batch again; no rows were applied.');
+                            throw new CodedInvalidArgumentException('supplier_import.error.identifier_reassigned', 'A legal identifier is now assigned to another supplier. Review the batch again; no rows were applied.');
                         }
                     }
                     $update->execute([
@@ -670,7 +672,7 @@ final class SupplierImportService
                          'address' => $address, 'is_active' => $active]
                     );
                 } else {
-                    throw new InvalidArgumentException('Unsupported supplier import resolution.');
+                    throw new CodedInvalidArgumentException('common.error.validation', 'Unsupported supplier import resolution.');
                 }
 
                 $db->prepare(
@@ -706,7 +708,7 @@ final class SupplierImportService
     private function authorize(string $membershipId, string $organizationId): void
     {
         if (!Authorization::allows($membershipId, $organizationId, 'supplier.manage')) {
-            throw new RuntimeException('You are not authorized to import suppliers.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to import suppliers.');
         }
     }
 

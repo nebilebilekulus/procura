@@ -4,11 +4,13 @@ declare(strict_types=1);
 namespace Procura\Catalog;
 
 use InvalidArgumentException;
+use Procura\Core\CodedInvalidArgumentException;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\Config;
 use Procura\Core\Database;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 
 final class ProductMediaService
 {
@@ -28,7 +30,7 @@ final class ProductMediaService
         ?string $externalUrl
     ): void {
         if (!Authorization::allows($membershipId, $organizationId, 'catalog.manage')) {
-            throw new RuntimeException('Nemate dozvolu za izmenu kataloga.');
+            throw new CodedRuntimeException('common.error.forbidden', 'Nemate dozvolu za izmenu kataloga.');
         }
 
         $externalUrl = $this->validateInput($upload, $externalUrl);
@@ -49,7 +51,7 @@ final class ProductMediaService
             $find->execute(['id' => $productId, 'organization_id' => $organizationId]);
             $before = $find->fetch();
             if (!$before) {
-                throw new InvalidArgumentException('Proizvod nije pronađen u ovoj organizaciji.');
+                throw new CodedInvalidArgumentException('catalog.error.product_not_found', 'Proizvod nije pronađen u ovoj organizaciji.');
             }
             $oldPath = $before['image_path'] ?: null;
             $imagePath = $newPath ?? ($removeImage ? null : $oldPath);
@@ -96,7 +98,7 @@ final class ProductMediaService
         string $productId
     ): ?string {
         if (!Authorization::allows($membershipId, $organizationId, 'catalog.view')) {
-            throw new RuntimeException('Nemate dozvolu za pregled kataloga.');
+            throw new CodedRuntimeException('common.error.forbidden', 'Nemate dozvolu za pregled kataloga.');
         }
         $query = Database::connection()->prepare(
             'SELECT image_path FROM products
@@ -120,7 +122,7 @@ final class ProductMediaService
                 || !in_array(strtolower((string) parse_url($externalUrl, PHP_URL_SCHEME)), ['http', 'https'], true)
                 || parse_url($externalUrl, PHP_URL_HOST) === null
             ) {
-                throw new InvalidArgumentException('Unesite ispravnu HTTP ili HTTPS adresu.');
+                throw new CodedInvalidArgumentException('catalog.error.url_invalid', 'Unesite ispravnu HTTP ili HTTPS adresu.');
             }
         } else {
             $externalUrl = null;
@@ -136,24 +138,24 @@ final class ProductMediaService
     private function validateUpload(array $upload): string
     {
         if ((int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-            throw new InvalidArgumentException('Fotografija nije pravilno poslata.');
+            throw new CodedInvalidArgumentException('catalog.error.image_upload', 'Fotografija nije pravilno poslata.');
         }
         $tmp = $upload['tmp_name'] ?? '';
         $size = is_string($tmp) && is_file($tmp) ? filesize($tmp) : false;
         if (!is_string($tmp) || !is_uploaded_file($tmp) || $size === false || $size < 1 || $size > self::MAX_BYTES) {
-            throw new InvalidArgumentException('Fotografija mora biti manja od 5 MB.');
+            throw new CodedInvalidArgumentException('catalog.error.image_too_large', 'Fotografija mora biti manja od 5 MB.');
         }
         $finfo = new \finfo(FILEINFO_MIME_TYPE);
         $mime = $finfo->file($tmp);
         if (!is_string($mime) || !isset(self::ALLOWED_MIME[$mime])) {
-            throw new InvalidArgumentException('Dozvoljeni formati su JPEG, PNG i WebP.');
+            throw new CodedInvalidArgumentException('catalog.error.image_format', 'Dozvoljeni formati su JPEG, PNG i WebP.');
         }
         $image = @getimagesize($tmp);
         if ($image === false || ($image['mime'] ?? '') !== $mime
             || (int) $image[0] < 1 || (int) $image[1] < 1
             || (int) $image[0] > 6000 || (int) $image[1] > 6000
         ) {
-            throw new InvalidArgumentException('Fajl nije ispravna slika ili su dimenzije prevelike.');
+            throw new CodedInvalidArgumentException('catalog.error.image_invalid', 'Fajl nije ispravna slika ili su dimenzije prevelike.');
         }
 
         return self::ALLOWED_MIME[$mime];
@@ -164,12 +166,12 @@ final class ProductMediaService
         $extension = $this->validateUpload($upload);
         $directory = $this->storageDirectory();
         if (!is_dir($directory) && !mkdir($directory, 0750, true) && !is_dir($directory)) {
-            throw new RuntimeException('Direktorijum za fotografije nije dostupan.');
+            throw new CodedRuntimeException('common.error.generic', 'Direktorijum za fotografije nije dostupan.');
         }
         $name = bin2hex(random_bytes(24)) . '.' . $extension;
         $destination = $directory . DIRECTORY_SEPARATOR . $name;
         if (!move_uploaded_file($upload['tmp_name'], $destination)) {
-            throw new RuntimeException('Fotografija nije mogla biti sačuvana.');
+            throw new CodedRuntimeException('common.error.generic', 'Fotografija nije mogla biti sačuvana.');
         }
         @chmod($destination, 0640);
         return $name;
@@ -184,7 +186,7 @@ final class ProductMediaService
 
         // A relative path is ambiguous across web-server working directories.
         if ($directory === '' || $directory[0] !== DIRECTORY_SEPARATOR) {
-            throw new RuntimeException('Putanja za fotografije mora biti apsolutna.');
+            throw new CodedRuntimeException('common.error.generic', 'Putanja za fotografije mora biti apsolutna.');
         }
 
         $directory = rtrim($directory, DIRECTORY_SEPARATOR);
@@ -193,18 +195,18 @@ final class ProductMediaService
         }
 
         if (!is_dir($directory) && !mkdir($directory, 0750, true) && !is_dir($directory)) {
-            throw new RuntimeException('Direktorijum za fotografije nije dostupan.');
+            throw new CodedRuntimeException('common.error.generic', 'Direktorijum za fotografije nije dostupan.');
         }
 
         $realDirectory = realpath($directory);
         $publicRoot = realpath(PROCURA_ROOT . '/public');
         if ($realDirectory === false || $publicRoot === false) {
-            throw new RuntimeException('Putanja za privatne fotografije nije mogla biti proverena.');
+            throw new CodedRuntimeException('common.error.generic', 'Putanja za privatne fotografije nije mogla biti proverena.');
         }
 
         $publicPrefix = rtrim($publicRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
         if ($realDirectory === $publicRoot || str_starts_with($realDirectory . DIRECTORY_SEPARATOR, $publicPrefix)) {
-            throw new RuntimeException('Fotografije moraju biti sačuvane izvan javnog direktorijuma.');
+            throw new CodedRuntimeException('common.error.generic', 'Fotografije moraju biti sačuvane izvan javnog direktorijuma.');
         }
 
         return $realDirectory;

@@ -5,6 +5,7 @@ namespace Procura\Audit;
 
 use JsonException;
 use Procura\Core\Database;
+use Procura\Core\CodedRuntimeException;
 use RuntimeException;
 
 /**
@@ -34,11 +35,11 @@ final class AuditLogger
         ?array $after = null
     ): void {
         if (trim($organizationId) === '' || trim($action) === '' || trim($entityType) === '') {
-            throw new RuntimeException('Audit event is missing a required identifier.');
+            throw new CodedRuntimeException('common.error.generic', 'Audit event is missing a required identifier.');
         }
 
         if (strlen($action) > 100 || strlen($entityType) > 100) {
-            throw new RuntimeException('Audit event action or entity type is too long.');
+            throw new CodedRuntimeException('common.error.generic', 'Audit event action or entity type is too long.');
         }
 
         $beforeJson = self::encodeSnapshot($before);

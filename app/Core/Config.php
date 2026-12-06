@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Procura\Core;
 
+use Procura\Core\CodedRuntimeException;
+
 final class Config
 {
     private static array $values = [];
@@ -10,13 +12,13 @@ final class Config
     public static function load(string $path): void
     {
         if (!is_file($path) || !is_readable($path)) {
-            throw new \RuntimeException('Application configuration file is missing or unreadable.');
+            throw new CodedRuntimeException('common.error.generic', 'Application configuration file is missing or unreadable.');
         }
 
         $parsed = [];
         $lines = file($path, FILE_IGNORE_NEW_LINES);
         if ($lines === false) {
-            throw new \RuntimeException('Application configuration file could not be read.');
+            throw new CodedRuntimeException('common.error.generic', 'Application configuration file could not be read.');
         }
 
         foreach ($lines as $lineNumber => $line) {
@@ -31,19 +33,19 @@ final class Config
 
             $separator = strpos($line, '=');
             if ($separator === false) {
-                throw new \RuntimeException('Invalid configuration entry on line ' . ($lineNumber + 1) . '.');
+                throw new CodedRuntimeException('common.error.generic', 'Invalid configuration entry on line ' . ($lineNumber + 1) . '.');
             }
 
             $key = trim(substr($line, 0, $separator));
             $value = trim(substr($line, $separator + 1));
             if (!preg_match('/^[A-Z][A-Z0-9_]*$/', $key)) {
-                throw new \RuntimeException('Invalid configuration key on line ' . ($lineNumber + 1) . '.');
+                throw new CodedRuntimeException('common.error.generic', 'Invalid configuration key on line ' . ($lineNumber + 1) . '.');
             }
 
             if ($value !== '' && ($value[0] === '"' || $value[0] === "'")) {
                 $quote = $value[0];
                 if (strlen($value) < 2 || substr($value, -1) !== $quote) {
-                    throw new \RuntimeException('Unclosed quoted value on line ' . ($lineNumber + 1) . '.');
+                    throw new CodedRuntimeException('common.error.generic', 'Unclosed quoted value on line ' . ($lineNumber + 1) . '.');
                 }
                 $value = substr($value, 1, -1);
                 if ($quote === '"') {

@@ -4,11 +4,13 @@ declare(strict_types=1);
 namespace Procura\Catalog;
 
 use InvalidArgumentException;
+use Procura\Core\CodedInvalidArgumentException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\Database;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 use Throwable;
 
 final class CatalogImportService
@@ -32,13 +34,13 @@ final class CatalogImportService
     ): string {
         $this->authorize($membershipId, $organizationId);
         if (!is_file($temporaryPath) || !is_readable($temporaryPath)) {
-            throw new InvalidArgumentException('Uploaded workbook is not readable.');
+            throw new CodedInvalidArgumentException('import.error.workbook_unreadable', 'Uploaded workbook is not readable.');
         }
         if (strtolower(pathinfo($originalFilename, PATHINFO_EXTENSION)) !== 'xlsx') {
-            throw new InvalidArgumentException('Only .xlsx workbooks are accepted.');
+            throw new CodedInvalidArgumentException('import.error.xlsx_only', 'Only .xlsx workbooks are accepted.');
         }
         if (filesize($temporaryPath) > 10 * 1024 * 1024) {
-            throw new InvalidArgumentException('Workbook exceeds the 10 MB upload limit.');
+            throw new CodedInvalidArgumentException('import.error.file_too_large', 'Workbook exceeds the 10 MB upload limit.');
         }
 
         $reader = IOFactory::createReaderForFile($temporaryPath);
@@ -46,7 +48,7 @@ final class CatalogImportService
         $spreadsheet = $reader->load($temporaryPath);
         $sheet = $spreadsheet->getSheetByName(self::SHEET);
         if ($sheet === null) {
-            throw new InvalidArgumentException('Workbook must contain an ARTIKLI worksheet.');
+            throw new CodedInvalidArgumentException('import.error.articles_sheet_required', 'Workbook must contain an ARTIKLI worksheet.');
         }
 
         $headerMap = [];
@@ -60,23 +62,23 @@ final class CatalogImportService
         }
         foreach (self::HEADERS as $header) {
             if (!isset($headerMap[$header])) {
-                throw new InvalidArgumentException('Missing required ARTIKLI column: ' . $header);
+                throw new CodedInvalidArgumentException('import.error.required_column', 'Missing required ARTIKLI column: ' . $header);
             }
         }
 
         $batchId = self::uuid();
         $sourceHash = hash_file('sha256', $temporaryPath);
         if ($sourceHash === false) {
-            throw new RuntimeException('Could not calculate workbook checksum.');
+            throw new CodedRuntimeException('common.error.generic', 'Could not calculate workbook checksum.');
         }
 
         $storage = PROCURA_ROOT . '/storage/imports/' . $organizationId;
         if (!is_dir($storage) && !mkdir($storage, 0700, true) && !is_dir($storage)) {
-            throw new RuntimeException('Private import storage is unavailable.');
+            throw new CodedRuntimeException('common.error.generic', 'Private import storage is unavailable.');
         }
         $storedPath = $storage . '/' . $batchId . '.xlsx';
         if (!copy($temporaryPath, $storedPath)) {
-            throw new RuntimeException('Could not preserve the uploaded workbook.');
+            throw new CodedRuntimeException('common.error.generic', 'Could not preserve the uploaded workbook.');
         }
         chmod($storedPath, 0600);
 
@@ -113,7 +115,7 @@ final class CatalogImportService
 
             $lastRow = $sheet->getHighestDataRow();
             if ($lastRow > 10002) {
-                throw new InvalidArgumentException('ARTIKLI worksheet exceeds the 10,000-row import limit.');
+                throw new CodedInvalidArgumentException('import.error.rows_limit', 'ARTIKLI worksheet exceeds the 10,000-row import limit.');
             }
             for ($rowNumber = 2; $rowNumber <= $lastRow; $rowNumber++) {
                 $original = [];
@@ -207,7 +209,7 @@ final class CatalogImportService
             }
 
             if ($total === 0) {
-                throw new InvalidArgumentException('ARTIKLI worksheet contains no data rows.');
+                throw new CodedInvalidArgumentException('import.error.no_data', 'ARTIKLI worksheet contains no data rows.');
             }
 
             $db->prepare(
@@ -260,7 +262,7 @@ final class CatalogImportService
         );
         $batch->execute(['id' => $batchId, 'organization_id' => $organizationId]);
         $result = $batch->fetch();
-        if (!$result) { throw new InvalidArgumentException('Import batch not found.'); }
+        if (!$result) { throw new CodedInvalidArgumentException('import.error.batch_not_found', 'Import batch not found.'); }
 
         $rows = $db->prepare(
             'SELECT source_row_number, source_id, original_data, normalized_data,
@@ -298,7 +300,7 @@ final class CatalogImportService
             || ($supplierResolution === 'not_applicable' && $supplierId !== null)
             || !in_array($active, [0, 1], true)
             || !$categoryResolved) {
-            throw new InvalidArgumentException('All reference decisions must be explicitly resolved.');
+            throw new CodedInvalidArgumentException('import.error.references_unresolved', 'All reference decisions must be explicitly resolved.');
         }
 
         $db = Database::connection();
@@ -311,13 +313,13 @@ final class CatalogImportService
             $batch->execute(['id' => $batchId, 'org' => $organizationId]);
             $batchStatus = $batch->fetchColumn();
             if ($batchStatus === false || in_array($batchStatus, ['applied', 'cancelled'], true)) {
-                throw new InvalidArgumentException('Import batch is not editable.');
+                throw new CodedInvalidArgumentException('import.error.batch_not_editable', 'Import batch is not editable.');
             }
 
             $unit = $db->prepare('SELECT id FROM units_of_measure WHERE id = :id');
             $unit->execute(['id' => $unitId]);
             if ($unit->fetchColumn() === false) {
-                throw new InvalidArgumentException('Selected unit is not available.');
+                throw new CodedInvalidArgumentException('import.error.unit_unavailable', 'Selected unit is not available.');
             }
             if ($categoryId !== null) {
                 $category = $db->prepare(
@@ -326,7 +328,7 @@ final class CatalogImportService
                 );
                 $category->execute(['id' => $categoryId, 'org' => $organizationId]);
                 if ($category->fetchColumn() === false) {
-                    throw new InvalidArgumentException('Selected category is not active in this organization.');
+                    throw new CodedInvalidArgumentException('import.error.category_inactive', 'Selected category is not active in this organization.');
                 }
             }
             if ($supplierId !== null) {
@@ -336,7 +338,7 @@ final class CatalogImportService
                 );
                 $supplier->execute(['id' => $supplierId, 'org' => $organizationId]);
                 if ($supplier->fetchColumn() === false) {
-                    throw new InvalidArgumentException('Selected supplier is not active in this organization.');
+                    throw new CodedInvalidArgumentException('import.error.supplier_inactive', 'Selected supplier is not active in this organization.');
                 }
             }
 
@@ -348,13 +350,13 @@ final class CatalogImportService
             $find->execute(['batch' => $batchId, 'org' => $organizationId, 'row' => $sourceRowNumber]);
             $row = $find->fetch();
             if (!$row) {
-                throw new InvalidArgumentException('Source row not found.');
+                throw new CodedInvalidArgumentException('import.error.row_not_found', 'Source row not found.');
             }
             $messages = json_decode((string) $row['validation_messages'], true, 512, JSON_THROW_ON_ERROR);
             foreach ($messages as $message) {
                 if (($message['severity'] ?? '') === 'error'
                     && !in_array(($message['code'] ?? ''), ['unknown_unit', 'missing_unit', 'unknown_category'], true)) {
-                    throw new InvalidArgumentException('This row has a source-data error that must be corrected in the workbook before mapping.');
+                    throw new CodedInvalidArgumentException('import.error.source_row_invalid', 'This row has a source-data error that must be corrected in the workbook before mapping.');
                 }
             }
 
@@ -412,7 +414,7 @@ final class CatalogImportService
             $batch->execute(['id' => $batchId, 'org' => $organizationId]);
             $record = $batch->fetch();
             if (!$record || (int) $record['version'] !== $version || $record['status'] !== 'validated') {
-                throw new InvalidArgumentException('Batch changed or is not ready for approval. Reload the preview.');
+                throw new CodedInvalidArgumentException('import.error.batch_changed', 'Batch changed or is not ready for approval. Reload the preview.');
             }
             $check = $db->prepare(
                 'SELECT COUNT(*) FROM catalog_import_rows
@@ -423,7 +425,7 @@ final class CatalogImportService
             );
             $check->execute(['batch' => $batchId, 'org' => $organizationId]);
             if ((int) $check->fetchColumn() !== 0) {
-                throw new InvalidArgumentException('All rows must be unblocked and explicitly mapped before approval.');
+                throw new CodedInvalidArgumentException('import.error.rows_unresolved', 'All rows must be unblocked and explicitly mapped before approval.');
             }
             $db->prepare(
                 'UPDATE catalog_import_batches
@@ -458,7 +460,7 @@ final class CatalogImportService
             $batch = $batchQuery->fetch();
             if (!$batch || $batch['status'] !== 'approved'
                 || (int) $batch['approved_version'] !== (int) $batch['version']) {
-                throw new InvalidArgumentException('Only the exact approved batch version can be applied.');
+                throw new CodedInvalidArgumentException('import.error.approved_version_required', 'Only the exact approved batch version can be applied.');
             }
 
             $rowsQuery = $db->prepare(
@@ -472,7 +474,7 @@ final class CatalogImportService
             $rowsQuery->execute(['batch' => $batchId, 'org' => $organizationId]);
             $rows = $rowsQuery->fetchAll();
             if ($rows === []) {
-                throw new InvalidArgumentException('Import batch has no rows.');
+                throw new CodedInvalidArgumentException('import.error.empty_batch', 'Import batch has no rows.');
             }
 
             $insert = $db->prepare(
@@ -491,14 +493,14 @@ final class CatalogImportService
                 if ((int) $row['mapping_confirmed'] !== 1 || $row['mapped_unit_id'] === null
                     || $row['resolved_active'] === null || $row['applied_product_id'] !== null
                     || $row['supplier_resolution'] === 'unresolved') {
-                    throw new InvalidArgumentException('Batch contains unresolved or previously applied rows.');
+                    throw new CodedInvalidArgumentException('import.error.batch_rows_invalid', 'Batch contains unresolved or previously applied rows.');
                 }
                 $data = json_decode((string) $row['normalized_data'], true, 512, JSON_THROW_ON_ERROR);
                 $sku = trim((string) ($data['ID artikla'] ?? ''));
                 $name = trim((string) ($data['Naziv artikla (latinica)'] ?? ''));
                 $description = trim((string) ($data['Napomena za proveru'] ?? ''));
                 if ($sku === '' || $name === '') {
-                    throw new InvalidArgumentException('A source row is missing its required ID or product name.');
+                    throw new CodedInvalidArgumentException('import.error.source_identity_missing', 'A source row is missing its required ID or product name.');
                 }
                 $duplicate = $db->prepare(
                     'SELECT id FROM products
@@ -507,7 +509,7 @@ final class CatalogImportService
                 );
                 $duplicate->execute(['org' => $organizationId, 'sku' => $sku, 'name' => $name]);
                 if ($duplicate->fetchColumn() !== false) {
-                    throw new InvalidArgumentException('A product with this source ID or name now exists. The whole batch was rolled back; review and stage a corrected workbook.');
+                    throw new CodedInvalidArgumentException('import.error.product_conflict', 'A product with this source ID or name now exists. The whole batch was rolled back; review and stage a corrected workbook.');
                 }
                 if ($row['mapped_category_id'] !== null) {
                     $categoryCheck = $db->prepare(
@@ -516,13 +518,13 @@ final class CatalogImportService
                     );
                     $categoryCheck->execute(['id' => $row['mapped_category_id'], 'org' => $organizationId]);
                     if ($categoryCheck->fetchColumn() === false) {
-                        throw new InvalidArgumentException('A mapped category is no longer active. The whole batch was rolled back.');
+                        throw new CodedInvalidArgumentException('import.error.category_changed', 'A mapped category is no longer active. The whole batch was rolled back.');
                     }
                 }
                 $unitCheck = $db->prepare('SELECT id FROM units_of_measure WHERE id = :id');
                 $unitCheck->execute(['id' => $row['mapped_unit_id']]);
                 if ($unitCheck->fetchColumn() === false) {
-                    throw new InvalidArgumentException('A mapped unit is no longer available. The whole batch was rolled back.');
+                    throw new CodedInvalidArgumentException('import.error.unit_changed', 'A mapped unit is no longer available. The whole batch was rolled back.');
                 }
                 if ($row['supplier_resolution'] === 'linked' && $row['mapped_supplier_id'] !== null) {
                     $supplierCheck = $db->prepare(
@@ -530,7 +532,7 @@ final class CatalogImportService
                     );
                     $supplierCheck->execute(['id' => $row['mapped_supplier_id'], 'org' => $organizationId]);
                     if ($supplierCheck->fetchColumn() === false) {
-                        throw new InvalidArgumentException('A mapped supplier is no longer active. The whole batch was rolled back.');
+                        throw new CodedInvalidArgumentException('import.error.supplier_changed', 'A mapped supplier is no longer active. The whole batch was rolled back.');
                     }
                 }
                 $productId = self::uuid();
@@ -543,7 +545,7 @@ final class CatalogImportService
                 ]);
                 $mark->execute(['product' => $productId, 'row' => $row['id'], 'org' => $organizationId]);
                 if ($mark->rowCount() !== 1) {
-                    throw new RuntimeException('Could not link applied product to its source row.');
+                    throw new CodedRuntimeException('common.error.generic', 'Could not link applied product to its source row.');
                 }
                 AuditLogger::record(
                     $organizationId, $membershipId, 'catalog.product.imported',
@@ -623,7 +625,7 @@ final class CatalogImportService
     private function authorize(string $membershipId, string $organizationId): void
     {
         if (!Authorization::allows($membershipId, $organizationId, 'catalog.manage')) {
-            throw new RuntimeException('You are not authorized to import the catalog.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to import the catalog.');
         }
     }
 
