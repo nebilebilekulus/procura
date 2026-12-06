@@ -199,3 +199,16 @@ The user-facing scope was brought forward for the current pilot: organization ad
 - [ ] Obtain explicit approval before merge and a separate explicit approval before production deployment.
 
 Do not mark these remaining gates complete based on CI success alone.
+
+## Production baseline snapshot — 2026-12-06
+
+The following release state supersedes older notes that describe PR #7 or PR #12 as open/unmerged:
+
+- PR #7 was merged on 2026-11-29. Its receiving, procurement, catalog-search/alias and organization-administration functionality is part of the deployed baseline.
+- PR #12 was merged on 2026-12-06 and deployed to production, as confirmed by the operator. Merge commit: e13880a281e8043b5b8bbacf9da35cd28f70b17b.
+- The operator confirmed the production migration ledger through 0018. Migrations 0015–0018 are recorded as applied.
+- Exact-commit CI run #429 passed PHP 8.4 and PHP 8.5 quality jobs, including migrations, seed, security checks, MariaDB integration and HTTP smoke tests. The PHP 8.5 deployment package was built and uploaded.
+- The Octopus supplier import is implemented and deployed as a capability; no live supplier-import batch is confirmed as applied.
+- Backup/restore rehearsal, independent security review and formal acceptance at all three pilot locations remain open.
+
+The checkbox lists above track implementation scope and may include items whose operational verification is still pending. Do not interpret [x] as proof of production deployment or acceptance; use the release-state evidence above and the deployment/change log.
