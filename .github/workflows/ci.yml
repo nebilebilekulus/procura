@@ -85,6 +85,16 @@ jobs:
           fi
           mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password procura_test -e "UPDATE schema_migrations SET checksum='\${original_checksum}' WHERE migration='${migration}'"
           php scripts/deployment-preflight.php --database
+          original_applied_at="$(mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password --batch --skip-column-names procura_test -e "SELECT applied_at FROM schema_migrations WHERE migration='${migration}'")"
+          mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password procura_test -e "DELETE FROM schema_migrations WHERE migration='${migration}'"
+          if php scripts/deployment-preflight.php --database; then
+            echo "ERROR: preflight accepted a database with a pending release migration"
+            exit 1
+          else
+            echo "PASS deployment_preflight_rejects_pending_migration"
+          fi
+          mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password procura_test -e "INSERT INTO schema_migrations (migration, checksum, applied_at) VALUES ('${migration}', '${original_checksum}', '${original_applied_at}')"
+          php scripts/deployment-preflight.php --database
 
       - name: Seed Be Well pilot reference data
         run: |
