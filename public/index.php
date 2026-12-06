@@ -905,16 +905,16 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         }
         $supplierOptions = '<option value="">Izaberite dobavljača</option>';
         foreach ($supplierRows as $supplier) {
-            $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '">' . Html::escape((string) $supplier['name']) . '</option>';
+            $supplierOptions .= '<option data-i18n-raw value="' . Html::escape((string) $supplier['id']) . '">' . Html::escape((string) $supplier['name']) . '</option>';
         }
         $productOptions = '<option value="">Izaberite proizvod</option>';
         foreach ($productRows as $product) {
-            $productOptions .= '<option value="' . Html::escape((string) $product['id']) . '">' . '<span data-i18n-raw>' . Html::escape((string) $product['name']) . ' · ' . Html::escape((string) ($product['sku'] ?? 'bez šifre')) . '</span></option>';
+            $productOptions .= '<option data-i18n-raw value="' . Html::escape((string) $product['id']) . '">' . Html::escape((string) $product['name']) . ' · ' . Html::escape((string) ($product['sku'] ?? 'bez šifre')) . '</option>';
         }
         $unitOptions = '';
         foreach ($units as $unit) {
             $selected = $editMapping && $editMapping['order_unit_id'] === $unit['id'] ? ' selected' : '';
-            $unitOptions .= '<option value="' . Html::escape((string) $unit['id']) . '"' . $selected . '>' . Html::escape((string) $unit['name']) . ' (' . Html::escape((string) $unit['symbol']) . ')</option>';
+            $unitOptions .= '<option data-i18n-raw value="' . Html::escape((string) $unit['id']) . '"' . $selected . '>' . Html::escape((string) $unit['name']) . ' (' . Html::escape((string) $unit['symbol']) . ')</option>';
         }
         $supplierForm = '';
         $mappingForm = '';
@@ -1106,8 +1106,8 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                 $supplierOptions = '<option value="">Izaberite postojećeg dobavljača</option>';
                 foreach ($supplierRows as $supplier) {
                     $selected = (string) ($row['matched_supplier_id'] ?? '') === (string) $supplier['id'] ? ' selected' : '';
-                    $inactiveLabel = (int) $supplier['is_active'] === 1 ? '' : ' (neaktivan)';
-                    $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . '<span data-i18n-raw>' . Html::escape((string) $supplier['name']) . '</span>' . $inactiveLabel . '</option>';
+                    $inactiveLabel = (int) $supplier['is_active'] === 1 ? '' : ' (' . Translator::instance()->translate('admin.status.inactive') . ')';
+                    $supplierOptions .= '<option data-i18n-raw value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . $inactiveLabel . '</option>';
                 }
                 $decision = Html::escape((string) $row['resolution']);
                 $decisionForm = '';
