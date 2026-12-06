@@ -64,6 +64,14 @@ function translateUiMarkup(string $html): string
     }, $html) ?? $html;
     $replacements = [
         "Kontrolna tabla" => Html::escape($translator->translate("common.dashboard")),
+        "PIB:" => Html::escape($translator->translate("supplier_import.label.pib")),
+        "MB:" => Html::escape($translator->translate("supplier_import.label.registration")),
+        "JBKJS:" => Html::escape($translator->translate("supplier_import.label.jbkjs")),
+        "Telefon:" => Html::escape($translator->translate("supplier_import.label.phone")),
+        "Email:" => Html::escape($translator->translate("supplier_import.label.email")),
+        "Kupac:" => Html::escape($translator->translate("supplier_import.label.customer")),
+        "PDV:" => Html::escape($translator->translate("supplier_import.label.vat")),
+        "Aktivan:" => Html::escape($translator->translate("supplier_import.label.active")),
         "Uvoz registra dobavljača" => Html::escape($translator->translate("supplier_import.title")),
         "Učitaj Octopus registar dobavljača" => Html::escape($translator->translate("supplier_import.upload_title")),
         "Prihvata se XLSX do 10 MB. Potrebna su polja PIB, Matični broj, JBKJS, Naziv, Adresa, Telefon, Email, Kupac, Dobavljač, U sistemu PDV i Aktivan. Prvi radni list se koristi za uvoz." => Html::escape($translator->translate("supplier_import.upload_help")),
@@ -711,7 +719,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
 
         $batchRows = '';
         foreach ($batches as $batch) {
-            $batchRows .= '<tr><td><a href="/catalog-import?batch=' . rawurlencode((string) $batch['id']) . '">' . '<span data-i18n-raw>' . Html::escape((string) $batch['source_filename']) . '</span></a></td><td><span data-i18n-raw>' . Html::escape((string) $batch['created_at']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $batch['status']) . '</span> . '</td><td>' . (int) $batch['total_rows'] . '</td><td>' . (int) $batch['valid_rows'] . '</td><td>' . (int) $batch['warning_rows'] . '</td><td>' . (int) $batch['blocked_rows'] . '</td></tr>';
+            $batchRows .= '<tr><td><a href="/catalog-import?batch=' . rawurlencode((string) $batch['id']) . '"><span data-i18n-raw>' . Html::escape((string) $batch['source_filename']) . '</span></a></td><td><span data-i18n-raw>' . Html::escape((string) $batch['created_at']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $batch['status']) . '</span></td><td>' . (int) $batch['total_rows'] . '</td><td>' . (int) $batch['valid_rows'] . '</td><td>' . (int) $batch['warning_rows'] . '</td><td>' . (int) $batch['blocked_rows'] . '</td></tr>';
         }
         $batchTable = '<section class="panel"><h2>Uvozne serije</h2><table><thead><tr><th>Fajl</th><th>Vreme</th><th>Status</th><th>Ukupno</th><th>Ispravni</th><th>Upozorenja</th><th>Blokirani</th></tr></thead><tbody>' . ($batchRows ?: '<tr><td colspan="7">Još nema učitanih fajlova.</td></tr>') . '</tbody></table></section>';
 
@@ -742,7 +750,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 foreach ($unitRows as $unit) {
                     $exactSourceMatch = $sourceUnit !== '' && ($sourceUnit === $unit['code'] || $sourceUnit === $unit['name'] || $sourceUnit === $unit['symbol']);
                     $selected = (($row['mapped_unit_id'] ?? null) === $unit['id'] || (($row['mapped_unit_id'] ?? null) === null && $exactSourceMatch)) ? ' selected' : '';
-                    $unitOptions .= '<option data-i18n-raw value="' . Html::escape((string) $unit['id']) . '"' . $selected . '>' . '<span data-i18n-raw>' . Html::escape((string) $unit['name']) . ' (' . Html::escape((string) $unit['symbol']) . ')</span></option>';
+                    $unitOptions .= '<option data-i18n-raw value="' . Html::escape((string) $unit['id']) . '"' . $selected . '>' . Html::escape((string) $unit['name']) . ' (' . Html::escape((string) $unit['symbol']) . ')</option>';
                 }
                 $categoryNoneSelected = ($row['category_resolved'] ?? 0) == 1 && ($row['mapped_category_id'] ?? null) === null;
                 $categoryOptions = '<option value="">Izaberi kategoriju ili bez kategorije</option><option value="__none__"' . (($sourceCategory === '' && ($row['category_resolved'] ?? 0) != 1) || $categoryNoneSelected ? ' selected' : '') . '>Bez kategorije</option>';
@@ -754,7 +762,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 $supplierOptions = '<option value="">Izaberi dobavljača</option>';
                 foreach ($supplierRows as $supplier) {
                     $selected = ($row['mapped_supplier_id'] ?? null) === $supplier['id'] ? ' selected' : '';
-                    $supplierOptions .= '<option data-i18n-raw value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . '<span data-i18n-raw>' . Html::escape((string) $supplier['name']) . '</span></option>';
+                    $supplierOptions .= '<option data-i18n-raw value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . '</option>';
                 }
                 $resolved = (int) ($row['mapping_confirmed'] ?? 0) === 1;
                 $mapping = $resolved ? '<span class="status">Mapiranje potvrđeno</span>' : '';
@@ -772,7 +780,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                         <label>Status artikla</label><select name="resolved_active" required>' . $activeOptions . '</select>
                         <button type="submit">Potvrdi mapiranje</button></form>';
                 }
-                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td>' . '<span data-i18n-raw>' . Html::escape((string) ($normalized['ID artikla'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Naziv artikla (latinica)'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Kategorija'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Dobavljač iz izvora'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Jedinica mere'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Aktivan'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $row['status']) . '</span> . '</td><td>' . ($messageHtml ?: '—') . '</td><td>' . $mapping . '</td></tr>';
+                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['ID artikla'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Naziv artikla (latinica)'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Kategorija'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Dobavljač iz izvora'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Jedinica mere'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Aktivan'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $row['status']) . '</span></td><td>' . ($messageHtml ?: '—') . '</td><td>' . $mapping . '</td></tr>';
             }
             $previewHtml = '<section class="panel"><h2>Pregled i mapiranje uvozne serije</h2>
                 <p><strong>' . '<span data-i18n-raw>' . Html::escape((string) $preview['source_filename']) . '</span></strong> · SHA-256: <code data-i18n-raw>' . Html::escape((string) $preview['source_sha256']) . '</code></p>
@@ -934,12 +942,12 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         }
         $supplierTable = '';
         foreach ($supplierRows as $supplier) {
-            $supplierTable .= '<tr><td>' . '<span data-i18n-raw>' . Html::escape((string) $supplier['name']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['pib'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['registration_number'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['jbkjs'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['contact_name'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['phone'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['email'] ?? '—')) . '</span></td><td> . ((int) ($supplier['is_customer'] ?? 0) === 1 ? 'Da' : 'Ne') . '</td><td>' . (($supplier['vat_registered'] ?? null) === null ? '—' : ((int) $supplier['vat_registered'] === 1 ? 'Da' : 'Ne')) . '</td><td>' . '<span data-i18n-raw>' . Html::escape((string) $supplier['currency']) . '</span></td></tr>';
+            $supplierTable .= '<tr><td><span data-i18n-raw>' . Html::escape((string) $supplier['name']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['pib'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['registration_number'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['jbkjs'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['contact_name'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['phone'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['email'] ?? '—')) . '</span></td><td>' . ((int) ($supplier['is_customer'] ?? 0) === 1 ? 'Da' : 'Ne') . '</td><td>' . (($supplier['vat_registered'] ?? null) === null ? '—' : ((int) $supplier['vat_registered'] === 1 ? 'Da' : 'Ne')) . '</td><td><span data-i18n-raw>' . Html::escape((string) $supplier['currency']) . '</span></td></tr>';
         }
         $mappingTable = '';
         foreach ($mappings as $mapping) {
             $active = (int) $mapping['is_active'] === 1;
-            $mappingTable .= '<tr><td>' . '<span data-i18n-raw>' . Html::escape((string) $mapping['product_name']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $mapping['supplier_name']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($mapping['supplier_sku'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $mapping['order_unit_symbol']) . ' × ' . Html::escape((string) $mapping['units_per_order_unit']) . '</span></td><td> . ((int) $mapping['is_preferred'] === 1 ? 'Da' : 'Ne') . '</td><td>' . ($active ? 'Aktivna' : 'Neaktivna') . '</td><td>' .
+            $mappingTable .= '<tr><td><span data-i18n-raw>' . Html::escape((string) $mapping['product_name']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $mapping['supplier_name']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($mapping['supplier_sku'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $mapping['order_unit_symbol']) . ' × ' . Html::escape((string) $mapping['units_per_order_unit']) . '</span></td><td>' . ((int) $mapping['is_preferred'] === 1 ? 'Da' : 'Ne') . '</td><td>' . ($active ? 'Aktivna' : 'Neaktivna') . '</td><td>' .
                 ($canManage ? '<div class="actions"><a href="/suppliers?edit_mapping=' . rawurlencode((string) $mapping['id']) . '">' . ($active ? 'Izmeni' : 'Reaktiviraj / izmeni') . '</a>' . ($active ? '<form method="post" action="/suppliers/mapping-deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="mapping_id" value="' . Html::escape((string) $mapping['id']) . '"><button class="inline danger" type="submit">Deaktiviraj</button></form>' : '') . '</div>' : '—') . '</td></tr>';
         }
         $notice = isset($_GET['saved']) ? '<p class="notice">Dobavljač je dodat.</p>' : '';
@@ -1078,7 +1086,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
 
         $batchRows = '';
         foreach ($batches as $batch) {
-            $batchRows .= '<tr><td><a href="/supplier-import?batch=' . rawurlencode((string) $batch['id']) . '">' . '<span data-i18n-raw>' . Html::escape((string) $batch['source_filename']) . '</span></a></td><td><span data-i18n-raw>' . Html::escape((string) $batch['created_at']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $batch['status']) . '</span> . '</td><td>' . (int) $batch['total_rows'] . '</td><td>' . (int) $batch['matched_rows'] . '</td><td>' . (int) $batch['new_rows'] . '</td><td>' . (int) $batch['manual_review_rows'] . '</td><td>' . (int) $batch['excluded_rows'] . '</td></tr>';
+            $batchRows .= '<tr><td><a href="/supplier-import?batch=' . rawurlencode((string) $batch['id']) . '"><span data-i18n-raw>' . Html::escape((string) $batch['source_filename']) . '</span></a></td><td><span data-i18n-raw>' . Html::escape((string) $batch['created_at']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $batch['status']) . '</span></td><td>' . (int) $batch['total_rows'] . '</td><td>' . (int) $batch['matched_rows'] . '</td><td>' . (int) $batch['new_rows'] . '</td><td>' . (int) $batch['manual_review_rows'] . '</td><td>' . (int) $batch['excluded_rows'] . '</td></tr>';
         }
         $batchTable = '<section class="panel"><h2>Uvozne serije</h2><table><thead><tr><th>Fajl</th><th>Vreme</th><th>Status</th><th>Ukupno</th><th>Poklopljeni</th><th>Novi</th><th>Provera</th><th>Izuzeti</th></tr></thead><tbody>' . ($batchRows ?: '<tr><td colspan="8">Nema uvoznih serija.</td></tr>') . '</tbody></table></section>';
 
@@ -1118,7 +1126,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                         <select name="supplier_id">' . $supplierOptions . '</select>
                         <button class="inline" type="submit">Sačuvaj odluku</button></form>';
                 }
-                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td><strong><span data-i18n-raw>' . Html::escape((string) ($data['Naziv'] ?? '')) . '</span>' .
+                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td><strong><span data-i18n-raw>' . Html::escape((string) ($data['Naziv'] ?? '')) . '</span></strong><br><small><span data-i18n-raw>' . Html::escape((string) ($data['Adresa'] ?? '')) . '</span></small></td><td>PIB: <span data-i18n-raw>' . Html::escape((string) ($data['PIB'] ?? '')) . '</span><br>MB: <span data-i18n-raw>' . Html::escape((string) ($data['Matični broj'] ?? '')) . '</span><br>JBKJS: <span data-i18n-raw>' . Html::escape((string) ($data['JBKJS'] ?? '')) . '</span></td><td>Telefon: <span data-i18n-raw>' . Html::escape((string) ($data['Telefon'] ?? '')) . '</span><br>Email: <span data-i18n-raw>' . Html::escape((string) ($data['Email'] ?? '')) . '</span></td><td>Kupac: <span data-i18n-raw>' . Html::escape((string) ($data['Kupac'] ?? '')) . '</span><br>PDV: <span data-i18n-raw>' . Html::escape((string) ($data['U sistemu PDV'] ?? '')) . '</span><br>Aktivan: <span data-i18n-raw>' . Html::escape((string) ($data['Aktivan'] ?? '')) . '</span></td><td>' . Html::escape($statusLabels[(string) $row['match_status']] ?? (string) $row['match_status']) . '</td><td><span data-i18n-raw>' . Html::escape((string) $row['match_method']) . '</span><br><small data-i18n-raw>' . Html::escape((string) ($row['match_reason'] ?? '')) . '</small></td><td><span data-i18n-raw>' . $decision . '</span></td><td>' . $decisionForm . '</td></tr>';
                     '</strong><br><small>' . '<span data-i18n-raw>' . Html::escape((string) ($data['Adresa'] ?? '')) . '</span></small></td><td>PIB: <span data-i18n-raw>' . Html::escape((string) ($data['PIB'] ?? '')) . '</span> .
                     '<br>MB: ' . '<span data-i18n-raw>' . Html::escape((string) ($data['Matični broj'] ?? '')) . '</span>' .
                     '<br>JBKJS: <span data-i18n-raw>' . Html::escape((string) ($data['JBKJS'] ?? '')) . '</span> .
