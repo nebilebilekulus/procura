@@ -295,9 +295,9 @@ $checks['dashboard_and_admin_translation_keys_exist_in_both_locales'] = (functio
 })();
 $checks['dashboard_and_admin_render_through_localization_helper'] = is_string($indexSource)
     && str_contains($indexSource, 'function translateUiMarkup(string $html): string')
-    && str_contains($indexSource, "renderPage(Translator::instance()->translate('admin.title'), translateUiMarkup($content), true)")
-    && str_contains($indexSource, "renderPage(Translator::instance()->translate('common.dashboard'), translateUiMarkup($dashboard), true)")
-    && str_contains($indexSource, "translate('admin.language.organization_title')")
+    && str_contains($indexSource, "renderPage(Translator::instance()->translate('admin.title'), translateUiMarkup(\\$content), true)")
+    && str_contains($indexSource, "renderPage(Translator::instance()->translate('common.dashboard'), translateUiMarkup(\\$dashboard), true)")
+    && str_contains($indexSource, 'translate("admin.language.organization_title")')
     && str_contains($indexSource, "translate('dashboard.menu.procurement')");
 $checks['dashboard_menu_uses_translated_labels_and_descriptions'] = is_string($indexSource)
     && !str_contains($indexSource, "['purchase_order.manage', '/procurement', 'Nabavni pregled'")
