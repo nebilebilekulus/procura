@@ -243,6 +243,29 @@ $checks['catalog_list_ui_uses_translator'] = (function () use ($translator): boo
         && $translator->translate('catalog.status.active') === 'Active'
         && $translator->translate('catalog.search.submit') === 'Search';
 })();
+$checks['catalog_product_form_ui_uses_translator'] = (function () use ($translator): bool {
+    $source = file_get_contents(PROCURA_ROOT . '/public/index.php');
+    if (!is_string($source)) { return false; }
+    $start = strpos($source, "        $editForm = '';");
+    $end = strpos($source, "\n\n        $aliasManager = '';", $start === false ? 0 : $start);
+    if ($start === false || $end === false) { return false; }
+    $block = substr($source, $start, $end - $start);
+    foreach (['Izmena proizvoda', 'Novi proizvod', 'Naziv proizvoda', 'Šifra (ne menja se kasnije)', 'Osnovna jedinica mere', 'Fotografija proizvoda (JPEG, PNG ili WebP; do 5 MB)', 'Postoji fotografija.', 'Ukloni postojeću fotografiju', 'Eksterni link proizvoda', 'Sačuvaj izmene', 'Dodaj proizvod', 'Odustani', 'Bez kategorije'] as $literal) {
+        if (str_contains($block, $literal)) { return false; }
+    }
+    foreach (['edit_title', 'new_title', 'name', 'sku_new', 'sku', 'category', 'unit', 'barcode', 'description', 'image', 'image_exists', 'remove_image', 'external_url', 'save', 'add', 'cancel', 'no_category'] as $key) {
+        if (!str_contains($block, "translate('catalog.form." . $key . "')")) { return false; }
+    }
+    $translator->useLocale('sr');
+    $sr = $translator->translate('catalog.form.edit_title') === 'Izmena proizvoda'
+        && $translator->translate('catalog.form.image') === 'Fotografija proizvoda (JPEG, PNG ili WebP; do 5 MB)'
+        && $translator->translate('catalog.form.cancel') === 'Odustani';
+    $translator->useLocale('en');
+    return $sr
+        && $translator->translate('catalog.form.edit_title') === 'Edit product'
+        && $translator->translate('catalog.form.image') === 'Product image (JPEG, PNG or WebP; up to 5 MB)'
+        && $translator->translate('catalog.form.cancel') === 'Cancel';
+})();
 $checks['category_ui_uses_translator'] = (function () use ($translator): bool {
     $source = file_get_contents(PROCURA_ROOT . '/public/index.php');
     if (!is_string($source)) { return false; }
