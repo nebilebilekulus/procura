@@ -19,7 +19,17 @@ final class ErrorPresenter
         'An active requisition already exists for this product and location.' => 'requisition.error.duplicate_demand',
     ];
 
-    public static function message(Throwable $exception): string
+    private const ALLOWED_CODES = [
+        'common.error.generic',
+        'common.error.validation',
+        'common.error.forbidden',
+        'common.error.not_found',
+        'requisition.error.base_unit_mismatch',
+        'products.error.base_unit_locked',
+        'requisition.error.duplicate_demand',
+    ];
+
+    public static function code(Throwable $exception): string
     {
         error_log(sprintf(
             '[PROCURA] %s: %s',
@@ -27,17 +37,29 @@ final class ErrorPresenter
             $exception->getMessage()
         ));
 
-        $translator = Translator::instance();
         $key = self::MESSAGE_KEYS[$exception->getMessage()] ?? null;
         if ($key !== null) {
-            return $translator->translate($key);
+            return $key;
         }
         if ($exception instanceof InvalidArgumentException) {
-            return $translator->translate('common.error.validation');
+            return 'common.error.validation';
         }
         if ($exception instanceof DuplicateDemandException) {
-            return $translator->translate('requisition.error.duplicate_demand');
+            return 'requisition.error.duplicate_demand';
         }
-        return $translator->translate('common.error.generic');
+        return 'common.error.generic';
+    }
+
+    public static function message(Throwable $exception): string
+    {
+        return self::messageForCode(self::code($exception));
+    }
+
+    public static function messageForCode(string $code): string
+    {
+        if (!in_array($code, self::ALLOWED_CODES, true)) {
+            $code = 'common.error.generic';
+        }
+        return Translator::instance()->translate($code);
     }
 }
