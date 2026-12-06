@@ -39,6 +39,33 @@
 
 After migrations and seeds have been applied, create the first administrator using the CLI-only script documented in [Seed data](../database/seeds/README.md). Do not create an administrator by inserting a raw password hash manually.
 
+## Mandatory deployment preflight (Issue #14)
+
+A CI-built ZIP is not, by itself, proof that the release can run. Every release must pass both package and database preflight checks before the new code is activated.
+
+### CI release checks
+
+- CI runs PHP syntax checks for application, database, test and deployment scripts on PHP 8.4 and 8.5.
+- After applying migrations to the isolated CI database, CI runs `php scripts/deployment-preflight.php --database`. This verifies that every migration shipped with the code has an exact matching entry and checksum in the schema ledger.
+- The PHP 8.5 deployment artifact includes the application, database migrations, public assets, private storage structure, Composer dependencies, deployment preflight script and language catalogues when present.
+- CI writes `.procura-release-manifest.sha256` into the artifact and validates the manifest against every file. It then extracts the ZIP and runs the package preflight against the extracted package, not just the source checkout.
+- The package preflight verifies required files/directories, absence of a packaged private `.env`, Composer autoloading, every Procura class imported by `public/index.php`, the PhpSpreadsheet dependency and both language catalogues when the language directory is present.
+
+### Required release procedure
+
+1. Use only the artifact from the latest successful CI run for the exact approved release commit SHA.
+2. Extract it into a new release directory outside the public document root.
+3. Before adding production configuration, run `php scripts/deployment-preflight.php --package-only` from that release root. Stop if the manifest, any file, Composer autoload or front-controller class check fails.
+4. Add the existing production `.env` and private storage/configuration without replacing secrets or user data. Keep `.env` inaccessible from the web.
+5. Take and verify the required database and private-file backups. Record the current migration ledger and deployed release SHA.
+6. During the approved maintenance window, run the repository migration runner from the release root. It is CLI-only and must apply only pending migrations; do not replay recorded migrations or run seed scripts against existing production tenants.
+7. Run `php scripts/deployment-preflight.php --database` against the dedicated PROCURA database. This is read-only. It must report that the database migration ledger exactly matches all migrations shipped in the release. It fails on missing migrations, unknown applied migrations or checksum drift.
+8. Only after both preflight commands succeed may the hosting release/document-root switch proceed. Keep the previous code release available until post-deployment acceptance passes.
+
+The database preflight does not apply migrations and does not modify application data. A pending migration is a hard stop for activating the new code. A missing CLI/SSH or other approved execution path is also a hard stop: do not substitute unreviewed manual SQL in phpMyAdmin.
+
+A failed preflight blocks deployment. Do not bypass it, remove its manifest, copy individual PHP files over the live application, or label the release successful based only on ZIP extraction. Record the release SHA, preflight result and migration ledger with the deployment record.
+
 ## PR #7 production release gate
 
 PR #7 adds delivery confirmation, product aliases/search, procurement and organization administration, financial permission grants, location-scope changes and purchase-order cancellation. It includes database migrations through 0013 and must be deployed as a complete application increment, not by replacing `public/index.php` alone.
