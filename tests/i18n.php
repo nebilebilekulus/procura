@@ -5,6 +5,8 @@ require dirname(__DIR__) . '/app/bootstrap.php';
 
 use Procura\Core\Translator;
 use Procura\Core\ErrorPresenter;
+use Procura\Core\CodedInvalidArgumentException;
+use Procura\Core\CodedRuntimeException;
 
 $translator = Translator::instance();
 $checks = [];
@@ -69,7 +71,7 @@ $checks['technical_exception_is_not_exposed'] = (function () use ($translator): 
 })();
 $checks['known_business_error_is_translated'] = (function () use ($translator): bool {
     $translator->useLocale('en');
-    return \Procura\Core\ErrorPresenter::message(new InvalidArgumentException('Requisition unit must match the product base unit.'))
+    return \Procura\Core\ErrorPresenter::message(new CodedInvalidArgumentException('requisition.error.base_unit_mismatch', 'Diagnostic text is not used for translation.'))
         === 'The requisition unit must match the product base unit.';
 })();
 $indexSource = file_get_contents(PROCURA_ROOT . '/public/index.php');
@@ -104,6 +106,12 @@ $checks['purchase_order_authorization_uses_typed_error_codes'] = (function (): b
         && str_contains($source, "new CodedRuntimeException('common.error.forbidden'")
         && str_contains($source, "new CodedRuntimeException('purchase_order.error.cancel_forbidden'");
 })();
+$checks['typed_validation_exceptions_use_stable_allowlisted_codes'] = ErrorPresenter::code(
+    new CodedInvalidArgumentException('requisition.error.line_count', 'A diagnostic string that must not control the code.')
+) === 'requisition.error.line_count'
+    && ErrorPresenter::code(
+        new CodedInvalidArgumentException('unregistered.error.code', 'Unknown code.')
+    ) === 'common.error.generic';
 $checks['typed_runtime_exceptions_use_stable_allowlisted_codes'] = ErrorPresenter::code(
     new \Procura\Core\CodedRuntimeException('catalog.error.product_not_found', 'Diagnostic text must not determine the code.')
 ) === 'catalog.error.product_not_found'
@@ -128,7 +136,7 @@ $checks['operational_validation_messages_are_translated'] = (function () use ($t
         $translator->useLocale($locale);
         foreach ($cases as [$source, $key, $sr, $en]) {
             $expected = $locale === 'sr' ? $sr : $en;
-            if (\Procura\Core\ErrorPresenter::message(new InvalidArgumentException($source)) !== $expected) {
+            if (\Procura\Core\ErrorPresenter::message(new CodedInvalidArgumentException($key, $source)) !== $expected) {
                 return false;
             }
         }
@@ -137,17 +145,17 @@ $checks['operational_validation_messages_are_translated'] = (function () use ($t
 })();
 $checks['permission_exceptions_use_forbidden_message'] = (function () use ($translator): bool {
     $translator->useLocale('en');
-    return \Procura\Core\ErrorPresenter::code(new RuntimeException('You are not authorized to receive deliveries.'))
+    return \Procura\Core\ErrorPresenter::code(new CodedRuntimeException('common.error.forbidden', 'Diagnostic authorization detail.'))
         === 'common.error.forbidden';
 })();
-$errorMessageMap = (new ReflectionClass(\Procura\Core\ErrorPresenter::class))->getConstant('MESSAGE_KEYS');
-$errorCodes = array_unique(array_values($errorMessageMap));
-$checks['every_mapped_error_has_both_locale_translations'] = count(array_filter(
-    $errorCodes,
+$allowedErrorCodes = (new ReflectionClass(ErrorPresenter::class))->getConstant('ALLOWED_CODES');
+$checks['every_allowed_error_code_has_both_locale_translations'] = count(array_filter(
+    $allowedErrorCodes,
     static fn (string $code): bool => !isset($srKeys[$code], $enKeys[$code])
 )) === 0;
-$checks['service_exceptions_are_mapped_or_intentionally_internal'] = (function () use ($errorMessageMap): bool {
-    $serviceFiles = [
+$checks['service_and_route_exceptions_use_stable_codes'] = (function () use ($allowedErrorCodes): bool {
+    $paths = [
+        'public/index.php',
         'app/Admin/AdminService.php',
         'app/Catalog/CatalogImportService.php',
         'app/Catalog/CatalogService.php',
@@ -160,34 +168,19 @@ $checks['service_exceptions_are_mapped_or_intentionally_internal'] = (function (
         'app/Suppliers/SupplierImportService.php',
         'app/Suppliers/SupplierService.php',
     ];
-    $internalOnly = [
-        'Could not calculate workbook checksum.',
-        'Private import storage is unavailable.',
-        'Could not preserve the uploaded workbook.',
-        'Could not link applied product to its source row.',
-        'Direktorijum za fotografije nije dostupan.',
-        'Fotografija nije mogla biti sačuvana.',
-        'Putanja za fotografije mora biti apsolutna.',
-        'Putanja za privatne fotografije nije mogla biti proverena.',
-        'Fotografije moraju biti sačuvane izvan javnog direktorijuma.',
-        'Could not lock requisition demand key.',
-        'Could not obtain the supplier import lock. Try again.',
-    ];
-    foreach ($serviceFiles as $relative) {
+    $foundCodes = [];
+    foreach ($paths as $relative) {
         $source = file_get_contents(PROCURA_ROOT . '/' . $relative);
-        if (!is_string($source) || preg_match_all('/throw new (?:InvalidArgumentException|RuntimeException)\([\'"]([^\'"]+)[\'"]\)/', $source, $matches) === false) {
+        if (!is_string($source)
+            || preg_match('/throw new (?:InvalidArgumentException|RuntimeException)\s*\(/', $source) === 1) {
             return false;
         }
-        foreach ($matches[1] as $message) {
-            if (isset($errorMessageMap[$message]) || in_array($message, $internalOnly, true)) {
-                continue;
-            }
-            $lower = strtolower($message);
-            if (str_contains($lower, 'not authorized') || str_contains($lower, 'nemate dozvolu') || str_contains($lower, 'nemate pristup')) {
-                continue;
-            }
-            return false;
-        }
+        preg_match_all('/new Coded(?:InvalidArgument|Runtime)Exception\(\s*[\'"]([^\'"]+)[\'"]/', $source, $matches);
+        foreach ($matches[1] as $code) { $foundCodes[$code] = true; }
+    }
+    if ($foundCodes === []) { return false; }
+    foreach (array_keys($foundCodes) as $code) {
+        if (!in_array($code, $allowedErrorCodes, true)) { return false; }
     }
     return true;
 })();
