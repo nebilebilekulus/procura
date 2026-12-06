@@ -1820,7 +1820,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
         $worklist = (new RequisitionService())->listProcurementWorklist($membershipId, $organizationId);
     } catch (Throwable $exception) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za nabavni pregled ili vam nisu dodeljene lokacije.</p><p><a href="/app">Kontrolna tabla</a></p>');
+        renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p><p><a href="/app">' . Html::escape(Translator::instance()->translate('common.back')) . '</a></p>');
     }
 
     if ($path === '/procurement/export' && $method === 'GET') {
@@ -2286,7 +2286,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
             $locations = $admin->listLocations($membershipId, $organizationId);
         } catch (Throwable $exception) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">' . Html::escape(ErrorPresenter::message($exception)) . '</p><p><a href="/app">Kontrolna tabla</a></p>');
+            renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(ErrorPresenter::message($exception)) . '</p><p><a href="/app">' . Html::escape(Translator::instance()->translate('common.back')) . '</a></p>');
         }
 
         $roleOptions = '';
