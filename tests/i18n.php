@@ -161,6 +161,26 @@ $checks['service_exceptions_are_mapped_or_intentionally_internal'] = (function (
     }
     return true;
 })();
+$checks['authentication_ui_translations_exist'] = (function () use ($translator): bool {
+    $translator->useLocale('sr');
+    $serbian = [
+        'auth.login_title' => 'Prijava',
+        'auth.login_description' => 'Pristup sistemu za upravljanje nabavkom.',
+        'auth.login_failed' => 'Prijava nije uspela. Proverite podatke ili pokušajte kasnije.',
+        'auth.select_organization' => 'Izbor organizacije',
+    ];
+    foreach ($serbian as $key => $expected) {
+        if ($translator->translate($key) !== $expected) { return false; }
+    }
+    $translator->useLocale('en');
+    return $translator->translate('auth.login_title') === 'Sign in'
+        && $translator->translate('auth.select_organization') === 'Select organization';
+})();
+$authSource = file_get_contents(PROCURA_ROOT . '/public/index.php');
+$checks['authentication_ui_uses_translator'] = is_string($authSource)
+    && str_contains($authSource, "translate('auth.login_title')")
+    && str_contains($authSource, "translate('auth.select_organization')")
+    && !str_contains($authSource, "Pristup sistemu za upravljanje nabavkom.");
 $failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
 foreach ($checks as $name => $passed) {
     echo ($passed ? 'PASS ' : 'FAIL ') . $name . PHP_EOL;
