@@ -187,9 +187,9 @@ The user-facing scope was brought forward for the current pilot: organization ad
 - [x] Align import batch maximum with preview capacity: 500 data rows.
 - [x] Grant location managers `catalog.manage` for product and category maintenance across existing organizations (migration 0017 and seed).
 - [x] Keep `catalog.manage` separate from `supplier.manage`.
-- [x] Add integration assertions for the new import and permission paths; recorded branch CI passed on PHP 8.4 and 8.5.
+- [x] Add integration assertions for the new import and permission paths; PR #12 CI passed on PHP 8.4 and 8.5 before merge.
 
-### Remaining before merge / production use
+### Remaining production / operational gates (PR #12 merge complete)
 
 - [ ] Re-check all changed route-level permission, tenant and CSRF boundaries.
 - [ ] Complete source-level functional audit of catalog, supplier, requisition, purchase-order, receiving and report workflows.
@@ -197,7 +197,8 @@ The user-facing scope was brought forward for the current pilot: organization ad
 - [ ] Confirm a safe, supported way to execute the CLI-only migration runner on the cPanel hosting account.
 - [ ] Complete backup/restore rehearsal and production migration rehearsal.
 - [ ] Complete independent security review and user acceptance.
-- [ ] Obtain explicit approval before merge and a separate explicit approval before production deployment.
+- [x] PR #12 reviewed and merged on 2026-12-06.
+- [ ] Obtain separate explicit approval before production deployment.
 
 Do not mark these remaining gates complete based on CI success alone.
 
