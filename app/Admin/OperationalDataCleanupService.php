@@ -89,7 +89,7 @@ final class OperationalDataCleanupService
 
         if (!hash_equals('OBRISI NABAVNE PODATKE', trim($confirmation))) {
             throw new CodedRuntimeException(
-                'admin.cleanup.confirmation_invalid',
+                'common.error.validation',
                 'Potvrda nije ispravna. Unesite tačno: OBRISI NABAVNE PODATKE.'
             );
         }
