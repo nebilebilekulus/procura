@@ -16,7 +16,7 @@ $checks['unsupported_locale_falls_back_to_system'] = Translator::resolveLocale('
 $translator->useLocale('en');
 $checks['english_catalogue_translation'] = $translator->translate('common.save') === 'Save';
 $checks['missing_translation_falls_back_without_exposing_key'] = $translator->translate('missing.translation.key') === 'Tekst nije dostupan.';
-$checks['interpolation_replaces_parameters'] = $translator->translate('common.items', [], 'Count: {count}') === 'Count: {count}';
+$checks['interpolation_replaces_parameters'] = $translator->translate('missing.parameterized', ['count' => 2], 'Count: {count}') === 'Count: 2';
 $checks['english_plural_one'] = $translator->plural('common.items', 1) === '1 item';
 $checks['english_plural_other'] = $translator->plural('common.items', 4) === '4 items';
 
