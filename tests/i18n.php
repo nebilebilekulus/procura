@@ -186,6 +186,27 @@ $checks['language_validation_messages_exist_in_both_locales'] = (function () use
         && $translator->translate('common.error.invalid_language_title') === 'Invalid language'
         && $translator->translate('common.error.invalid_language') === 'The selected language is not supported.';
 })();
+$checks['requisition_javascript_uses_localized_data_attributes'] = (function () use ($translator): bool {
+    $script = file_get_contents(PROCURA_ROOT . '/public/assets/requisitions.js');
+    $page = file_get_contents(PROCURA_ROOT . '/public/index.php');
+    return is_string($script) && is_string($page)
+        && !str_contains($script, 'Nema odgovarajućih proizvoda.')
+        && !str_contains($script, 'Izaberite proizvod iz ponuđenih rezultata.')
+        && !str_contains($script, 'Ukloni stavku')
+        && str_contains($page, "data-no-results=")
+        && str_contains($page, "translate('requisition.search.no_results')");
+})();
+$checks['requisition_javascript_messages_exist_in_both_locales'] = (function () use ($translator): bool {
+    $translator->useLocale('sr');
+    $sr = $translator->translate('requisition.search.no_results') === 'Nema odgovarajućih proizvoda.'
+        && $translator->translate('requisition.search.select_product') === 'Izaberite proizvod iz ponuđenih rezultata.'
+        && $translator->translate('requisition.form.remove_line') === 'Ukloni stavku';
+    $translator->useLocale('en');
+    return $sr
+        && $translator->translate('requisition.search.no_results') === 'No matching products found.'
+        && $translator->translate('requisition.search.select_product') === 'Select a product from the suggestions.'
+        && $translator->translate('requisition.form.remove_line') === 'Remove line';
+})();
 $checks['access_denied_pages_use_translator'] = (function () use ($translator): bool {
     $translator->useLocale('sr');
     $serbian = $translator->translate('common.access_denied_title') === 'Pristup nije dozvoljen';
