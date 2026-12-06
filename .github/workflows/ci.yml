@@ -180,6 +180,11 @@ jobs:
             echo "PASS deployment_preflight_rejects_private_env"
           fi
           rm .env
+          mkdir -p storage/product-images/preflight-test
+          touch storage/product-images/preflight-test/runtime-image-placeholder
+          php scripts/deployment-preflight.php --package-only
+          rm -rf storage/product-images
+          echo "PASS deployment_preflight_allows_mutable_private_storage"
 
       - name: Upload production deployment package
         if: matrix.php == '8.5'
