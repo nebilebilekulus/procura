@@ -83,7 +83,7 @@ jobs:
           else
             echo "PASS deployment_preflight_rejects_migration_checksum_drift"
           fi
-          mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password procura_test -e "UPDATE schema_migrations SET checksum='\${original_checksum}' WHERE migration='${migration}'"
+          mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password procura_test -e "UPDATE schema_migrations SET checksum='${original_checksum}' WHERE migration='${migration}'"
           php scripts/deployment-preflight.php --database
           original_applied_at="$(mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password --batch --skip-column-names procura_test -e "SELECT applied_at FROM schema_migrations WHERE migration='${migration}'")"
           mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password procura_test -e "DELETE FROM schema_migrations WHERE migration='${migration}'"
