@@ -712,4 +712,6 @@ return [
     'admin.error.location_selection_invalid' => "Neispravan izbor lokacija.",
     'admin.error.permission_selection_invalid' => "Neispravan izbor privilegija.",
     'admin.error.password_rule_selection_invalid' => "Neispravan izbor pravila lozinke.",
+    'import.error.required_column' => "Nedostaje obavezna kolona u ARTIKLI listu.",
+    'supplier_import.error.required_column' => "Nedostaje obavezna kolona za dobavljače.",
 ];
