@@ -714,4 +714,9 @@ return [
     'admin.error.password_rule_selection_invalid' => "Neispravan izbor pravila lozinke.",
     'import.error.required_column' => "Nedostaje obavezna kolona u ARTIKLI listu.",
     'supplier_import.error.required_column' => "Nedostaje obavezna kolona za dobavljače.",
+    'admin.error.password_policy_min_length' => "Lozinka ne ispunjava minimalnu dužinu propisanu pravilima organizacije.",
+    'admin.error.password_policy_uppercase' => "Lozinka mora sadržati najmanje jedno veliko slovo.",
+    'admin.error.password_policy_lowercase' => "Lozinka mora sadržati najmanje jedno malo slovo.",
+    'admin.error.password_policy_number' => "Lozinka mora sadržati najmanje jednu cifru.",
+    'admin.error.password_policy_symbol' => "Lozinka mora sadržati najmanje jedan poseban znak.",
 ];
