@@ -14,10 +14,12 @@ return [
     'common.error.validation' => 'Proverite unete podatke.',
     'common.error.csrf' => 'Forma je istekla. Osvežite stranicu.',
     'common.saved' => 'Promene su sačuvane.',
-    'common.items.one' => 'Ukupno: {count} stavka',
-    'common.items.few' => 'Ukupno: {count} stavke',
-    'common.items.many' => 'Ukupno: {count} stavki',
-    'common.items.other' => 'Ukupno: {count} stavki',
+    'common.items' => [
+        'one' => 'Ukupno: {count} stavka',
+        'few' => 'Ukupno: {count} stavke',
+        'many' => 'Ukupno: {count} stavki',
+        'other' => 'Ukupno: {count} stavki',
+    ],
     'language.sr' => 'Srpski',
     'language.en' => 'Engleski',
 ];
