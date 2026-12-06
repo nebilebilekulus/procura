@@ -306,6 +306,10 @@ $checks['dashboard_and_admin_render_through_localization_helper'] = is_string($i
     && str_contains($indexSource, "renderPage(Translator::instance()->translate('common.dashboard'), translateUiMarkup(\$dashboard), true)")
     && str_contains($indexSource, 'translate("admin.language.organization_title")')
     && str_contains($indexSource, "translate('dashboard.menu.procurement')");
+$checks['ui_translation_changes_text_nodes_only_not_html_attributes'] = is_string($indexSource)
+    && str_contains($indexSource, "preg_replace_callback('/>([^<>]+)</s'")
+    && str_contains($indexSource, "return '>' . strtr($match[1], $replacements) . '<'")
+    && !str_contains($indexSource, 'return strtr(strtr($html, $replacements), $protected)');
 $checks['dynamic_user_and_organization_values_are_protected_from_ui_translation'] = is_string($indexSource)
     && str_contains($indexSource, 'data-i18n-raw')
     && str_contains($indexSource, '$protected[$token] = $match[0]')
