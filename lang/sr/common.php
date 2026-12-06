@@ -22,4 +22,7 @@ return [
     ],
     'language.sr' => 'Srpski',
     'language.en' => 'Engleski',
+    'requisition.error.base_unit_mismatch' => 'Jedinica trebovanja mora odgovarati osnovnoj jedinici proizvoda.',
+    'products.error.base_unit_locked' => 'Osnovna jedinica ne može da se menja nakon korišćenja proizvoda u trebovanju ili porudžbenici.',
+    'requisition.error.duplicate_demand' => 'Za ovaj proizvod i lokaciju već postoji aktivno trebovanje.',
 ];
