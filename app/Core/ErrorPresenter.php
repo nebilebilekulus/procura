@@ -14,6 +14,28 @@ use Throwable;
 final class ErrorPresenter
 {
     private const MESSAGE_KEYS = [
+        "Izričito izaberite da li je artikal aktivan." => "common.error.validation",
+        "Izričito izaberite kategoriju ili bez kategorije." => "common.error.validation",
+        "Izaberite XLSX fajl i proverite da li je upload uspešno završen." => "common.error.validation",
+        "Maksimalna veličina fajla je 10 MB." => "common.error.validation",
+        "Aktivan proizvod nije pronađen." => "common.error.not_found",
+        "Nedostaje identifikator porudžbenice." => "common.error.validation",
+        "Izaberite porudžbenicu, mesto prijema i najmanje jednu stavku." => "common.error.validation",
+        "Porudžbenica nije dostupna za prijem." => "common.error.not_found",
+        "Izabrana stavka nije validna ili je ponovljena." => "common.error.validation",
+        "Izaberite dobavljača i najmanje jednu stavku." => "common.error.validation",
+        "Izabrana stavka nije dostupna ili je ponovljena. Osvežite pregled." => "common.error.validation",
+        "Stavka na čekanju ne može biti poručena." => "common.error.validation",
+        "Nedostaje stavka trebovanja." => "common.error.validation",
+        "Nepoznata promena statusa." => "common.error.validation",
+        "Proverite stavke trebovanja." => "common.error.validation",
+        "Neispravan izbor lokacija." => "common.error.validation",
+        "Neispravan izbor privilegija." => "common.error.validation",
+        "Neispravan izbor pravila lozinke." => "common.error.validation",
+        "Izabrani jezik nije podržan." => "common.error.validation",
+        "Neispravan izbor lokacija." => "common.error.validation",
+        "Neispravan izbor privilegija." => "common.error.validation",
+        "Neispravan izbor pravila lozinke." => "common.error.validation",
         "A requisition must contain between 1 and 100 lines." => "requisition.error.line_count",
         "Product and unit are required." => "requisition.error.product_unit_required",
         "A requisition cannot contain the same product twice." => "requisition.error.duplicate_product",
@@ -136,6 +158,12 @@ final class ErrorPresenter
         }
         if ($exception instanceof DuplicateDemandException) {
             return 'requisition.error.duplicate_demand';
+        }
+        $detail = strtolower($exception->getMessage());
+        foreach (['not authorized', 'nemate dozvolu', 'nemate pristup', 'only an organization admin', 'samo administrator organizacije', 'cannot approve their own'] as $permissionPhrase) {
+            if (str_contains($detail, $permissionPhrase)) {
+                return 'common.error.forbidden';
+            }
         }
         return 'common.error.generic';
     }
