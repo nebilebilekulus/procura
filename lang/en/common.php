@@ -710,4 +710,6 @@ return [
     'admin.error.location_selection_invalid' => "Invalid location selection.",
     'admin.error.permission_selection_invalid' => "Invalid permission selection.",
     'admin.error.password_rule_selection_invalid' => "Invalid password-rule selection.",
+    'import.error.required_column' => "A required column is missing from the ARTIKLI worksheet.",
+    'supplier_import.error.required_column' => "A required supplier column is missing.",
 ];
