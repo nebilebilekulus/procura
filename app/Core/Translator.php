@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace Procura\\Core;
+namespace Procura\Core;
 
 use DateTimeInterface;
 use RuntimeException;
@@ -22,8 +22,8 @@ final class Translator
                 throw new RuntimeException('Translation directory is missing: ' . $locale);
             }
             $catalogue = [];
-            $iterator = new \\RecursiveIteratorIterator(
-                new \\RecursiveDirectoryIterator($directory, \\FilesystemIterator::SKIP_DOTS)
+            $iterator = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS)
             );
             foreach ($iterator as $file) {
                 if (!$file->isFile() || strtolower($file->getExtension()) !== 'php') {
@@ -111,9 +111,9 @@ final class Translator
 
     public function formatNumber(int|float $number, int $decimals = 2): string
     {
-        if (class_exists(\\NumberFormatter::class)) {
-            $formatter = new \\NumberFormatter($this->locale === 'sr' ? 'sr_RS' : 'en_US', \\NumberFormatter::DECIMAL);
-            $formatter->setAttribute(\\NumberFormatter::FRACTION_DIGITS, max(0, $decimals));
+        if (class_exists(\NumberFormatter::class)) {
+            $formatter = new \NumberFormatter($this->locale === 'sr' ? 'sr_RS' : 'en_US', \NumberFormatter::DECIMAL);
+            $formatter->setAttribute(\NumberFormatter::FRACTION_DIGITS, max(0, $decimals));
             $formatted = $formatter->format($number);
             if ($formatted !== false) {
                 return $formatted;
@@ -124,8 +124,8 @@ final class Translator
 
     public function formatDate(DateTimeInterface $date, int $dateType = 2, int $timeType = 0): string
     {
-        if (class_exists(\\IntlDateFormatter::class)) {
-            $formatter = new \\IntlDateFormatter($this->locale === 'sr' ? 'sr_RS' : 'en_US', $dateType, $timeType);
+        if (class_exists(\IntlDateFormatter::class)) {
+            $formatter = new \IntlDateFormatter($this->locale === 'sr' ? 'sr_RS' : 'en_US', $dateType, $timeType);
             $formatted = $formatter->format($date);
             if ($formatted !== false) {
                 return $formatted;
@@ -137,7 +137,7 @@ final class Translator
     private function interpolate(string $message, array $parameters): string
     {
         foreach ($parameters as $name => $value) {
-            if (is_scalar($value) || $value instanceof \\Stringable) {
+            if (is_scalar($value) || $value instanceof \Stringable) {
                 $message = str_replace('{' . $name . '}', (string) $value, $message);
             }
         }
