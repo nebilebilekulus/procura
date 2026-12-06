@@ -5,6 +5,7 @@ namespace Procura\Auth;
 
 use Procura\Core\Config;
 use Procura\Core\Database;
+use Procura\Core\CodedRuntimeException;
 
 final class LoginThrottle
 {
