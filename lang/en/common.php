@@ -213,4 +213,7 @@ return [
     'common.error.invalid_language_title' => 'Invalid language',
     'common.error.invalid_language' => 'The selected language is not supported.',
     'common.access_denied_title' => 'Access denied',
+    'requisition.search.no_results' => 'No matching products found.',
+    'requisition.search.select_product' => 'Select a product from the suggestions.',
+    'requisition.form.remove_line' => 'Remove line',
 ];
