@@ -20,4 +20,7 @@ return [
     ],
     'language.sr' => 'Serbian',
     'language.en' => 'English',
+    'requisition.error.base_unit_mismatch' => 'The requisition unit must match the product base unit.',
+    'products.error.base_unit_locked' => 'The base unit cannot be changed after the product has been used in a requisition or purchase order.',
+    'requisition.error.duplicate_demand' => 'An active requisition already exists for this product and location.',
 ];
