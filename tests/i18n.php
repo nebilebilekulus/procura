@@ -246,7 +246,7 @@ $checks['catalog_list_ui_uses_translator'] = (function () use ($translator): boo
 $checks['catalog_product_form_ui_uses_translator'] = (function () use ($translator): bool {
     $source = file_get_contents(PROCURA_ROOT . '/public/index.php');
     if (!is_string($source)) { return false; }
-    $start = strpos($source, "        $editForm = '';");
+    $start = strpos($source, '        $editForm = \'\';');
     $end = strpos($source, "\n\n        $aliasManager = '';", $start === false ? 0 : $start);
     if ($start === false || $end === false) { return false; }
     $block = substr($source, $start, $end - $start);
