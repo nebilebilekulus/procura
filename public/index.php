@@ -1127,18 +1127,6 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                         <button class="inline" type="submit">Sačuvaj odluku</button></form>';
                 }
                 $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td><strong><span data-i18n-raw>' . Html::escape((string) ($data['Naziv'] ?? '')) . '</span></strong><br><small><span data-i18n-raw>' . Html::escape((string) ($data['Adresa'] ?? '')) . '</span></small></td><td>PIB: <span data-i18n-raw>' . Html::escape((string) ($data['PIB'] ?? '')) . '</span><br>MB: <span data-i18n-raw>' . Html::escape((string) ($data['Matični broj'] ?? '')) . '</span><br>JBKJS: <span data-i18n-raw>' . Html::escape((string) ($data['JBKJS'] ?? '')) . '</span></td><td>Telefon: <span data-i18n-raw>' . Html::escape((string) ($data['Telefon'] ?? '')) . '</span><br>Email: <span data-i18n-raw>' . Html::escape((string) ($data['Email'] ?? '')) . '</span></td><td>Kupac: <span data-i18n-raw>' . Html::escape((string) ($data['Kupac'] ?? '')) . '</span><br>PDV: <span data-i18n-raw>' . Html::escape((string) ($data['U sistemu PDV'] ?? '')) . '</span><br>Aktivan: <span data-i18n-raw>' . Html::escape((string) ($data['Aktivan'] ?? '')) . '</span></td><td>' . Html::escape($statusLabels[(string) $row['match_status']] ?? (string) $row['match_status']) . '</td><td><span data-i18n-raw>' . Html::escape((string) $row['match_method']) . '</span><br><small data-i18n-raw>' . Html::escape((string) ($row['match_reason'] ?? '')) . '</small></td><td><span data-i18n-raw>' . $decision . '</span></td><td>' . $decisionForm . '</td></tr>';
-                    '</strong><br><small>' . '<span data-i18n-raw>' . Html::escape((string) ($data['Adresa'] ?? '')) . '</span></small></td><td>PIB: <span data-i18n-raw>' . Html::escape((string) ($data['PIB'] ?? '')) . '</span> .
-                    '<br>MB: ' . '<span data-i18n-raw>' . Html::escape((string) ($data['Matični broj'] ?? '')) . '</span>' .
-                    '<br>JBKJS: <span data-i18n-raw>' . Html::escape((string) ($data['JBKJS'] ?? '')) . '</span> .
-                    '</td><td>Telefon: ' . '<span data-i18n-raw>' . Html::escape((string) ($data['Telefon'] ?? '')) . '</span>' .
-                    '<br>Email: <span data-i18n-raw>' . Html::escape((string) ($data['Email'] ?? '')) . '</span> .
-                    '</td><td>Kupac: ' . '<span data-i18n-raw>' . Html::escape((string) ($data['Kupac'] ?? '')) . '</span>' .
-                    '<br>PDV: <span data-i18n-raw>' . Html::escape((string) ($data['U sistemu PDV'] ?? '')) . '</span>' .
-                    '<br>Aktivan: <span data-i18n-raw>' . Html::escape((string) ($data['Aktivan'] ?? '')) . '</span> .
-                    '</td><td>' . Html::escape($statusLabels[(string) $row['match_status']] ?? (string) $row['match_status']) .
-                    '</td><td>' . '<span data-i18n-raw>' . Html::escape((string) $row['match_method']) . '</span>' .
-                    '<br><small data-i18n-raw>' . Html::escape((string) ($row['match_reason'] ?? '')) . '</small></td>' .
-                    '<td><span data-i18n-raw>' . $decision . '</span></td><td>' . $decisionForm . '</td></tr>';
             }
             $previewHtml = '<section class="panel"><h2>Pregled uvoza: ' . '<span data-i18n-raw>' . Html::escape((string) $preview['source_filename']) . '</span></h2>
                 <p>Ukupno: ' . (int) $preview['total_rows'] . ' · Poklopljeni: ' . (int) $preview['matched_rows'] .
