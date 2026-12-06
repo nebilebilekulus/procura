@@ -667,4 +667,13 @@ return [
     'requisition.created' => "Trebovanje",
     'requisition.created_suffix' => "je evidentirano.",
     'requisition.empty' => "Trenutno nema trebovanja za prikaz.",
+    'catalog.alias.title' => "Alternativni nazivi za pretragu",
+    'catalog.alias.help' => "Dodajte nazive dobavljača, skraćenice ili drugi način pisanja. Alijasi su vidljivi samo unutar ove organizacije.",
+    'catalog.alias.placeholder' => "Alternativni naziv",
+    'catalog.alias.add' => "Dodaj alias",
+    'catalog.alias.remove' => "Ukloni",
+    'catalog.alias.table.alias' => "Alias",
+    'catalog.alias.table.action' => "Akcija",
+    'catalog.alias.empty' => "Još nema alternativnih naziva.",
+    'catalog.alias.notice.saved' => "Alternativni naziv je sačuvan.",
 ];
