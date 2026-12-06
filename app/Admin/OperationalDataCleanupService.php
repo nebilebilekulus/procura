@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 namespace Procura\Admin;
 
-use PDO;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\CodedRuntimeException;
