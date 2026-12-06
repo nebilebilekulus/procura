@@ -7,6 +7,7 @@ use Procura\Core\Translator;
 use Procura\Core\ErrorPresenter;
 use Procura\Core\CodedInvalidArgumentException;
 use Procura\Core\CodedRuntimeException;
+use Procura\Core\Decimal;
 
 $translator = Translator::instance();
 $checks = [];
@@ -108,13 +109,13 @@ $checks['purchase_order_authorization_uses_typed_error_codes'] = (function (): b
 })();
 $checks['decimal_validation_uses_stable_error_codes'] = (function (): bool {
     try {
-        \\Procura\\Core\\Decimal::normalize([]);
+        Decimal::normalize([]);
         return false;
     } catch (Throwable $exception) {
         if (ErrorPresenter::code($exception) !== 'common.error.quantity_numeric') { return false; }
     }
     try {
-        \\Procura\\Core\\Decimal::normalize('1234567890123456');
+        Decimal::normalize('1234567890123456');
         return false;
     } catch (Throwable $exception) {
         return ErrorPresenter::code($exception) === 'common.error.quantity_precision';
