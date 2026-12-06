@@ -52,3 +52,10 @@ The repository migration runner is CLI-only. A cPanel/phpMyAdmin-only deployment
 - NULL means inherit the next level in the locale priority chain: user preference, organization default, then system default.
 - Supported locale values are validated by the application against the available translation catalogues; do not store arbitrary locale strings.
 - Existing users and organizations remain on the system default until a preference is explicitly selected.
+
+
+## Shared-hosting phpMyAdmin bundles
+
+For the current cPanel account without SSH/CLI access, reviewed manual bundles are stored in \`database/manual-deploy/\`. They mirror selected canonical migration files and record the canonical SHA-256 checksum in \`schema_migrations\` after the SQL statements succeed.
+
+Use only one file at a time, in numeric order, on staging first. Read \`database/manual-deploy/README.md\` before use. These bundles do not replace the CLI migration runner for environments where CLI access is available, and they must be regenerated and retested if a canonical migration changes.
