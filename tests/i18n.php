@@ -94,6 +94,7 @@ $checks['catalogue_import_screen_has_complete_translations'] = (function () use 
             }
         }
     }
+    $translator->useLocale('sr');
     return true;
 })();
 $checks['supported_locales'] = Translator::supportedLocales() === ['sr', 'en'];
@@ -295,20 +296,6 @@ $checks['service_and_route_exceptions_use_stable_codes'] = (function () use ($al
         'app/Suppliers/SupplierImportService.php',
         'app/Suppliers/SupplierService.php',
     ];
-    $untypedExceptionPattern = <<<'REGEX'
-/throw\s+new\s+(?:\\)?(?:[A-Za-z_][A-Za-z0-9_]*\\)*(?:InvalidArgumentException|RuntimeException)\s*\(/
-REGEX;
-    $regexGuardCases = [
-        'throw new RuntimeException("x");',
-        'throw new \RuntimeException("x");',
-        'throw new \InvalidArgumentException("x");',
-        'throw new Vendor\RuntimeException("x");',
-        'throw new \Vendor\InvalidArgumentException("x");',
-    ];
-    foreach ($regexGuardCases as $case) {
-        if (preg_match($untypedExceptionPattern, $case) !== 1) { return false; }
-    }
-
     $untypedExceptionPattern = <<<'REGEX'
 /throw\s+new\s+(?:\\)?(?:[A-Za-z_][A-Za-z0-9_]*\\)*(?:InvalidArgumentException|RuntimeException)\s*\(/
 REGEX;
