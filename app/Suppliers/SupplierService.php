@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Procura\Suppliers;
 
 use InvalidArgumentException;
+use Procura\Core\CodedInvalidArgumentException;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\Database;
@@ -57,16 +58,16 @@ final class SupplierService
         $currency = strtoupper(trim($currency));
 
         if ($name === '' || self::length($name) > 190) {
-            throw new InvalidArgumentException('Supplier name must contain 1 to 190 characters.');
+            throw new CodedInvalidArgumentException('supplier.error.name_length', 'Supplier name must contain 1 to 190 characters.');
         }
         if ($code !== null && self::length($code) > 60) {
-            throw new InvalidArgumentException('Supplier code must not exceed 60 characters.');
+            throw new CodedInvalidArgumentException('supplier.error.code_length', 'Supplier code must not exceed 60 characters.');
         }
         if ($email !== null && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190)) {
-            throw new InvalidArgumentException('Supplier email address is invalid.');
+            throw new CodedInvalidArgumentException('supplier.error.email_invalid', 'Supplier email address is invalid.');
         }
         if (!preg_match('/^[A-Z]{3}$/', $currency)) {
-            throw new InvalidArgumentException('Currency must be a three-letter ISO code.');
+            throw new CodedInvalidArgumentException('supplier.error.currency_invalid', 'Currency must be a three-letter ISO code.');
         }
 
         $id = self::uuid();
@@ -162,15 +163,15 @@ final class SupplierService
 
         $factor = trim($unitsPerOrderUnit);
         if (!preg_match('/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,6})?$/', $factor) || (float) $factor <= 0) {
-            throw new InvalidArgumentException('Units per order unit must be a positive decimal with up to six places.');
+            throw new CodedInvalidArgumentException('supplier.error.units_per_order', 'Units per order unit must be a positive decimal with up to six places.');
         }
         $supplierSku = self::nullableTrim($supplierSku);
         $supplierProductName = self::nullableTrim($supplierProductName);
         if ($supplierSku !== null && self::length($supplierSku) > 100) {
-            throw new InvalidArgumentException('Supplier SKU must not exceed 100 characters.');
+            throw new CodedInvalidArgumentException('supplier.error.sku_length', 'Supplier SKU must not exceed 100 characters.');
         }
         if ($supplierProductName !== null && self::length($supplierProductName) > 190) {
-            throw new InvalidArgumentException('Supplier product name must not exceed 190 characters.');
+            throw new CodedInvalidArgumentException('supplier.error.product_name_length', 'Supplier product name must not exceed 190 characters.');
         }
 
         $id = self::uuid();
@@ -183,7 +184,7 @@ final class SupplierService
             );
             $product->execute(['id' => $productId, 'organization_id' => $organizationId]);
             if ($product->fetchColumn() === false) {
-                throw new InvalidArgumentException('Product is not active in this organization.');
+                throw new CodedInvalidArgumentException('common.error.product_inactive', 'Product is not active in this organization.');
             }
 
             $supplier = $db->prepare(
@@ -191,13 +192,13 @@ final class SupplierService
             );
             $supplier->execute(['id' => $supplierId, 'organization_id' => $organizationId]);
             if ($supplier->fetchColumn() === false) {
-                throw new InvalidArgumentException('Supplier is not active in this organization.');
+                throw new CodedInvalidArgumentException('purchase_order.error.supplier_inactive', 'Supplier is not active in this organization.');
             }
 
             $unit = $db->prepare('SELECT id FROM units_of_measure WHERE id = :id');
             $unit->execute(['id' => $orderUnitId]);
             if ($unit->fetchColumn() === false) {
-                throw new InvalidArgumentException('Unknown order unit of measure.');
+                throw new CodedInvalidArgumentException('supplier.error.order_unit_unknown', 'Unknown order unit of measure.');
             }
 
             $existingMapping = $db->prepare(
@@ -214,7 +215,7 @@ final class SupplierService
             ]);
             $existingMappingRow = $existingMapping->fetch(\PDO::FETCH_ASSOC);
             if ($existingMappingRow && (int) $existingMappingRow['is_active'] === 1) {
-                throw new InvalidArgumentException('Ovaj dobavljač je već povezan sa izabranim proizvodom. Izmenite postojeću vezu u listi ispod.');
+                throw new CodedInvalidArgumentException('supplier.error.mapping_duplicate', 'Ovaj dobavljač je već povezan sa izabranim proizvodom. Izmenite postojeću vezu u listi ispod.');
             }
 
             if ($preferred) {
@@ -337,9 +338,9 @@ final class SupplierService
             if ($exception instanceof \PDOException
                 && (string) $exception->getCode() === '23000'
                 && (int) ($exception->errorInfo[1] ?? 0) === 1062) {
-                throw new InvalidArgumentException(
+                throw new CodedInvalidArgumentException(
+                    'supplier.error.mapping_duplicate',
                     'Ovaj dobavljač je već povezan sa izabranim proizvodom. Izmenite postojeću vezu u listi ispod.',
-                    0,
                     $exception
                 );
             }
@@ -360,15 +361,15 @@ final class SupplierService
         $this->authorize($membershipId, $organizationId, 'supplier.manage');
         $factor = trim($unitsPerOrderUnit);
         if (!preg_match('/^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,6})?$/', $factor) || (float) $factor <= 0) {
-            throw new InvalidArgumentException('Units per order unit must be a positive decimal with up to six places.');
+            throw new CodedInvalidArgumentException('supplier.error.units_per_order', 'Units per order unit must be a positive decimal with up to six places.');
         }
         $supplierSku = self::nullableTrim($supplierSku);
         $supplierProductName = self::nullableTrim($supplierProductName);
         if ($supplierSku !== null && self::length($supplierSku) > 100) {
-            throw new InvalidArgumentException('Supplier SKU must not exceed 100 characters.');
+            throw new CodedInvalidArgumentException('supplier.error.sku_length', 'Supplier SKU must not exceed 100 characters.');
         }
         if ($supplierProductName !== null && self::length($supplierProductName) > 190) {
-            throw new InvalidArgumentException('Supplier product name must not exceed 190 characters.');
+            throw new CodedInvalidArgumentException('supplier.error.product_name_length', 'Supplier product name must not exceed 190 characters.');
         }
 
         $db = Database::connection();
@@ -383,7 +384,7 @@ final class SupplierService
             $find->execute(['id' => $mappingId, 'organization_id' => $organizationId]);
             $before = $find->fetch();
             if (!$before) {
-                throw new InvalidArgumentException('Product-supplier mapping not found.');
+                throw new CodedInvalidArgumentException('supplier.error.mapping_not_found', 'Product-supplier mapping not found.');
             }
             $product = $db->prepare(
                 'SELECT id FROM products WHERE id = :id AND organization_id = :organization_id AND is_active = 1'
@@ -396,7 +397,7 @@ final class SupplierService
             $unit = $db->prepare('SELECT id FROM units_of_measure WHERE id = :id');
             $unit->execute(['id' => $orderUnitId]);
             if ($product->fetchColumn() === false || $supplier->fetchColumn() === false || $unit->fetchColumn() === false) {
-                throw new InvalidArgumentException('Product, supplier or order unit is not available.');
+                throw new CodedInvalidArgumentException('supplier.error.mapping_reference_unavailable', 'Product, supplier or order unit is not available.');
             }
 
             if ($preferred) {
@@ -459,7 +460,7 @@ final class SupplierService
             $find->execute(['id' => $mappingId, 'organization_id' => $organizationId]);
             $before = $find->fetch();
             if (!$before) {
-                throw new InvalidArgumentException('Product-supplier mapping not found.');
+                throw new CodedInvalidArgumentException('supplier.error.mapping_not_found', 'Product-supplier mapping not found.');
             }
             if ((int) $before['is_active'] === 1) {
                 $db->prepare(
@@ -504,28 +505,28 @@ final class SupplierService
         $currency = strtoupper(trim($currency));
 
         if ($name === '' || self::length($name) > 190) {
-            throw new InvalidArgumentException('Supplier name must contain 1 to 190 characters.');
+            throw new CodedInvalidArgumentException('supplier.error.name_length', 'Supplier name must contain 1 to 190 characters.');
         }
         if ($code !== null && self::length($code) > 60) {
-            throw new InvalidArgumentException('Supplier code must not exceed 60 characters.');
+            throw new CodedInvalidArgumentException('supplier.error.code_length', 'Supplier code must not exceed 60 characters.');
         }
         if ($contactName !== null && self::length($contactName) > 190) {
-            throw new InvalidArgumentException('Contact name must not exceed 190 characters.');
+            throw new CodedInvalidArgumentException('supplier.error.contact_length', 'Contact name must not exceed 190 characters.');
         }
         if ($email !== null && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190)) {
-            throw new InvalidArgumentException('Supplier email address is invalid.');
+            throw new CodedInvalidArgumentException('supplier.error.email_invalid', 'Supplier email address is invalid.');
         }
         if ($phone !== null && self::length($phone) > 80) {
-            throw new InvalidArgumentException('Supplier phone must not exceed 80 characters.');
+            throw new CodedInvalidArgumentException('supplier.error.phone_length', 'Supplier phone must not exceed 80 characters.');
         }
         if ($address !== null && self::length($address) > 255) {
-            throw new InvalidArgumentException('Supplier address must not exceed 255 characters.');
+            throw new CodedInvalidArgumentException('supplier.error.address_length', 'Supplier address must not exceed 255 characters.');
         }
         if ($paymentTerms !== null && self::length($paymentTerms) > 255) {
-            throw new InvalidArgumentException('Payment terms must not exceed 255 characters.');
+            throw new CodedInvalidArgumentException('supplier.error.payment_terms_length', 'Payment terms must not exceed 255 characters.');
         }
         if (!preg_match('/^[A-Z]{3}$/', $currency)) {
-            throw new InvalidArgumentException('Currency must be a three-letter ISO code.');
+            throw new CodedInvalidArgumentException('supplier.error.currency_invalid', 'Currency must be a three-letter ISO code.');
         }
 
         $db = Database::connection();
@@ -538,7 +539,7 @@ final class SupplierService
             $find->execute(['id' => $supplierId, 'organization_id' => $organizationId]);
             $before = $find->fetch();
             if (!$before || (int) $before['is_active'] !== 1) {
-                throw new InvalidArgumentException('Active supplier not found in this organization.');
+                throw new CodedInvalidArgumentException('supplier.error.not_found', 'Active supplier not found in this organization.');
             }
 
             $after = [
@@ -586,7 +587,7 @@ final class SupplierService
             $find->execute(['id' => $supplierId, 'organization_id' => $organizationId]);
             $supplier = $find->fetch();
             if (!$supplier) {
-                throw new InvalidArgumentException('Supplier not found in this organization.');
+                throw new CodedInvalidArgumentException('supplier.error.not_found', 'Supplier not found in this organization.');
             }
             if ((int) $supplier['is_active'] === 0) {
                 $db->commit();
@@ -642,7 +643,7 @@ final class SupplierService
     {
         $matched = preg_match_all('/./us', $value, $characters);
         if ($matched === false) {
-            throw new InvalidArgumentException('Text must be valid UTF-8.');
+            throw new CodedInvalidArgumentException('common.error.validation', 'Text must be valid UTF-8.');
         }
         return $matched;
     }
