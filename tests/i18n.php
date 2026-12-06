@@ -82,7 +82,7 @@ $checks['catalogue_import_screen_has_complete_translations'] = (function () use 
         ["Primeni u aktivni katalog", "import.apply.button"],
         ["Proizvodi", "dashboard.menu.products"],
         ["Kategorije", "dashboard.menu.categories"],
-        ["Dobavljači", "suppliers.title"],
+        ["Dobavljači", "dashboard.menu.suppliers"],
         ["Kontrolna tabla", "common.dashboard"],
         ["Uvoz kataloga", "dashboard.menu.import"],
     ];
