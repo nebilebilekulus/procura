@@ -299,6 +299,10 @@ $checks['dashboard_and_admin_render_through_localization_helper'] = is_string($i
     && str_contains($indexSource, "renderPage(Translator::instance()->translate('common.dashboard'), translateUiMarkup(\$dashboard), true)")
     && str_contains($indexSource, 'translate("admin.language.organization_title")')
     && str_contains($indexSource, "translate('dashboard.menu.procurement')");
+$checks['dynamic_user_and_organization_values_are_protected_from_ui_translation'] = is_string($indexSource)
+    && str_contains($indexSource, 'data-i18n-raw')
+    && str_contains($indexSource, '$protected[$token] = $match[0]')
+    && str_contains($indexSource, 'strtr(strtr($html, $replacements), $protected)');
 $checks['dashboard_menu_uses_translated_labels_and_descriptions'] = is_string($indexSource)
     && !str_contains($indexSource, "['purchase_order.manage', '/procurement', 'Nabavni pregled'")
     && !str_contains($indexSource, "['delivery.receive', '/deliveries', 'Prijem robe'")
