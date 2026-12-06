@@ -89,6 +89,7 @@ $checks['authorization_services_use_typed_error_codes'] = (function (): bool {
         '/app/Receiving/DeliveryService.php',
         '/app/Catalog/CatalogService.php',
         '/app/Catalog/CatalogImportService.php',
+        '/app/Admin/AdminService.php',
     ];
     foreach ($paths as $path) {
         $source = file_get_contents(PROCURA_ROOT . $path);
