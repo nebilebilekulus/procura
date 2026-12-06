@@ -9,6 +9,7 @@ use PDO;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\Database;
+use Procura\Core\CodedRuntimeException;
 use Procura\Core\Decimal;
 use RuntimeException;
 use Throwable;
@@ -136,7 +137,7 @@ final class PurchaseOrderService
                         throw new InvalidArgumentException('Allocation must match an active requisition line with the same product and base unit.');
                     }
                     if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $demand['location_id'])) {
-                        throw new RuntimeException('You are not authorized for every location included in this purchase order.');
+                        throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for every location included in this purchase order.');
                     }
 
                     $remainingQuery = $db->prepare(
@@ -243,7 +244,7 @@ final class PurchaseOrderService
 
             foreach ($lines as $line) {
                 if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $line['location_id'])) {
-                    throw new RuntimeException('You are not authorized for every location included in this purchase order.');
+                    throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for every location included in this purchase order.');
                 }
                 if (!in_array($line['status'], ['requested', 'ordered_pending_delivery'], true)) {
                     throw new InvalidArgumentException('A linked requisition line is no longer eligible for ordering.');
@@ -343,7 +344,7 @@ final class PurchaseOrderService
     public function cancel(string $membershipId, string $organizationId, string $purchaseOrderId): void
     {
         if (!Authorization::isActiveMembership($membershipId, $organizationId)) {
-            throw new RuntimeException('Active organization membership is required.');
+            throw new CodedRuntimeException('common.error.forbidden', 'Active organization membership is required.');
         }
         $db = Database::connection();
         // Cancellation rechecks remaining reservations after locking demand rows.
@@ -365,7 +366,7 @@ final class PurchaseOrderService
             $privileged = $this->hasCancellationRole($membershipId, $organizationId);
             $isCreator = hash_equals((string) $po['created_by_membership_id'], $membershipId);
             if (!$privileged && !($po['status'] === 'draft' && $isCreator)) {
-                throw new RuntimeException('Only the draft creator, procurement, finance or an organization admin may cancel this purchase order.');
+                throw new CodedRuntimeException('purchase_order.error.cancel_forbidden', 'Only the draft creator, procurement, finance or an organization admin may cancel this purchase order.');
             }
 
             $demandQuery = $db->prepare(
@@ -385,7 +386,7 @@ final class PurchaseOrderService
             if (!$privileged) {
                 foreach ($demandLines as $line) {
                     if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $line['location_id'])) {
-                        throw new RuntimeException('You are not authorized for every location included in this purchase order.');
+                        throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for every location included in this purchase order.');
                     }
                 }
             }
@@ -559,7 +560,7 @@ final class PurchaseOrderService
     private function authorize(string $membershipId, string $organizationId, string $permission): void
     {
         if (!Authorization::allows($membershipId, $organizationId, $permission)) {
-            throw new RuntimeException('You are not authorized for this purchase order operation.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for this purchase order operation.');
         }
     }
 
