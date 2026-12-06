@@ -301,7 +301,10 @@ function translateUiMarkup(string $html): string
         "Administracija korisnika" => Html::escape($translator->translate("dashboard.menu.admin")),
         "Članovi, uloge i pristup." => Html::escape($translator->translate("dashboard.menu.admin_desc")),
     ];
-    return strtr(strtr($html, $replacements), $protected);
+    $html = preg_replace_callback('/>([^<>]+)</s', static function (array $match) use ($replacements): string {
+        return '>' . strtr($match[1], $replacements) . '<';
+    }, $html) ?? $html;
+    return strtr($html, $protected);
 }
 
 function renderPage(string $title, string $content, bool $wide = false): never
