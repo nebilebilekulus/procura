@@ -40,7 +40,7 @@ final class Database
         $password = Config::get('DB_PASSWORD');
 
         if (!$name || !$user || $password === null) {
-            throw new RuntimeException('Database configuration is incomplete.');
+            throw new CodedRuntimeException('common.error.generic', 'Database configuration is incomplete.');
         }
 
         $dsn = sprintf(
@@ -60,7 +60,7 @@ final class Database
         } catch (PDOException $exception) {
             // Never return connection details or credentials to the browser.
             error_log('PROCURA database connection failed: ' . $exception->getCode());
-            throw new RuntimeException('Database connection is currently unavailable.');
+            throw new CodedRuntimeException('common.error.generic', 'Database connection is currently unavailable.');
         }
 
         return self::$connection;
