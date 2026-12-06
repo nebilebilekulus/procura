@@ -207,7 +207,7 @@ $runProcuraI18nHttpE2E = static function (
             && is_array($anonymousJson)
             && ($anonymousJson['code'] ?? null) === 'common.error.unauthenticated'
             && is_string($anonymousJson['error'] ?? null)
-            && !str_contains($anonymousJson['error'], 'SQLSTATE'));
+            && $anonymousJson['error'] === 'Prijavite se da biste nastavili.');
     } finally {
         if (is_resource($process)) {
             proc_terminate($process);
