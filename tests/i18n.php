@@ -75,6 +75,19 @@ $indexSource = file_get_contents(PROCURA_ROOT . '/public/index.php');
 $checks['public_routes_do_not_expose_raw_exception_messages'] = is_string($indexSource)
     && !str_contains($indexSource, '$exception->getMessage()')
     && str_contains($indexSource, 'ErrorPresenter::message($exception)');
+$checks['unknown_error_code_uses_safe_generic_message'] = (function () use ($translator): bool {
+    $translator->useLocale('en');
+    return \Procura\Core\ErrorPresenter::messageForCode('SQLSTATE[HY000] injected text')
+        === 'An error occurred. Please try again or contact an administrator.';
+})();
+$checks['error_presenter_returns_stable_code'] = (function () use ($translator): bool {
+    $translator->useLocale('en');
+    return \Procura\Core\ErrorPresenter::code(new InvalidArgumentException('private validation details'))
+        === 'common.error.validation';
+})();
+$checks['public_error_query_parameters_are_allowlisted'] = is_string($indexSource)
+    && str_contains($indexSource, 'ErrorPresenter::messageForCode((string) $_GET[\'error\'])')
+    && !str_contains($indexSource, 'Html::escape((string) $_GET[\'error\'])');
 $failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
 foreach ($checks as $name => $passed) {
     echo ($passed ? 'PASS ' : 'FAIL ') . $name . PHP_EOL;
