@@ -1119,7 +1119,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                         <button class="inline" type="submit">Sačuvaj odluku</button></form>';
                 }
                 $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td><strong><span data-i18n-raw>' . Html::escape((string) ($data['Naziv'] ?? '')) . '</span>' .
-                    '</strong><br><small>' . Html::escape((string) ($data['Adresa'] ?? '')) . '</small></td><td>PIB: <span data-i18n-raw>' . Html::escape((string) ($data['PIB'] ?? '')) . '</span> .
+                    '</strong><br><small>' . '<span data-i18n-raw>' . Html::escape((string) ($data['Adresa'] ?? '')) . '</span></small></td><td>PIB: <span data-i18n-raw>' . Html::escape((string) ($data['PIB'] ?? '')) . '</span> .
                     '<br>MB: ' . '<span data-i18n-raw>' . Html::escape((string) ($data['Matični broj'] ?? '')) . '</span>' .
                     '<br>JBKJS: <span data-i18n-raw>' . Html::escape((string) ($data['JBKJS'] ?? '')) . '</span> .
                     '</td><td>Telefon: ' . '<span data-i18n-raw>' . Html::escape((string) ($data['Telefon'] ?? '')) . '</span>' .
