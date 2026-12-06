@@ -177,6 +177,18 @@ $checks['authentication_ui_translations_exist'] = (function () use ($translator)
         && $translator->translate('auth.select_organization') === 'Select organization';
 })();
 $authSource = file_get_contents(PROCURA_ROOT . '/public/index.php');
+$checks['language_validation_messages_exist_in_both_locales'] = (function () use ($translator): bool {
+    $translator->useLocale('sr');
+    $serbian = $translator->translate('common.error.invalid_language_title') === 'Neispravan jezik'
+        && $translator->translate('common.error.invalid_language') === 'Izabrani jezik nije podržan.';
+    $translator->useLocale('en');
+    return $serbian
+        && $translator->translate('common.error.invalid_language_title') === 'Invalid language'
+        && $translator->translate('common.error.invalid_language') === 'The selected language is not supported.';
+})();
+$checks['common_form_expiry_pages_use_translator'] = is_string($authSource)
+    && !str_contains($authSource, "renderPage('Istekla forma'")
+    && str_contains($authSource, "translate('common.form_expired_message')");
 $checks['authentication_ui_uses_translator'] = is_string($authSource)
     && str_contains($authSource, "translate('auth.login_title')")
     && str_contains($authSource, "translate('auth.select_organization')")
