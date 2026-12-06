@@ -976,7 +976,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
                 <input type="hidden" name="category_id" value="' . Html::escape((string) ($editing['id'] ?? '')) . '">
                 <div class="grid"><div class="field"><label for="category-name">' . Html::escape(Translator::instance()->translate('category.form.name')) . '</label><input id="category-name" name="name" maxlength="120" required value="' . Html::escape((string) ($editing['name'] ?? '')) . '"></div>
                 <div class="field"><label for="parent_id">' . Html::escape(Translator::instance()->translate('category.form.parent')) . '</label><select id="parent_id" name="parent_id">' . $parentOptions . '</select></div></div>
-                <div class="actions"><button class="inline" type="submit">' . ($editing ? 'Sačuvaj' : Translator::instance()->translate('category.form.add')) . '</button>' . ($editing ? '<a class="link" href="/categories">Odustani</a>' : '') . '</div></form></section>';
+                <div class="actions"><button class="inline" type="submit">' . ($editing ? Translator::instance()->translate('common.save') : Translator::instance()->translate('category.form.add')) . '</button>' . ($editing ? '<a class="link" href="/categories">' . Html::escape(Translator::instance()->translate('common.cancel')) . '</a>' : '') . '</div></form></section>';
         }
         $notice = isset($_GET['saved']) ? '<p class="notice">' . Html::escape(Translator::instance()->translate('category.notice.saved')) . '</p>' : '';
         if (isset($_GET['deactivated'])) { $notice = '<p class="notice">' . Html::escape(Translator::instance()->translate('category.notice.deactivated')) . '</p>'; }
