@@ -58,7 +58,7 @@ The repository migration runner is CLI-only. A cPanel/phpMyAdmin-only deployment
 
 For the current cPanel account without SSH/CLI access, reviewed manual bundles are stored in \`database/manual-deploy/\`. They mirror selected canonical migration files and record the canonical SHA-256 checksum in \`schema_migrations\` after the SQL statements succeed.
 
-Use only one file at a time, in numeric order, on staging first. Read \`database/manual-deploy/README.md\` before use. These bundles do not replace the CLI migration runner for environments where CLI access is available, and they must be regenerated and retested if a canonical migration changes.
+Use only approved pending migrations, one file at a time and in numeric order. The current cPanel account has no separate staging host; rehearse on an isolated disposable database where available. Read \`database/manual-deploy/README.md\` before use. These bundles do not replace the CLI migration runner for environments where CLI access is available, and they must be regenerated and retested if a canonical migration changes.
 
 
 ## Production ledger status note (2026-12-06)
