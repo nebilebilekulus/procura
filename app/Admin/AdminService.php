@@ -10,6 +10,7 @@ use Procura\Auth\Authorization;
 use Procura\Auth\PasswordPolicy;
 use Procura\Core\Database;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 
 /**
  * Organization-scoped membership administration.
@@ -495,7 +496,7 @@ final class AdminService
                     $findPermission->execute(['code' => $code]);
                     $permissionId = $findPermission->fetchColumn();
                     if ($permissionId === false) {
-                        throw new RuntimeException('Nedostaje definicija privilegije: ' . $code);
+                        throw new CodedRuntimeException('common.error.generic', 'Nedostaje definicija privilegije: ' . $code);
                     }
                     $insert->execute([
                         'organization_id' => $organizationId,
@@ -528,14 +529,14 @@ final class AdminService
     {
         $this->authorize($actorMembershipId, $organizationId);
         if (!$this->isOrgAdmin($actorMembershipId, $organizationId)) {
-            throw new RuntimeException('Samo administrator organizacije može dodeljivati finansijske privilegije.');
+            throw new CodedRuntimeException('admin.error.finance_permission_forbidden', 'Samo administrator organizacije može dodeljivati finansijske privilegije.');
         }
     }
 
     private function authorizePasswordPolicy(string $actorMembershipId, string $organizationId): void
     {
         if (!$this->isOrgAdmin($actorMembershipId, $organizationId)) {
-            throw new RuntimeException('Samo administrator organizacije može menjati pravila za lozinke.');
+            throw new CodedRuntimeException('admin.error.password_policy_forbidden', 'Samo administrator organizacije može menjati pravila za lozinke.');
         }
     }
 
@@ -557,7 +558,7 @@ final class AdminService
     private function authorize(string $actorMembershipId, string $organizationId): void
     {
         if (!Authorization::allows($actorMembershipId, $organizationId, 'users.manage')) {
-            throw new RuntimeException('Nemate dozvolu za administraciju korisnika.');
+            throw new CodedRuntimeException('common.error.forbidden', 'Nemate dozvolu za administraciju korisnika.');
         }
     }
 
