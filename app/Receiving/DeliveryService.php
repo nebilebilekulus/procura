@@ -10,6 +10,7 @@ use Procura\Auth\Authorization;
 use Procura\Core\Database;
 use Procura\Core\Decimal;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 use Throwable;
 
 final class DeliveryService
@@ -34,10 +35,10 @@ final class DeliveryService
         ?string $idempotencyKey = null
     ): array {
         if (!Authorization::allows($membershipId, $organizationId, 'delivery.receive')) {
-            throw new RuntimeException('You are not authorized to receive deliveries.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to receive deliveries.');
         }
         if (!Authorization::canAccessLocation($membershipId, $organizationId, $receivingLocationId)) {
-            throw new RuntimeException('You are not authorized for the receiving location.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for the receiving location.');
         }
         if ($items === [] || count($items) > 100) {
             throw new InvalidArgumentException('A delivery must contain between 1 and 100 purchase-order lines.');
@@ -202,7 +203,7 @@ final class DeliveryService
                     // is accessible. Enforce the same boundary in the service so a
                     // direct call cannot bypass the worklist's location filtering.
                     if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $demand['location_id'])) {
-                        throw new RuntimeException('You are not authorized for every destination location included in this delivery.');
+                        throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for every destination location included in this delivery.');
                     }
 
                     $poAllocationQuery = $db->prepare(
@@ -357,7 +358,7 @@ final class DeliveryService
     public function listReceivable(string $membershipId, string $organizationId): array
     {
         if (!Authorization::allows($membershipId, $organizationId, 'delivery.receive')) {
-            throw new RuntimeException('You are not authorized to view receivable orders.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to view receivable orders.');
         }
         $db = Database::connection();
         $query = $db->prepare(
