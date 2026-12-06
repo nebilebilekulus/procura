@@ -189,7 +189,7 @@ return [
     "delivery_confirmation.error.delivery_not_found" => "Otpremnica nije pronađena u ovoj organizaciji.",
     "delivery_confirmation.error.already_confirmed" => "Potvrda otpremnice već postoji. Za završetak delegiranog unosa koristite posebnu akciju.",
     "delivery_confirmation.error.delegated_only" => "Može se potvrditi samo delegirani unos koji još nije završen.",
-    "common.error.forbidden" => "Nemate dozvolu za potvrdu otpremnice.",
+    "delivery_confirmation.error.forbidden" => "Nemate dozvolu za potvrdu otpremnice.",
     "purchase_order.error.line_invalid" => "Stavka porudžbenice nije ispravna.",
     "purchase_order.error.allocation_invalid" => "Raspodela na stavku trebovanja nije ispravna.",
     "delivery.error.line_invalid" => "Stavka prijema nije ispravna.",
