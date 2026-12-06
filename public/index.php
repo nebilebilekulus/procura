@@ -21,6 +21,7 @@ use Procura\Receiving\DeliveryService;
 use Procura\Core\Database;
 use Procura\Core\Decimal;
 use Procura\Core\Translator;
+use Procura\Core\ErrorPresenter;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
@@ -389,7 +390,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&applied=' . $count);
             }
         } catch (Throwable $exception) {
-            redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -412,7 +413,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
             );
             redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&staged=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog-import?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/catalog-import?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -569,7 +570,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
             );
             redirectTo('/suppliers?saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/suppliers?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/suppliers?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
     if ($path === '/suppliers/map' && $method === 'POST') {
@@ -598,7 +599,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
             }
             redirectTo('/suppliers?mapped=1');
         } catch (Throwable $exception) {
-            redirectTo('/suppliers?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/suppliers?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
     if ($path === '/suppliers/mapping-deactivate' && $method === 'POST') {
@@ -608,7 +609,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
             );
             redirectTo('/suppliers?mapping_deactivated=1');
         } catch (Throwable $exception) {
-            redirectTo('/suppliers?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/suppliers?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
     if ($path === '/suppliers' && $method === 'GET') {
@@ -735,7 +736,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
             );
             redirectTo('/supplier-import?batch=' . rawurlencode($batchId) . '&staged=1');
         } catch (Throwable $exception) {
-            redirectTo('/supplier-import?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/supplier-import?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -750,7 +751,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
             );
             redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&resolved=1');
         } catch (Throwable $exception) {
-            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -763,7 +764,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
             );
             redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&approved=1');
         } catch (Throwable $exception) {
-            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -774,7 +775,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
             );
             redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&applied=' . $count);
         } catch (Throwable $exception) {
-            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -924,7 +925,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
             }
             redirectTo('/categories?saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/categories?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/categories?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
     if ($path === '/categories/deactivate' && $method === 'POST') {
@@ -932,7 +933,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
             $catalog->deactivateCategory($membershipId, $organizationId, (string) ($_POST['category_id'] ?? ''));
             redirectTo('/categories?deactivated=1');
         } catch (Throwable $exception) {
-            redirectTo('/categories?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/categories?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
     if ($path === '/categories' && $method === 'GET') {
@@ -1098,7 +1099,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             );
             redirectTo('/catalog?saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/catalog?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -1107,7 +1108,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             $catalog->deactivateProduct($membershipId, $organizationId, (string) ($_POST['product_id'] ?? ''));
             redirectTo('/catalog?deactivated=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/catalog?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -1119,7 +1120,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             );
             redirectTo('/catalog?edit=' . rawurlencode($productId) . '&alias_saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -1131,7 +1132,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             );
             redirectTo('/catalog?edit=' . rawurlencode($productId) . '&alias_saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -1276,7 +1277,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
             (new PurchaseOrderService())->cancel($membershipId, $organizationId, $purchaseOrderId);
             redirectTo('/purchase-orders?cancelled=1');
         } catch (Throwable $exception) {
-            redirectTo('/purchase-orders?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/purchase-orders?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -1293,7 +1294,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
             (new PurchaseOrderService())->markOrdered($membershipId, $organizationId, $purchaseOrderId);
             redirectTo('/purchase-orders?ordered=1');
         } catch (Throwable $exception) {
-            redirectTo('/purchase-orders?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/purchase-orders?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -1408,7 +1409,7 @@ if (in_array($path, ['/deliveries/confirm', '/deliveries/stock-entered'], true))
         );
         redirectTo('/deliveries?stock_entered=1');
     } catch (Throwable $exception) {
-        redirectTo('/deliveries?error=' . rawurlencode($exception->getMessage()));
+        redirectTo('/deliveries?error=' . rawurlencode(ErrorPresenter::message($exception)));
     }
 }
 
@@ -1509,7 +1510,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
             redirectTo('/deliveries?received=' . rawurlencode((string) ($result['delivery_number'] ?? $result['delivery_id'])) .
                 '&status=' . rawurlencode((string) $result['purchase_order_status']));
         } catch (Throwable $exception) {
-            redirectTo('/deliveries?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/deliveries?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -1724,7 +1725,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
             );
             redirectTo('/purchase-orders/new?created=' . rawurlencode($created['order_number']));
         } catch (Throwable $exception) {
-            redirectTo('/purchase-orders/new?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/purchase-orders/new?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -1811,7 +1812,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
             }
             redirectTo('/procurement?updated=1');
         } catch (Throwable $exception) {
-            redirectTo('/procurement?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/procurement?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -2066,7 +2067,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
             );
             redirectTo('/requisitions?created=' . rawurlencode($created['request_number']));
         } catch (Throwable $exception) {
-            redirectTo('/requisitions?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/requisitions?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -2274,7 +2275,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
             );
             redirectTo('/admin?updated=1');
         } catch (Throwable $exception) {
-            redirectTo('/admin?error=' . rawurlencode($exception->getMessage()));
+            redirectTo('/admin?error=' . rawurlencode(ErrorPresenter::message($exception)));
         }
     }
 
@@ -2285,7 +2286,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
             $locations = $admin->listLocations($membershipId, $organizationId);
         } catch (Throwable $exception) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">' . Html::escape($exception->getMessage()) . '</p><p><a href="/app">Kontrolna tabla</a></p>');
+            renderPage('Nedozvoljen pristup', '<p class="error">' . Html::escape(ErrorPresenter::message($exception)) . '</p><p><a href="/app">Kontrolna tabla</a></p>');
         }
 
         $roleOptions = '';
