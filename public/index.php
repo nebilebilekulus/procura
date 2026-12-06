@@ -64,6 +64,43 @@ function translateUiMarkup(string $html): string
     }, $html) ?? $html;
     $replacements = [
         "Kontrolna tabla" => Html::escape($translator->translate("common.dashboard")),
+        "Prijem robe" => Html::escape($translator->translate("delivery.title")),
+        "Evidentiranje otpremnica i raspodele primljene robe po objektima." => Html::escape($translator->translate("delivery.description")),
+        "Izaberite mesto prijema" => Html::escape($translator->translate("delivery.location.choose")),
+        "Mesto prijema" => Html::escape($translator->translate("delivery.field.location")),
+        "Broj otpremnice" => Html::escape($translator->translate("delivery.field.number")),
+        "Datum i vreme prijema" => Html::escape($translator->translate("delivery.field.received_at")),
+        "Napomena prijema" => Html::escape($translator->translate("delivery.field.note")),
+        "preostalo" => Html::escape($translator->translate("delivery.allocation.remaining")),
+        "Manjak, oštećenje..." => Html::escape($translator->translate("delivery.discrepancy.placeholder")),
+        "Količina prijema mora biti jednaka zbiru raspodele po originalnim trebovanjima. Smanjite obe vrednosti za delimičan prijem." => Html::escape($translator->translate("delivery.allocation.help")),
+        "Izbor" => Html::escape($translator->translate("delivery.table.choose")),
+        "Proizvod" => Html::escape($translator->translate("delivery.table.product")),
+        "Poručeno" => Html::escape($translator->translate("delivery.table.ordered")),
+        "Već primljeno" => Html::escape($translator->translate("delivery.table.already_received")),
+        "Sada primljeno" => Html::escape($translator->translate("delivery.table.now_received")),
+        "Raspodela po objektima" => Html::escape($translator->translate("delivery.table.allocation")),
+        "Odstupanje" => Html::escape($translator->translate("delivery.table.discrepancy")),
+        "Evidentiraj prijem" => Html::escape($translator->translate("delivery.receive_button")),
+        "Potvrda otpremnica / robni unos" => Html::escape($translator->translate("delivery.confirm.title")),
+        "Obaveštenje poslato na navedeni kanal" => Html::escape($translator->translate("delivery.communication.sent")),
+        "Status robnog unosa" => Html::escape($translator->translate("delivery.stock_status")),
+        "Izaberite" => Html::escape($translator->translate("delivery.stock.choose")),
+        "Otpremnica uneta" => Html::escape($translator->translate("delivery.stock.entered")),
+        "Delegirano" => Html::escape($translator->translate("delivery.stock.delegated")),
+        "Referenca robnog unosa (opciono)" => Html::escape($translator->translate("delivery.stock.reference")),
+        "Potvrdi otpremnicu" => Html::escape($translator->translate("delivery.confirm.button")),
+        "Robni unos čeka nabavku, menadžment, finansije ili drugo ovlašćeno lice. Još nije završen." => Html::escape($translator->translate("delivery.delegated.notice")),
+        "Potvrdi da je roba uneta" => Html::escape($translator->translate("delivery.stock.confirmed")),
+        "Potvrda otpremnice je evidentirana." => Html::escape($translator->translate("delivery.notice.confirmed")),
+        "Robni unos je potvrđen." => Html::escape($translator->translate("delivery.notice.stock_entered")),
+        "Nema otpremnica koje čekaju potvrdu ili završetak robnog unosa." => Html::escape($translator->translate("delivery.empty.confirm")),
+        "Nema porudžbenica sa količinom koja čeka prijem." => Html::escape($translator->translate("delivery.empty.receive")),
+        "Porudžbenice" => Html::escape($translator->translate("delivery.link.orders")),
+        "Nabavni pregled" => Html::escape($translator->translate("delivery.link.procurement")),
+        "Prijem" => Html::escape($translator->translate("delivery.notice.received")),
+        "Status porudžbenice:" => Html::escape($translator->translate("delivery.notice.status")),
+        "je evidentiran." => Html::escape($translator->translate("delivery.notice.recorded")),
         "Nacrt" => Html::escape($translator->translate("po.status.draft")),
         "Poručeno · čeka isporuku" => Html::escape($translator->translate("po.status.ordered")),
         "Delimično primljeno" => Html::escape($translator->translate("po.status.partial")),
@@ -1825,9 +1862,9 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
                 renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
             }
         }
-        $locationOptions = '<option value="">Izaberite mesto prijema</option>';
+        $locationOptions = '<option value="">' . Html::escape(Translator::instance()->translate('delivery.location.choose')) . '</option>';
         foreach ($receivingLocations as $location) {
-            $locationOptions .= '<option value="' . Html::escape((string) $location['id']) . '">' .
+            $locationOptions .= '<option data-i18n-raw value="' . Html::escape((string) $location['id']) . '">' .
                 Html::escape((string) $location['name']) . '</option>';
         }
         $orderCards = '';
@@ -1839,15 +1876,13 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
                 foreach ($line['allocations'] as $allocation) {
                     if (!Decimal::isPositive((string) $allocation['remaining_quantity'])) { continue; }
                     $reqId = (string) $allocation['requisition_item_id'];
-                    $allocationInputs .= '<div class="field"><label>' . Html::escape((string) $allocation['location_name']) .
-                        ' · ' . Html::escape((string) $allocation['request_number']) . ' · preostalo ' .
-                        Html::escape((string) $allocation['remaining_quantity']) . ' ' . Html::escape((string) $line['unit_symbol']) .
+                    $allocationInputs .= '<div class="field"><label>' . '<span data-i18n-raw>' . Html::escape((string) $allocation['location_name']) . ' · ' . Html::escape((string) $allocation['request_number']) . '</span> · preostalo <span data-i18n-raw>' . Html::escape((string) $allocation['remaining_quantity']) . ' ' . Html::escape((string) $line['unit_symbol']) . '</span> .
                         '</label><input type="number" min="0" max="' . Html::escape((string) $allocation['remaining_quantity']) .
                         '" step="0.0001" name="allocation[' . Html::escape((string) $line['id']) . '][' . Html::escape($reqId) .
                         ']" value="' . Html::escape((string) $allocation['remaining_quantity']) . '"></div>';
                 }
                 $rows .= '<tr><td><input type="checkbox" name="item_id[]" value="' . Html::escape((string) $line['id']) .
-                    '" checked></td><td><strong>' . Html::escape((string) $line['product_name']) . '</strong><div class="muted">' .
+                    '" checked></td><td><strong>' . '<span data-i18n-raw>' . Html::escape((string) $line['product_name']) . '</span></strong><div class="muted" data-i18n-raw>' .
                     Html::escape((string) ($line['sku'] ?? '')) . '</div></td><td>' .
                     Html::escape((string) $line['quantity']) . ' ' . Html::escape((string) $line['unit_symbol']) .
                     '</td><td>' . Html::escape((string) $line['already_received']) . ' ' . Html::escape((string) $line['unit_symbol']) .
@@ -1858,8 +1893,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
                     ']" maxlength="500" placeholder="Manjak, oštećenje..."></td></tr>';
             }
             if ($rows === '') { continue; }
-            $orderCards .= '<section class="panel"><h2>' . Html::escape((string) $order['order_number']) .
-                ' · ' . Html::escape((string) $order['supplier_name']) . '</h2><p class="muted">Status: ' .
+            $orderCards .= '<section class="panel"><h2>' . '<span data-i18n-raw>' . Html::escape((string) $order['order_number']) . ' · ' . Html::escape((string) $order['supplier_name']) . '</span></h2><p class="muted">Status: ' .
                 Html::escape((string) $order['status']) . '</p><form method="post" action="/deliveries/receive">' .
                 '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
                 '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
@@ -1896,11 +1930,10 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
             foreach ($openQuery->fetchAll(PDO::FETCH_ASSOC) as $delivery) {
                 $deliveryLabel = Html::escape((string) ($delivery['delivery_number'] ?: $delivery['id']));
                 $heading = '<strong>Otpremnica ' . $deliveryLabel . '</strong> · ' .
-                    Html::escape((string) $delivery['supplier_name']) . ' · ' .
-                    Html::escape((string) $delivery['location_name']) .
-                    '<div class="muted">Porudžbenica ' . Html::escape((string) $delivery['order_number']) .
-                    ' · Prijem ' . Html::escape((string) $delivery['received_at']) .
-                    ' · Kanal obaveštavanja: ' . Html::escape((string) $delivery['delivery_communication_channel']) . '</div>';
+                    '<span data-i18n-raw>' . Html::escape((string) $delivery['supplier_name']) . ' · ' . Html::escape((string) $delivery['location_name']) . '</span>' .
+                    '<div class="muted">Porudžbenica <span data-i18n-raw>' . Html::escape((string) $delivery['order_number']) . '</span>' .
+                    ' · Prijem <span data-i18n-raw>' . Html::escape((string) $delivery['received_at']) . '</span>' .
+                    ' · Kanal obaveštavanja: <span data-i18n-raw>' . Html::escape((string) $delivery['delivery_communication_channel']) . '</span></div>';
                 if ($delivery['confirmed_at'] === null) {
                     $confirmationCards .= '<section class="panel">' . $heading .
                         '<form method="post" action="/deliveries/confirm">' .
@@ -1929,7 +1962,8 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
         $content = '<div class="toolbar"><div><h2>Prijem robe</h2><p>Evidentiranje otpremnica i raspodele primljene robe po objektima.</p></div><div><a href="/purchase-orders">Porudžbenice</a> · <a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . ($canConfirm ? '<h2>Potvrda otpremnica / robni unos</h2>' . ($confirmationCards !== '' ? $confirmationCards : '<section class="panel">Nema otpremnica koje čekaju potvrdu ili završetak robnog unosa.</section>') : '') .
             ($canReceive ? ($orderCards !== '' ? $orderCards : '<section class="panel">Nema porudžbenica sa količinom koja čeka prijem.</section>') : '');
-        renderPage('Prijem robe', $content, true);
+        $content = translateUiMarkup($content);
+        renderPage(Translator::instance()->translate('delivery.title'), $content, true);
     }
 }
 
