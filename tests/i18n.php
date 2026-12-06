@@ -128,6 +128,25 @@ $checks['decimal_validation_uses_stable_error_codes'] = (function (): bool {
         return ErrorPresenter::code($exception) === 'common.error.quantity_precision';
     }
 })();
+$checks['password_policy_uses_stable_allowlisted_codes'] = (function (): bool {
+    $base = ['minimum_length' => 8, 'require_uppercase' => 1, 'require_lowercase' => 1, 'require_number' => 1, 'require_symbol' => 1];
+    $cases = [
+        ['short', 'admin.error.password_policy_min_length'],
+        ['lowercase1!', 'admin.error.password_policy_uppercase'],
+        ['UPPERCASE1!', 'admin.error.password_policy_lowercase'],
+        ['NoNumber!!', 'admin.error.password_policy_number'],
+        ['NoSymbol123', 'admin.error.password_policy_symbol'],
+    ];
+    foreach ($cases as [$password, $expectedCode]) {
+        try {
+            \Procura\Auth\PasswordPolicy::assertValid($password, $base);
+            return false;
+        } catch (CodedInvalidArgumentException $exception) {
+            if (ErrorPresenter::code($exception) !== $expectedCode) { return false; }
+        }
+    }
+    return true;
+})();
 $checks['typed_validation_exceptions_use_stable_allowlisted_codes'] = ErrorPresenter::code(
     new CodedInvalidArgumentException('requisition.error.line_count', 'A diagnostic string that must not control the code.')
 ) === 'requisition.error.line_count'
@@ -182,6 +201,8 @@ $checks['service_and_route_exceptions_use_stable_codes'] = (function () use ($al
         'app/Core/Database.php',
         'app/Core/Session.php',
         'app/Core/Translator.php',
+        'app/Core/Config.php',
+        'app/Auth/PasswordPolicy.php',
         'app/Auth/LoginThrottle.php',
         'app/Audit/AuditLogger.php',
         'app/Admin/AdminService.php',
