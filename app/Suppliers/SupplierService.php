@@ -8,6 +8,7 @@ use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\Database;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 
 /**
  * Tenant-scoped supplier directory and product-supplier mappings.
@@ -624,7 +625,7 @@ final class SupplierService
     private function authorize(string $membershipId, string $organizationId, string $permission): void
     {
         if (!Authorization::allows($membershipId, $organizationId, $permission)) {
-            throw new RuntimeException('You are not authorized to access this supplier operation.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to access this supplier operation.');
         }
     }
 
