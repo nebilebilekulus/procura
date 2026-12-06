@@ -223,7 +223,7 @@ $checks['authentication_ui_uses_translator'] = is_string($authSource)
 $checks['category_ui_uses_translator'] = (function () use ($translator): bool {
     $source = file_get_contents(PROCURA_ROOT . '/public/index.php');
     if (!is_string($source)) { return false; }
-    $start = strpos($source, "if ($path === '/categories' && $method === 'GET') {");
+    $start = strpos($source, 'if ($path === \'/categories\' && $method === \'GET\') {');
     $end = strpos($source, '// Product catalog administration.', $start === false ? 0 : $start);
     if ($start === false || $end === false) { return false; }
     $block = substr($source, $start, $end - $start);
