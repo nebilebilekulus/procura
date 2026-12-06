@@ -106,6 +106,20 @@ $checks['purchase_order_authorization_uses_typed_error_codes'] = (function (): b
         && str_contains($source, "new CodedRuntimeException('common.error.forbidden'")
         && str_contains($source, "new CodedRuntimeException('purchase_order.error.cancel_forbidden'");
 })();
+$checks['decimal_validation_uses_stable_error_codes'] = (function (): bool {
+    try {
+        \\Procura\\Core\\Decimal::normalize([]);
+        return false;
+    } catch (Throwable $exception) {
+        if (ErrorPresenter::code($exception) !== 'common.error.quantity_numeric') { return false; }
+    }
+    try {
+        \\Procura\\Core\\Decimal::normalize('1234567890123456');
+        return false;
+    } catch (Throwable $exception) {
+        return ErrorPresenter::code($exception) === 'common.error.quantity_precision';
+    }
+})();
 $checks['typed_validation_exceptions_use_stable_allowlisted_codes'] = ErrorPresenter::code(
     new CodedInvalidArgumentException('requisition.error.line_count', 'A diagnostic string that must not control the code.')
 ) === 'requisition.error.line_count'
@@ -156,6 +170,12 @@ $checks['every_allowed_error_code_has_both_locale_translations'] = count(array_f
 $checks['service_and_route_exceptions_use_stable_codes'] = (function () use ($allowedErrorCodes): bool {
     $paths = [
         'public/index.php',
+        'app/Core/Decimal.php',
+        'app/Core/Database.php',
+        'app/Core/Session.php',
+        'app/Core/Translator.php',
+        'app/Auth/LoginThrottle.php',
+        'app/Audit/AuditLogger.php',
         'app/Admin/AdminService.php',
         'app/Catalog/CatalogImportService.php',
         'app/Catalog/CatalogService.php',
