@@ -80,6 +80,12 @@ $checks['unknown_error_code_uses_safe_generic_message'] = (function () use ($tra
     return \Procura\Core\ErrorPresenter::messageForCode('SQLSTATE[HY000] injected text')
         === 'An error occurred. Please try again or contact an administrator.';
 })();
+$checks['purchase_order_authorization_uses_typed_error_codes'] = (function (): bool {
+    $source = file_get_contents(PROCURA_ROOT . '/app/Purchasing/PurchaseOrderService.php');
+    return is_string($source)
+        && str_contains($source, "new CodedRuntimeException('common.error.forbidden'")
+        && str_contains($source, "new CodedRuntimeException('purchase_order.error.cancel_forbidden'");
+})();
 $checks['typed_runtime_exceptions_use_stable_allowlisted_codes'] = ErrorPresenter::code(
     new \Procura\Core\CodedRuntimeException('catalog.error.product_not_found', 'Diagnostic text must not determine the code.')
 ) === 'catalog.error.product_not_found'
