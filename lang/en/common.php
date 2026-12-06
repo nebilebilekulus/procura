@@ -210,4 +210,6 @@ return [
     "common.error.unauthenticated" => "Sign in to continue.",
     "common.error.forbidden" => "You are not allowed to perform this action.",
     "auth.back_to_sign_in" => "Back to sign in",
+    'common.error.invalid_language_title' => 'Invalid language',
+    'common.error.invalid_language' => 'The selected language is not supported.',
 ];
