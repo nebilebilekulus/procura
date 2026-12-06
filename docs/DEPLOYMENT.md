@@ -51,16 +51,22 @@ A CI-built ZIP is not, by itself, proof that the release can run. Every release 
 - CI writes `.procura-release-manifest.sha256` into the artifact and validates the manifest against every file. It then extracts the ZIP and runs the package preflight against the extracted package, not just the source checkout.
 - The package preflight verifies required files/directories, absence of a packaged private `.env`, Composer autoloading, every Procura class imported by `public/index.php`, the PhpSpreadsheet dependency and both language catalogues when the language directory is present.
 
-### Required release procedure
+### Shared-hosting procedure (cPanel, without SSH/CLI)
 
-1. Use only the artifact from the latest successful CI run for the exact approved release commit SHA.
-2. Extract it into a new release directory outside the public document root.
-3. Before adding production configuration, run `php scripts/deployment-preflight.php --package-only` from that release root. Stop if the manifest, any file, Composer autoload or front-controller class check fails.
-4. Add the existing production `.env` and private storage/configuration without replacing secrets or user data. Keep `.env` inaccessible from the web.
-5. Take and verify the required database and private-file backups. Record the current migration ledger and deployed release SHA.
-6. During the approved maintenance window, run the repository migration runner from the release root. It is CLI-only and must apply only pending migrations; do not replay recorded migrations or run seed scripts against existing production tenants.
-7. Run `php scripts/deployment-preflight.php --database` against the dedicated PROCURA database. This is read-only. It must report that the database migration ledger exactly matches all migrations shipped in the release. It fails on missing migrations, unknown applied migrations or checksum drift.
-8. Only after both preflight commands succeed may the hosting release/document-root switch proceed. Keep the previous code release available until post-deployment acceptance passes.
+The current hosting workflow has no SSH, terminal or cron access. The CLI migration runner therefore cannot be used on that account. Use the protected browser preflight for package/runtime/schema checks, and use only a separately reviewed phpMyAdmin SQL bundle for schema changes.
+
+1. Extract the approved artifact into a staging release directory outside the public document root.
+2. Copy the production `.env` as a baseline and the private `storage` contents to staging. **Change the staging `DB_HOST`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` to the staging database before running any check.** Never let staging point to the production database. Keep the production `APP_KEY` stable unless a separately reviewed reason requires changing it.
+3. Add a temporary, random `APP_DEPLOYMENT_PREFLIGHT_TOKEN` value to the staging `.env`. Use at least 32 random characters; do not commit or reuse the token.
+4. Copy `scripts/deployment-preflight-web.php` to `public/deployment-preflight.php` using cPanel File Manager. Open that URL over HTTPS and submit the token. The protected, read-only check verifies the release manifest, packaged files, Composer autoload, every Procura class imported by the front controller, language catalogues and the database migration ledger.
+5. Before applying migrations, the preflight is expected to list any pending migrations and fail the final schema check. This is a stop signal, not a reason to bypass the check.
+6. Apply migrations on staging only through a reviewed phpMyAdmin SQL bundle. The bundle must contain the exact migration SQL in numeric order and the matching SHA-256 checksum ledger entries. Do not paste raw migration files without the ledger entries, do not rerun recorded migrations, and do not run seeds against an existing tenant.
+7. Run the browser preflight again. It must report that the migration ledger exactly matches all migrations in the release. Complete staging functional checks before preparing a production window.
+8. After staging acceptance, take and verify fresh production database and private-file backups. Repeat the same controlled process against production, using production database credentials only in the production `.env`.
+9. Delete `public/deployment-preflight.php` and remove `APP_DEPLOYMENT_PREFLIGHT_TOKEN` from `.env` immediately after the check. Keep the preflight source under `scripts/`; do not leave the temporary public endpoint deployed.
+10. Switch the release only after all preflight checks and the approved migration bundle succeed. Keep the previous release available until post-deployment acceptance passes.
+
+The browser preflight does not apply migrations or modify application data. A pending migration, checksum mismatch, missing file, failed autoload or unmanifested file is a hard stop. If the reviewed phpMyAdmin bundle has not been prepared and tested on staging, deployment remains blocked.
 
 The database preflight does not apply migrations and does not modify application data. A pending migration is a hard stop for activating the new code. A missing CLI/SSH or other approved execution path is also a hard stop: do not substitute unreviewed manual SQL in phpMyAdmin.
 
