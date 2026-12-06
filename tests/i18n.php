@@ -285,6 +285,13 @@ $checks['category_ui_uses_translator'] = (function () use ($translator): bool {
     $translator->useLocale('en');
     return $sr && $translator->translate('category.title') === 'Category catalogue' && $translator->translate('category.status.active') === 'Active';
 })();
+$checks['dashboard_user_fallback_is_localized'] = (function () use ($translator, $srKeys, $enKeys): bool {
+    if (!isset($srKeys['dashboard.user_fallback'], $enKeys['dashboard.user_fallback'])) { return false; }
+    $translator->useLocale('sr');
+    $sr = $translator->translate('dashboard.user_fallback') === 'Korisnik';
+    $translator->useLocale('en');
+    return $sr && $translator->translate('dashboard.user_fallback') === 'User';
+})();
 $checks['dashboard_and_admin_translation_keys_exist_in_both_locales'] = (function () use ($translator, $srKeys, $enKeys): bool {
     $required = ['admin.title', 'admin.language.organization_title', 'admin.password.title', 'admin.permissions.title', 'admin.create.title', 'admin.members.title', 'dashboard.welcome', 'dashboard.language.automatic', 'dashboard.menu.procurement', 'dashboard.menu.receiving', 'dashboard.menu.admin'];
     foreach ($required as $key) { if (!isset($srKeys[$key], $enKeys[$key])) { return false; } }
