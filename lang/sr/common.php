@@ -211,4 +211,5 @@ return [
     "common.form_expired_message" => "Forma je istekla. Osvežite stranicu i pokušajte ponovo.",
     "common.error.unauthenticated" => "Prijavite se da biste nastavili.",
     "common.error.forbidden" => "Nemate dozvolu za ovu akciju.",
+    "auth.back_to_sign_in" => "Nazad na prijavu",
 ];
