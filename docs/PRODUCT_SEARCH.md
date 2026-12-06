@@ -42,4 +42,4 @@ Migration 0009 creates `product_search_aliases` with:
 - Serbian Cyrillic and Latin input converge for the supported Serbian alphabet; diacritics and punctuation are normalized.
 - Aliases are stored per organization/product and are created/deleted only with `catalog.manage`; changes are audited.
 - No external service or AI dependency is used.
-- The implementation currently normalizes organization-scoped rows in application memory. It does not yet provide a live typeahead API or a dedicated alias editor in the catalog screen.
+- The catalog search implementation currently normalizes organization-scoped rows in application memory. It does not provide a live typeahead API or a dedicated alias editor in the catalog screen. This statement is specific to the catalog search/alias UI; it does not negate the separate requisition-picker suggestions described in [Organization, roles and access](ORGANIZATION_AND_ACCESS.md). Supplier/product mapping typeahead is a separate outstanding requirement tracked in Issue #18.
