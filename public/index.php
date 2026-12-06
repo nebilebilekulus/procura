@@ -854,7 +854,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 $preview = $importer->getBatch($membershipId, $organizationId, $selectedId);
             } catch (Throwable $exception) {
                 http_response_code(404);
-            renderPage(Translator::instance()->translate('import.error.not_found'), '<p class="error">' . Html::escape(Translator::instance().translate('import.error.batch_missing')) . '</p>');
+            renderPage(Translator::instance()->translate('import.error.not_found'), '<p class="error">' . Html::escape(Translator::instance()->translate('import.error.batch_missing')) . '</p>');
             }
         }
         $notice = isset($_GET['staged']) ? '<p class="notice">Fajl je sačuvan u privremenu evidenciju. Aktivni šifarnik nije menjan.</p>' : '';
@@ -1219,7 +1219,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                 $preview = $importer->getBatch($membershipId, $organizationId, $selectedId);
             } catch (Throwable $exception) {
                 http_response_code(404);
-            renderPage(Translator::instance().translate('supplier_import.error.batch_not_found'), '<p class="error">' . Html::escape(Translator::instance().translate('supplier_import.error.batch_not_found')) . '</p>');
+            renderPage(Translator::instance()->translate('supplier_import.error.batch_not_found'), '<p class="error">' . Html::escape(Translator::instance()->translate('supplier_import.error.batch_not_found')) . '</p>');
             }
         }
 
@@ -2895,5 +2895,5 @@ if ($path === '/' && $method === 'GET') {
 }
 
 http_response_code(404);
-    renderPage(Translator::instance().translate('common.error.not_found'), '<p>' . Html::escape(Translator::instance()->translate('common.error.not_found')) . '</p>');
+    renderPage(Translator::instance()->translate('common.error.not_found'), '<p>' . Html::escape(Translator::instance()->translate('common.error.not_found')) . '</p>');
 
