@@ -353,4 +353,12 @@ return [
     'dashboard.menu.import_desc' => "Upload and review Excel catalogues.",
     'dashboard.menu.admin' => "User administration",
     'dashboard.menu.admin_desc' => "Members, roles and access.",
+    'admin.password.hint_min' => "At least",
+    'admin.password.hint_characters' => "characters",
+    'admin.password.hint_and' => "and",
+    'admin.password.hint_existing' => "Leave blank for an existing account.",
+    'admin.role.employee' => "Employee",
+    'admin.role.location_manager' => "Location manager",
+    'admin.role.procurement' => "Procurement",
+    'admin.role.org_admin' => "Organization administrator",
 ];
