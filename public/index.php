@@ -2893,6 +2893,93 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
     }
 }
 
+// Super-admin-only cleanup of test operational procurement documents.
+if (in_array($path, ['/admin/data-cleanup'], true)) {
+    if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+        redirectTo('/login');
+    }
+
+    $memberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    $activeMembership = null;
+    foreach ($memberships as $membership) {
+        if (hash_equals((string) $membership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $membership['organization_id'], (string) $_SESSION['organization_id'])) {
+            $activeMembership = $membership;
+            break;
+        }
+    }
+    if ($activeMembership === null) {
+        Session::destroy();
+        redirectTo('/login');
+    }
+
+    $membershipId = (string) $activeMembership['membership_id'];
+    $organizationId = (string) $activeMembership['organization_id'];
+    $cleanup = new \\Procura\\Admin\\OperationalDataCleanupService();
+
+    if (!\\Procura\\Admin\\OperationalDataCleanupService::canManage($membershipId, $organizationId)) {
+        http_response_code(403);
+        renderPage('Čišćenje operativnih podataka', '<p class="error">Ovoj funkciji može pristupiti samo administrator organizacije.</p>');
+    }
+
+    if ($method === 'POST') {
+        if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+            http_response_code(419);
+            renderPage('Čišćenje operativnih podataka', '<p class="error">Forma je istekla. Osvežite stranicu i pokušajte ponovo.</p>');
+        }
+        try {
+            $deletedCounts = $cleanup->purge(
+                $membershipId,
+                $organizationId,
+                (string) ($_POST['confirmation'] ?? '')
+            );
+            redirectTo('/admin/data-cleanup?cleaned=1');
+        } catch (Throwable $exception) {
+            http_response_code(400);
+            $counts = $cleanup->preview($membershipId, $organizationId);
+            $error = '<p class="error">Brisanje nije izvršeno. ' . Html::escape(ErrorPresenter::messageForCode(ErrorPresenter::code($exception))) . '</p>';
+        }
+    }
+
+    $counts = $cleanup->preview($membershipId, $organizationId);
+    $labels = [
+        'requisitions' => 'Trebovanja',
+        'requisition_items' => 'Stavke trebovanja',
+        'requisition_status_history' => 'Istorija statusa trebovanja',
+        'requisition_quantity_adjustments' => 'Odobrena uvećanja količina',
+        'purchase_orders' => 'Porudžbenice',
+        'purchase_order_items' => 'Stavke porudžbenica',
+        'purchase_order_allocations' => 'Raspodele porudžbenica',
+        'deliveries' => 'Prijemi / otpremnice',
+        'delivery_items' => 'Stavke prijema',
+        'delivery_allocations' => 'Raspodele prijema',
+    ];
+    $rows = '';
+    $total = 0;
+    foreach ($labels as $key => $label) {
+        $count = (int) ($counts[$key] ?? 0);
+        $total += $count;
+        $rows .= '<tr><td>' . Html::escape($label) . '</td><td>' . $count . '</td></tr>';
+    }
+    $notice = isset($_GET['cleaned'])
+        ? '<p class="notice">Operativni nabavni podaci su obrisani. Katalog, kategorije, dobavljači i audit istorija su sačuvani.</p>'
+        : '';
+    $error = $error ?? '';
+    $content = '<div class="toolbar"><div><h2>Čišćenje operativnih podataka</h2><p>Organizacija: <strong data-i18n-raw>' .
+        Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' .
+        $notice . $error .
+        '<section class="panel"><h2>Pregled podataka za brisanje</h2><p>Biće trajno uklonjena sva trebovanja, porudžbenice, prijemi/otpremnice i njihove povezane stavke, raspodele i istorija statusa u ovoj organizaciji.</p>' .
+        '<table><thead><tr><th>Vrsta zapisa</th><th>Broj</th></tr></thead><tbody>' . $rows .
+        '<tr><th>Ukupno zapisa</th><th>' . $total . '</th></tr></tbody></table></section>' .
+        '<section class="panel"><h2>Trajno brisanje</h2><p class="error"><strong>Upozorenje:</strong> Ova radnja se ne može opozvati. Preporučeno je da pre toga postoji svež i proverен backup baze.</p>' .
+        '<p>Neće biti obrisani: proizvodi, slike proizvoda, kategorije, dobavljači, veze proizvoda i dobavljača, korisnici, lokacije, podešavanja i audit istorija.</p>' .
+        '<form method="post" action="/admin/data-cleanup"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
+        '<div class="field"><label for="cleanup-confirmation">Za potvrdu unesite tačno: <strong>OBRISI NABAVNE PODATKE</strong></label>' .
+        '<input id="cleanup-confirmation" name="confirmation" autocomplete="off" required pattern="OBRISI NABAVNE PODATKE" title="Unesite tačno OBRISI NABAVNE PODATKE"></div>' .
+        '<button class="danger" type="submit"' . ($total === 0 ? ' disabled' : '') . '>Trajno obriši sve operativne nabavne podatke</button></form></section>';
+    renderPage('Čišćenje operativnih podataka', $content, true);
+}
+
 if ($path === '/app' && $method === 'GET') {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
@@ -2951,6 +3038,13 @@ if ($path === '/app' && $method === 'GET') {
         $seenMenus[$url] = true;
         $menuHtml .= '<a class="module-card" href="' . Html::escape($url) . '"><strong>' . Html::escape($label) . '</strong><span class="muted">' . Html::escape($description) . '</span></a>';
     }
+    if (\\Procura\\Admin\\OperationalDataCleanupService::canManage(
+        (string) $_SESSION['membership_id'],
+        (string) $_SESSION['organization_id']
+    )) {
+        $menuHtml .= '<a class="module-card" href="/admin/data-cleanup"><strong>Čišćenje operativnih podataka</strong><span class="muted">Uklanjanje testnih trebovanja, porudžbenica i prijema</span></a>';
+    }
+
     $languageOptions = '<option value="">Automatski (organizacija / sistem)</option>';
     foreach (Translator::supportedLocales() as $localeOption) {
         $selectedLanguage = (string) ($activeMembership['user_language'] ?? '') === $localeOption ? ' selected' : '';
