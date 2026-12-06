@@ -517,4 +517,12 @@ return [
     'supplier_import.approval.must_resolve' => "All manual reviews must be resolved before approval.",
     'supplier_import.apply.help' => "Applying changes only supplier records. Existing IDs and product links are preserved. All changes are performed in a single transaction.",
     'supplier_import.apply.button' => "Apply approved registry",
+    'supplier_import.label.pib' => "Tax ID:",
+    'supplier_import.label.registration' => "Registration no.:",
+    'supplier_import.label.jbkjs' => "JBKJS:",
+    'supplier_import.label.phone' => "Phone:",
+    'supplier_import.label.email' => "Email:",
+    'supplier_import.label.customer' => "Customer:",
+    'supplier_import.label.vat' => "VAT:",
+    'supplier_import.label.active' => "Active:",
 ];
