@@ -8,6 +8,26 @@ use Procura\\Core\\Translator;
 $translator = Translator::instance();
 $checks = [];
 $checks['supported_locales'] = Translator::supportedLocales() === ['sr', 'en'];
+$checks['modular_language_directories_exist'] = is_dir(PROCURA_ROOT . '/lang/sr') && is_dir(PROCURA_ROOT . '/lang/en');
+$checks['legacy_flat_catalogues_removed'] = !is_file(PROCURA_ROOT . '/lang/sr.php') && !is_file(PROCURA_ROOT . '/lang/en.php');
+$checks['translation_file_is_discovered_recursively'] = $translator->translate('common.save') === 'Sačuvaj';
+$loadKeys = static function (string $directory): array {
+    $keys = [];
+    $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS));
+    foreach ($iterator as $file) {
+        if (!$file->isFile() || strtolower($file->getExtension()) !== 'php') { continue; }
+        $part = require $file->getPathname();
+        if (!is_array($part)) { throw new RuntimeException('Invalid translation file: ' . $file->getPathname()); }
+        foreach ($part as $key => $_value) {
+            if (isset($keys[$key])) { throw new RuntimeException('Duplicate translation key: ' . $key); }
+            $keys[$key] = true;
+        }
+    }
+    return $keys;
+};
+$srKeys = $loadKeys(PROCURA_ROOT . '/lang/sr');
+$enKeys = $loadKeys(PROCURA_ROOT . '/lang/en');
+$checks['language_catalogues_have_matching_keys'] = array_keys($srKeys) === array_keys($enKeys) || (array_diff_key($srKeys, $enKeys) === [] && array_diff_key($enKeys, $srKeys) === []);
 $checks['user_locale_has_highest_priority'] = Translator::resolveLocale('en', 'sr', 'sr') === 'en';
 $checks['organization_locale_is_second_priority'] = Translator::resolveLocale(null, 'en', 'sr') === 'en';
 $checks['system_locale_is_fallback'] = Translator::resolveLocale(null, null, 'en') === 'en';
