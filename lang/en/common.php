@@ -368,6 +368,7 @@ return [
     'import.notice.row_resolved' => "The row mapping was saved; the previous approval was revoked.",
     'import.notice.batch_approved' => "The exact import batch version was approved.",
     'import.notice.products_applied' => "Products were added to the catalogue:",
+    'import.notice.products_applied_suffix' => " products.",
     'import.catalog.upload_title' => "Upload Excel catalogue",
     'import.catalog.upload_help' => "XLSX files up to 10 MB are accepted. The workbook must contain the ARTIKLI sheet and expected columns from the Be Well prototype.",
     'import.file.label' => "Excel file (.xlsx)",
