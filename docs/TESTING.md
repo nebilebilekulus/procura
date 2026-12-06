@@ -169,7 +169,7 @@ Verify:
 
 ## PR #12 release evidence
 
-The recorded feature-branch head `b713766cb977269adc3672c6015a714b19963b95` passed the GitHub Actions CI runs on PHP 8.4 and PHP 8.5; latest recorded run: [47153103603](https://github.com/nebilebilekulus/procura/actions/runs/47153103603). Re-check CI against the exact head SHA before merge. CI does not replace production backup/restore rehearsal, migration execution, live data reconciliation or user acceptance.
+PR #12 was merged to main on 2026-12-06. The reviewed head was bbd3d187a344def7aca1bc6330c844ee515df872; merge commit e13880a281e8043b5b8bbacf9da35cd28f70b17b passed exact-commit CI run [#429](https://github.com/nebilebilekulus/procura/actions/runs/47592829179) on PHP 8.4 and PHP 8.5. The run completed syntax, migration, seed, security, MariaDB integration and HTTP smoke checks; the PHP 8.5 job also built and uploaded the production package. CI does not replace production backup/restore rehearsal, live data reconciliation or user acceptance.
 
 ## Functional concurrency review (2026-12-04)
 
