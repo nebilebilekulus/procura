@@ -29,7 +29,7 @@
             if (!items.length) {
                 const empty = document.createElement('div');
                 empty.className = 'muted';
-                empty.textContent = 'Nema odgovarajućih proizvoda.';
+                empty.textContent = holder.dataset.noResults;
                 suggestions.appendChild(empty);
             } else {
                 items.forEach((item) => {
@@ -48,7 +48,7 @@
 
         search.addEventListener('input', () => {
             productId.value = '';
-            search.setCustomValidity('Izaberite proizvod iz ponuđenih rezultata.');
+            search.setCustomValidity(holder.dataset.selectProduct);
             unit.value = '';
             clearTimeout(timer);
             const query = search.value.trim();
@@ -90,7 +90,7 @@
         const incomplete = Array.from(holder.querySelectorAll('.request-line')).find((row) => {
             const id = row.querySelector('.product-id');
             const search = row.querySelector('.product-search');
-            if (!id.value) search.setCustomValidity('Izaberite proizvod iz ponuđenih rezultata.');
+            if (!id.value) search.setCustomValidity(holder.dataset.selectProduct);
             return !id.value;
         });
         if (incomplete) {
@@ -125,7 +125,7 @@
         const removeButton = document.createElement('button');
         removeButton.type = 'button';
         removeButton.className = 'inline danger remove-line';
-        removeButton.textContent = 'Ukloni stavku';
+        removeButton.textContent = holder.dataset.removeLine;
         actions.appendChild(removeButton);
 
         holder.appendChild(clone);
