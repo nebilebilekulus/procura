@@ -674,4 +674,6 @@ return [
     'catalog.alias.table.action' => "Action",
     'catalog.alias.empty' => "There are no alternative names yet.",
     'catalog.alias.notice.saved' => "Alternative name saved.",
+    'po.confirm.send' => "Confirm that the purchase order has been sent to the supplier. This action changes the status of linked requisitions.",
+    'po.confirm.cancel' => "Cancel this purchase order? Released quantities will return to available requisitions.",
 ];
