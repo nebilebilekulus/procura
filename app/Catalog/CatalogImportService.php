@@ -9,6 +9,7 @@ use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\Database;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 use Throwable;
 
 final class CatalogImportService
@@ -623,7 +624,7 @@ final class CatalogImportService
     private function authorize(string $membershipId, string $organizationId): void
     {
         if (!Authorization::allows($membershipId, $organizationId, 'catalog.manage')) {
-            throw new RuntimeException('You are not authorized to import the catalog.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to import the catalog.');
         }
     }
 
