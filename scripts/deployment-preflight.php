@@ -16,17 +16,61 @@ declare(strict_types=1);
  */
 
 $root = dirname(__DIR__);
-$mode = $argv[1] ?? '--package-only';
+$isHttp = PHP_SAPI !== 'cli';
 
-$fail = static function (string $message): never {
-    fwrite(STDERR, "DEPLOYMENT PREFLIGHT FAILED: {$message}\n");
+if ($isHttp) {
+    header('Cache-Control: no-store');
+    header('X-Content-Type-Options: nosniff');
+    $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+    if ($method === 'GET') {
+        header('Content-Type: text/html; charset=utf-8');
+        echo '<!doctype html><html lang="sr"><meta charset="utf-8"><title>PROCURA deployment preflight</title><body><h1>PROCURA deployment preflight</h1><p>Read-only provera paketa, autoload-a i migracija baze.</p><form method="post"><label>Privremeni token <input type="password" name="token" required autocomplete="off"></label><button type="submit">Pokreni proveru</button></form></body></html>';
+        exit;
+    }
+    if ($method !== 'POST') {
+        http_response_code(405);
+        exit;
+    }
+    try {
+        require_once $root . '/app/Core/CodedRuntimeException.php';
+        require_once $root . '/app/Core/Config.php';
+        \Procura\Core\Config::load($root . '/.env');
+        $expectedToken = \Procura\Core\Config::get('APP_DEPLOYMENT_PREFLIGHT_TOKEN');
+    } catch (Throwable $exception) {
+        http_response_code(404);
+        exit;
+    }
+    $providedToken = $_POST['token'] ?? '';
+    if (!is_string($expectedToken) || $expectedToken === '' || !is_string($providedToken)
+        || !hash_equals($expectedToken, $providedToken)) {
+        http_response_code(404);
+        exit;
+    }
+    header('Content-Type: text/plain; charset=utf-8');
+    $mode = '--database';
+} else {
+    $mode = $argv[1] ?? '--package-only';
+}
+
+$fail = static function (string $message) use ($isHttp): never {
+    $output = "DEPLOYMENT PREFLIGHT FAILED: {$message}\n";
+    if ($isHttp) {
+        http_response_code(500);
+        echo $output;
+    } else {
+        fwrite(STDERR, $output);
+    }
     exit(1);
 };
 
-$pass = static function (string $message): void {
-    fwrite(STDOUT, "PASS {$message}\n");
+$pass = static function (string $message) use ($isHttp): void {
+    $output = "PASS {$message}\n";
+    if ($isHttp) {
+        echo $output;
+    } else {
+        fwrite(STDOUT, $output);
+    }
 };
-
 if (!in_array($mode, ['--package-only', '--database'], true)) {
     $fail('Usage: php scripts/deployment-preflight.php --package-only|--database');
 }
@@ -57,12 +101,17 @@ if (PHP_VERSION_ID < 80400 || PHP_VERSION_ID >= 90000) {
 }
 $pass('supported PHP runtime: ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION);
 
-if ($mode === '--package-only') {
-    if (is_file($root . '/.env')) {
-        $fail('A private .env file must not be embedded in the deployment artifact.');
-    }
+$manifestPath = $root . '/.procura-release-manifest.sha256';
+$verifyManifest = $mode === '--package-only'
+    || ($mode === '--database' && (is_file($manifestPath) || $isHttp));
+if ($mode === '--package-only' && is_file($root . '/.env')) {
+    $fail('A private .env file must not be embedded in the deployment artifact.');
+}
+if ($isHttp && !is_file($manifestPath)) {
+    $fail('Release integrity manifest is missing.');
+}
 
-    $manifestPath = $root . '/.procura-release-manifest.sha256';
+if ($verifyManifest) {
     if (!is_file($manifestPath) || !is_readable($manifestPath)) {
         $fail('Release integrity manifest is missing.');
     }
@@ -80,6 +129,9 @@ if ($mode === '--package-only') {
         $relative = substr($matches[2], 2);
         if ($relative === '' || str_contains($relative, '..') || str_starts_with($relative, '/')) {
             $fail('Release integrity manifest contains an unsafe path.');
+        }
+        if (in_array($relative, ['.env', 'public/deployment-preflight.php'], true)) {
+            $fail('Private configuration or temporary preflight endpoint must not be part of the release manifest.');
         }
         $path = $root . '/' . $relative;
         if (!is_file($path) || !is_readable($path)) {
@@ -101,9 +153,12 @@ if ($mode === '--package-only') {
             continue;
         }
         $relative = substr($file->getPathname(), strlen($root) + 1);
-        if ($relative !== '.procura-release-manifest.sha256') {
-            $actualFiles[] = './' . str_replace(DIRECTORY_SEPARATOR, '/', $relative);
+        if ($relative === '.procura-release-manifest.sha256'
+            || ($mode === '--database' && $relative === '.env')
+            || ($isHttp && $relative === 'public/deployment-preflight.php')) {
+            continue;
         }
+        $actualFiles[] = './' . str_replace(DIRECTORY_SEPARATOR, '/', $relative);
     }
     sort($actualFiles, SORT_STRING);
     sort($expectedFiles, SORT_STRING);
@@ -214,4 +269,9 @@ if (isset($preflightError)) {
     $fail('Application bootstrap or autoload/database validation failed: ' . $preflightError);
 }
 
-fwrite(STDOUT, "Deployment preflight completed successfully. No migrations or application data were changed.\n");
+$success = "Deployment preflight completed successfully. No migrations or application data were changed.\n";
+if ($isHttp) {
+    echo $success;
+} else {
+    fwrite(STDOUT, $success);
+}
