@@ -40,6 +40,95 @@ function redirectTo(string $location): never
     exit;
 }
 
+
+function translateUiMarkup(string $html): string
+{
+    $translator = Translator::instance();
+    $replacements = [
+        "Sistemski podrazumevani jezik" => Html::escape($translator->translate("admin.language.system")),
+        "Podrazumevani jezik organizacije" => Html::escape($translator->translate("admin.language.organization_title")),
+        "Jezik" => Html::escape($translator->translate("admin.language.label")),
+        "Sačuvaj jezik organizacije" => Html::escape($translator->translate("admin.language.save")),
+        "Pravila lozinki" => Html::escape($translator->translate("admin.password.title")),
+        "Podrazumevano je najmanje 4 znaka. Pravila se primenjuju pri postavljanju novih lozinki." => Html::escape($translator->translate("admin.password.description")),
+        "Minimalan broj znakova" => Html::escape($translator->translate("admin.password.minimum")),
+        "Veliko slovo" => Html::escape($translator->translate("admin.password.uppercase")),
+        "Malo slovo" => Html::escape($translator->translate("admin.password.lowercase")),
+        "Cifra" => Html::escape($translator->translate("admin.password.number")),
+        "Poseban znak" => Html::escape($translator->translate("admin.password.symbol")),
+        "Sačuvaj pravila" => Html::escape($translator->translate("admin.password.save")),
+        "Aktivan" => Html::escape($translator->translate("admin.status.active")),
+        "Neaktivan" => Html::escape($translator->translate("admin.status.inactive")),
+        "Bez uloge" => Html::escape($translator->translate("admin.role.none")),
+        "Samo administrator organizacije može menjati ovu ulogu." => Html::escape($translator->translate("admin.role.restricted")),
+        "Upravljanje ovom ulogom je ograničeno." => Html::escape($translator->translate("admin.role.limited")),
+        "Pristup svim lokacijama" => Html::escape($translator->translate("admin.location.all")),
+        "Članstvo aktivno" => Html::escape($translator->translate("admin.membership.active")),
+        "Pregled robno-finansijskih podataka" => Html::escape($translator->translate("admin.permissions.financial_view")),
+        "Unos i izmena faktura" => Html::escape($translator->translate("admin.permissions.invoice")),
+        "Knjiženja" => Html::escape($translator->translate("admin.permissions.posting")),
+        "Evidencija plaćanja" => Html::escape($translator->translate("admin.permissions.payment")),
+        "Posebne finansijske privilegije" => Html::escape($translator->translate("admin.permissions.title")),
+        "Sačuvaj privilegije" => Html::escape($translator->translate("admin.permissions.save")),
+        "Postavi novu lozinku" => Html::escape($translator->translate("admin.password.set_new")),
+        "Nova lozinka" => Html::escape($translator->translate("admin.password.new")),
+        "Razumem da se menja prijava ovog naloga u svim organizacijama." => Html::escape($translator->translate("admin.password.global_ack")),
+        "Sačuvaj novu lozinku" => Html::escape($translator->translate("admin.password.save_new")),
+        "Sve lokacije" => Html::escape($translator->translate("admin.location.all_names")),
+        "Članstvo je kreirano." => Html::escape($translator->translate("admin.notice.created")),
+        "Izmene su sačuvane." => Html::escape($translator->translate("admin.notice.updated")),
+        "Finansijske privilegije su ažurirane." => Html::escape($translator->translate("admin.notice.permissions")),
+        "Pravila lozinki su sačuvana." => Html::escape($translator->translate("admin.notice.password_policy")),
+        "Lozinka je promenjena. Korisnik koristi novu lozinku pri prijavi u sve organizacije." => Html::escape($translator->translate("admin.notice.password")),
+        "Podrazumevani jezik organizacije je sačuvan." => Html::escape($translator->translate("admin.notice.language")),
+        "Dodaj korisnika" => Html::escape($translator->translate("admin.create.title")),
+        "Ako email već postoji u PROCURA sistemu, dodaće se članstvo u ovu organizaciju. Postojeći globalni nalog i pristup drugim organizacijama se ne menjaju." => Html::escape($translator->translate("admin.create.description")),
+        "Ime i prezime" => Html::escape($translator->translate("admin.create.name")),
+        "Email" => Html::escape($translator->translate("admin.create.email")),
+        "Početna lozinka (samo za novi nalog)" => Html::escape($translator->translate("admin.create.initial_password")),
+        "Uloga" => Html::escape($translator->translate("admin.create.role")),
+        "Pristup svim lokacijama (podrazumevano za Nabavku)" => Html::escape($translator->translate("admin.create.all_locations")),
+        "Lokacije (ako nije uključen pristup svim lokacijama):" => Html::escape($translator->translate("admin.create.locations_hint")),
+        "Kreiraj članstvo" => Html::escape($translator->translate("admin.create.submit")),
+        "Administracija korisnika" => Html::escape($translator->translate("admin.title")),
+        "Članovi organizacije" => Html::escape($translator->translate("admin.members.title")),
+        "Korisnik" => Html::escape($translator->translate("admin.table.user")),
+        "Status" => Html::escape($translator->translate("admin.table.status")),
+        "Uloga i dodela lokacija" => Html::escape($translator->translate("admin.table.role_locations")),
+        "Trenutne lokacije" => Html::escape($translator->translate("admin.table.current_locations")),
+        "Nema članova organizacije." => Html::escape($translator->translate("admin.members.empty")),
+        "Dobro došli" => Html::escape($translator->translate("dashboard.welcome")),
+        "Automatski (organizacija / sistem)" => Html::escape($translator->translate("dashboard.language.automatic")),
+        "Jezik" => Html::escape($translator->translate("dashboard.language.label")),
+        "Sačuvaj jezik" => Html::escape($translator->translate("dashboard.language.save")),
+        "Podešavanje jezika je sačuvano." => Html::escape($translator->translate("dashboard.language.saved")),
+        "Odjavi se" => Html::escape($translator->translate("dashboard.logout")),
+        "Vašem nalogu trenutno nisu dodeljene dostupne funkcije." => Html::escape($translator->translate("dashboard.no_permissions")),
+        "Organizacija" => Html::escape($translator->translate("dashboard.organization")),
+        "Nabavni pregled" => Html::escape($translator->translate("dashboard.menu.procurement")),
+        "Otvorene potrebe i priprema nabavke." => Html::escape($translator->translate("dashboard.menu.procurement_desc")),
+        "Porudžbenice" => Html::escape($translator->translate("dashboard.menu.orders")),
+        "Pregled nacrta i poslatih porudžbenica." => Html::escape($translator->translate("dashboard.menu.orders_desc")),
+        "Prijem robe" => Html::escape($translator->translate("dashboard.menu.receiving")),
+        "Evidencija pristiglih isporuka." => Html::escape($translator->translate("dashboard.menu.receiving_desc")),
+        "Trebovanja" => Html::escape($translator->translate("dashboard.menu.requisitions")),
+        "Unos i pregled zahteva za robu." => Html::escape($translator->translate("dashboard.menu.requisitions_desc")),
+        "Pregled sopstvenih zahteva za robu." => Html::escape($translator->translate("dashboard.menu.requisitions_own_desc")),
+        "Pregled zahteva za dostupne lokacije." => Html::escape($translator->translate("dashboard.menu.requisitions_location_desc")),
+        "Proizvodi" => Html::escape($translator->translate("dashboard.menu.products")),
+        "Pregled šifarnika proizvoda." => Html::escape($translator->translate("dashboard.menu.products_desc")),
+        "Kategorije" => Html::escape($translator->translate("dashboard.menu.categories")),
+        "Pregled kategorija proizvoda." => Html::escape($translator->translate("dashboard.menu.categories_desc")),
+        "Dobavljači" => Html::escape($translator->translate("dashboard.menu.suppliers")),
+        "Pregled dobavljača i veza sa proizvodima." => Html::escape($translator->translate("dashboard.menu.suppliers_desc")),
+        "Uvoz kataloga" => Html::escape($translator->translate("dashboard.menu.import")),
+        "Učitavanje i kontrola Excel kataloga." => Html::escape($translator->translate("dashboard.menu.import_desc")),
+        "Administracija korisnika" => Html::escape($translator->translate("dashboard.menu.admin")),
+        "Članovi, uloge i pristup." => Html::escape($translator->translate("dashboard.menu.admin_desc")),
+    ];
+    return strtr($html, $replacements);
+}
+
 function renderPage(string $title, string $content, bool $wide = false): never
 {
     header('Content-Type: text/html; charset=utf-8');
@@ -2399,7 +2488,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
         $createForm = '<section class="panel admin-create"><h2>Dodaj korisnika</h2><p class="muted">Ako email već postoji u PROCURA sistemu, dodaće se članstvo u ovu organizaciju. Postojeći globalni nalog i pristup drugim organizacijama se ne menjaju.</p><form method="post" action="/admin/users/create"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><div class="grid"><div class="field"><label for="admin-name">Ime i prezime</label><input id="admin-name" name="full_name" maxlength="190" required></div><div class="field"><label for="admin-email">Email</label><input id="admin-email" name="email" type="email" maxlength="190" required></div><div class="field"><label for="admin-password">Početna lozinka (samo za novi nalog)</label><input id="admin-password" name="initial_password" type="password" minlength="' . $minimumPasswordLength . '" autocomplete="new-password"><small>' . Html::escape($passwordHint) . '</small></div><div class="field"><label for="admin-role">Uloga</label><select id="admin-role" name="role_code" required>' . $roleOptions . '</select></div></div><div class="field"><label class="check-row"><input type="checkbox" name="all_locations_access" value="1"> <span>Pristup svim lokacijama (podrazumevano za Nabavku)</span></label><p class="muted">Lokacije (ako nije uključen pristup svim lokacijama):</p><div class="location-checks">' . $locationChecks . '</div></div><button type="submit">Kreiraj članstvo</button></form></section>';
         $content = '<div class="toolbar"><div><h2>Administracija korisnika</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' . $notice . $createForm .
             $defaultLanguageForm . $policyForm . '<section class="panel admin-members"><h2>Članovi organizacije (' . count($users) . ')</h2><table><thead><tr><th>Korisnik</th><th>Status</th><th>Uloga i dodela lokacija</th><th>Trenutne lokacije</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">Nema članova organizacije.</td></tr>') . '</tbody></table></section>';
-        renderPage('Administracija korisnika', $content, true);
+        renderPage(Translator::instance()->translate('admin.title'), translateUiMarkup($content), true);
     }
 }
 
@@ -2439,17 +2528,17 @@ if ($path === '/app' && $method === 'GET') {
     $name = Html::escape((string) ($_SESSION['user_name'] ?? 'Korisnik'));
     $organization = Html::escape((string) ($_SESSION['organization_name'] ?? 'Organizacija'));
     $menuItems = [
-        ['purchase_order.manage', '/procurement', 'Nabavni pregled', 'Otvorene potrebe i priprema nabavke.'],
-        ['purchase_order.manage', '/purchase-orders', 'Porudžbenice', 'Pregled nacrta i poslatih porudžbenica.'],
-        ['delivery.receive', '/deliveries', 'Prijem robe', 'Evidencija pristiglih isporuka.'],
-        ['requisition.create', '/requisitions', 'Trebovanja', 'Unos i pregled zahteva za robu.'],
-        ['requisition.view_own', '/requisitions', 'Trebovanja', 'Pregled sopstvenih zahteva za robu.'],
-        ['requisition.view_location', '/requisitions', 'Trebovanja', 'Pregled zahteva za dostupne lokacije.'],
-        ['catalog.view', '/catalog', 'Proizvodi', 'Pregled šifarnika proizvoda.'],
-        ['catalog.view', '/categories', 'Kategorije', 'Pregled kategorija proizvoda.'],
-        ['supplier.view', '/suppliers', 'Dobavljači', 'Pregled dobavljača i veza sa proizvodima.'],
-        ['catalog.manage', '/catalog-import', 'Uvoz kataloga', 'Učitavanje i kontrola Excel kataloga.'],
-        ['users.manage', '/admin', 'Administracija korisnika', 'Članovi, uloge i pristup.'],
+        ['purchase_order.manage', '/procurement', Translator::instance()->translate('dashboard.menu.procurement'), Translator::instance()->translate('dashboard.menu.procurement_desc')],
+        ['purchase_order.manage', '/purchase-orders', Translator::instance()->translate('dashboard.menu.orders'), Translator::instance()->translate('dashboard.menu.orders_desc')],
+        ['delivery.receive', '/deliveries', Translator::instance()->translate('dashboard.menu.receiving'), Translator::instance()->translate('dashboard.menu.receiving_desc')],
+        ['requisition.create', '/requisitions', Translator::instance()->translate('dashboard.menu.requisitions'), Translator::instance()->translate('dashboard.menu.requisitions_desc')],
+        ['requisition.view_own', '/requisitions', Translator::instance()->translate('dashboard.menu.requisitions'), Translator::instance()->translate('dashboard.menu.requisitions_own_desc')],
+        ['requisition.view_location', '/requisitions', Translator::instance()->translate('dashboard.menu.requisitions'), Translator::instance()->translate('dashboard.menu.requisitions_location_desc')],
+        ['catalog.view', '/catalog', Translator::instance()->translate('dashboard.menu.products'), Translator::instance()->translate('dashboard.menu.products_desc')],
+        ['catalog.view', '/categories', Translator::instance()->translate('dashboard.menu.categories'), Translator::instance()->translate('dashboard.menu.categories_desc')],
+        ['supplier.view', '/suppliers', Translator::instance()->translate('dashboard.menu.suppliers'), Translator::instance()->translate('dashboard.menu.suppliers_desc')],
+        ['catalog.manage', '/catalog-import', Translator::instance()->translate('dashboard.menu.import'), Translator::instance()->translate('dashboard.menu.import_desc')],
+        ['users.manage', '/admin', Translator::instance()->translate('dashboard.menu.admin'), Translator::instance()->translate('dashboard.menu.admin_desc')],
     ];
     $seenMenus = [];
     $menuHtml = '';
@@ -2471,7 +2560,7 @@ if ($path === '/app' && $method === 'GET') {
     $languageNotice = isset($_GET['language_updated']) ? '<p class="notice">Podešavanje jezika je sačuvano.</p>' : '';
     $dashboard = '<div class="toolbar"><div><h2>Dobro došli, ' . $name . '</h2><p>Organizacija: <strong>' . $organization . '</strong></p></div><form method="post" action="/logout"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">Odjavi se</button></form></div>' . $languageNotice . $languageForm .
         '<section class="module-grid">' . ($menuHtml !== '' ? $menuHtml : '<section class="panel"><p>Vašem nalogu trenutno nisu dodeljene dostupne funkcije.</p></section>') . '</section><div class="muted">PROCURA · Be Well pilot</div>';
-    renderPage('Kontrolna tabla', $dashboard, true);
+    renderPage(Translator::instance()->translate('common.dashboard'), translateUiMarkup($dashboard), true);
 }
 
 if ($path === '/' && $method === 'GET') {
