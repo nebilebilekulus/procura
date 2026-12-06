@@ -253,9 +253,10 @@ $checks['catalog_product_form_ui_uses_translator'] = (function () use ($translat
     foreach (['Izmena proizvoda', 'Novi proizvod', 'Naziv proizvoda', 'Šifra (ne menja se kasnije)', 'Osnovna jedinica mere', 'Fotografija proizvoda (JPEG, PNG ili WebP; do 5 MB)', 'Postoji fotografija.', 'Ukloni postojeću fotografiju', 'Eksterni link proizvoda', 'Sačuvaj izmene', 'Dodaj proizvod', 'Odustani', 'Bez kategorije'] as $literal) {
         if (str_contains($block, $literal)) { return false; }
     }
-    foreach (['edit_title', 'new_title', 'name', 'sku_new', 'sku', 'category', 'unit', 'barcode', 'description', 'image', 'image_exists', 'remove_image', 'external_url', 'save', 'add', 'cancel', 'no_category'] as $key) {
+    foreach (['edit_title', 'new_title', 'name', 'sku_new', 'sku', 'category', 'unit', 'barcode', 'description', 'image', 'image_exists', 'remove_image', 'external_url', 'save', 'add', 'cancel'] as $key) {
         if (!str_contains($block, "translate('catalog.form." . $key . "')")) { return false; }
     }
+    if (!str_contains($source, "\$options = '<option value=\"\">' . Html::escape(Translator::instance()->translate('catalog.form.no_category'))")) { return false; }
     $translator->useLocale('sr');
     $sr = $translator->translate('catalog.form.edit_title') === 'Izmena proizvoda'
         && $translator->translate('catalog.form.image') === 'Fotografija proizvoda (JPEG, PNG ili WebP; do 5 MB)'
