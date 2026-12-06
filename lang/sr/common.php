@@ -519,4 +519,12 @@ return [
     'supplier_import.approval.must_resolve' => "Sve ručne provere moraju biti rešene pre odobravanja.",
     'supplier_import.apply.help' => "Primena menja samo dobavljačke zapise. Postojeći ID-jevi i veze sa proizvodima ostaju sačuvani. Sve izmene se izvršavaju u jednoj transakciji.",
     'supplier_import.apply.button' => "Primeni odobreni registar",
+    'supplier_import.label.pib' => "PIB:",
+    'supplier_import.label.registration' => "MB:",
+    'supplier_import.label.jbkjs' => "JBKJS:",
+    'supplier_import.label.phone' => "Telefon:",
+    'supplier_import.label.email' => "Email:",
+    'supplier_import.label.customer' => "Kupac:",
+    'supplier_import.label.vat' => "PDV:",
+    'supplier_import.label.active' => "Aktivan:",
 ];
