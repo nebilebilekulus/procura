@@ -2915,9 +2915,9 @@ if (in_array($path, ['/admin/data-cleanup'], true)) {
 
     $membershipId = (string) $activeMembership['membership_id'];
     $organizationId = (string) $activeMembership['organization_id'];
-    $cleanup = new \Procura\Admin\\OperationalDataCleanupService();
+    $cleanup = new \Procura\Admin\OperationalDataCleanupService();
 
-    if (!\Procura\Admin\\OperationalDataCleanupService::canManage($membershipId, $organizationId)) {
+    if (!\Procura\Admin\OperationalDataCleanupService::canManage($membershipId, $organizationId)) {
         http_response_code(403);
         renderPage('Čišćenje operativnih podataka', '<p class="error">Ovoj funkciji može pristupiti samo administrator organizacije.</p>');
     }
@@ -3038,7 +3038,7 @@ if ($path === '/app' && $method === 'GET') {
         $seenMenus[$url] = true;
         $menuHtml .= '<a class="module-card" href="' . Html::escape($url) . '"><strong>' . Html::escape($label) . '</strong><span class="muted">' . Html::escape($description) . '</span></a>';
     }
-    if (\Procura\Admin\\OperationalDataCleanupService::canManage(
+    if (\Procura\Admin\OperationalDataCleanupService::canManage(
         (string) $_SESSION['membership_id'],
         (string) $_SESSION['organization_id']
     )) {
