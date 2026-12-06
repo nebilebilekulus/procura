@@ -64,6 +64,60 @@ function translateUiMarkup(string $html): string
     }, $html) ?? $html;
     $replacements = [
         "Kontrolna tabla" => Html::escape($translator->translate("common.dashboard")),
+        "Dobavljači i veze proizvoda" => Html::escape($translator->translate("suppliers.title")),
+        "Uvoz dobavljača" => Html::escape($translator->translate("suppliers.import_link")),
+        "Proizvodi" => Html::escape($translator->translate("suppliers.products_link")),
+        "Kategorije" => Html::escape($translator->translate("suppliers.categories_link")),
+        "Novi dobavljač" => Html::escape($translator->translate("suppliers.new.title")),
+        "Naziv" => Html::escape($translator->translate("suppliers.field.name")),
+        "Kontakt osoba" => Html::escape($translator->translate("suppliers.field.contact")),
+        "Email" => Html::escape($translator->translate("suppliers.field.email")),
+        "Telefon" => Html::escape($translator->translate("suppliers.field.phone")),
+        "Adresa" => Html::escape($translator->translate("suppliers.field.address")),
+        "Valuta" => Html::escape($translator->translate("suppliers.field.currency")),
+        "Dodaj dobavljača" => Html::escape($translator->translate("suppliers.add")),
+        "Izmena veze proizvoda i dobavljača" => Html::escape($translator->translate("suppliers.mapping.edit_title")),
+        "Poveži proizvod sa dobavljačem" => Html::escape($translator->translate("suppliers.mapping.add_title")),
+        "Izaberite proizvod" => Html::escape($translator->translate("suppliers.option.product")),
+        "Izaberite dobavljača" => Html::escape($translator->translate("suppliers.option.supplier")),
+        "Proizvod" => Html::escape($translator->translate("suppliers.field.product")),
+        "Dobavljač" => Html::escape($translator->translate("suppliers.field.supplier")),
+        "Dobavljačka šifra" => Html::escape($translator->translate("suppliers.field.supplier_sku")),
+        "Naziv kod dobavljača" => Html::escape($translator->translate("suppliers.field.supplier_name")),
+        "Jedinica poručivanja" => Html::escape($translator->translate("suppliers.field.order_unit")),
+        "Osnovnih jedinica u pakovanju" => Html::escape($translator->translate("suppliers.field.pack_size")),
+        "Preferirani dobavljač za ovaj proizvod" => Html::escape($translator->translate("suppliers.preferred")),
+        "Sačuvaj vezu" => Html::escape($translator->translate("suppliers.save_link")),
+        "Poveži dobavljača" => Html::escape($translator->translate("suppliers.link")),
+        "Izmeni" => Html::escape($translator->translate("suppliers.edit")),
+        "Reaktiviraj / izmeni" => Html::escape($translator->translate("suppliers.reactivate_edit")),
+        "Deaktiviraj" => Html::escape($translator->translate("suppliers.deactivate")),
+        "Dobavljač je dodat." => Html::escape($translator->translate("suppliers.notice.added")),
+        "Veza proizvoda i dobavljača je sačuvana." => Html::escape($translator->translate("suppliers.notice.mapped")),
+        "Veza je deaktivirana." => Html::escape($translator->translate("suppliers.notice.deactivated")),
+        "Aktivni dobavljači" => Html::escape($translator->translate("suppliers.table.active")),
+        "Veze proizvoda i dobavljača" => Html::escape($translator->translate("suppliers.table.links")),
+        "Naziv" => Html::escape($translator->translate("suppliers.table.name")),
+        "PIB" => Html::escape($translator->translate("suppliers.table.pib")),
+        "Matični broj" => Html::escape($translator->translate("suppliers.table.registration")),
+        "JBKJS" => Html::escape($translator->translate("suppliers.table.jbkjs")),
+        "Kontakt" => Html::escape($translator->translate("suppliers.table.contact")),
+        "Telefon" => Html::escape($translator->translate("suppliers.table.phone")),
+        "Email" => Html::escape($translator->translate("suppliers.table.email")),
+        "Kupac" => Html::escape($translator->translate("suppliers.table.customer")),
+        "PDV" => Html::escape($translator->translate("suppliers.table.vat")),
+        "Valuta" => Html::escape($translator->translate("suppliers.table.currency")),
+        "Šifra dobavljača" => Html::escape($translator->translate("suppliers.table.supplier_sku")),
+        "Pakovanje" => Html::escape($translator->translate("suppliers.table.pack")),
+        "Preferirani" => Html::escape($translator->translate("suppliers.table.preferred")),
+        "Status" => Html::escape($translator->translate("suppliers.table.status")),
+        "Akcije" => Html::escape($translator->translate("suppliers.table.actions")),
+        "Da" => Html::escape($translator->translate("suppliers.yes")),
+        "Ne" => Html::escape($translator->translate("suppliers.no")),
+        "Aktivna" => Html::escape($translator->translate("suppliers.active")),
+        "Neaktivna" => Html::escape($translator->translate("suppliers.inactive")),
+        "Nema dobavljača." => Html::escape($translator->translate("suppliers.empty")),
+        "Nema veza." => Html::escape($translator->translate("suppliers.empty_links")),
         "Uvoz nije pronađen" => Html::escape($translator->translate("import.error.not_found")),
         "Tražena uvozna serija nije pronađena." => Html::escape($translator->translate("import.error.batch_missing")),
         "Fajl je sačuvan u privremenu evidenciju. Aktivni šifarnik nije menjan." => Html::escape($translator->translate("import.notice.catalog_staged")),
@@ -644,7 +698,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 foreach ($unitRows as $unit) {
                     $exactSourceMatch = $sourceUnit !== '' && ($sourceUnit === $unit['code'] || $sourceUnit === $unit['name'] || $sourceUnit === $unit['symbol']);
                     $selected = (($row['mapped_unit_id'] ?? null) === $unit['id'] || (($row['mapped_unit_id'] ?? null) === null && $exactSourceMatch)) ? ' selected' : '';
-                    $unitOptions .= '<option data-i18n-raw value="' . Html::escape((string) $unit['id']) . '"' . $selected . '>' . Html::escape((string) $unit['name']) . ' (' . Html::escape((string) $unit['symbol']) . ')</option>';
+                    $unitOptions .= '<option data-i18n-raw value="' . Html::escape((string) $unit['id']) . '"' . $selected . '>' . '<span data-i18n-raw>' . Html::escape((string) $unit['name']) . ' (' . Html::escape((string) $unit['symbol']) . ')</span></option>';
                 }
                 $categoryNoneSelected = ($row['category_resolved'] ?? 0) == 1 && ($row['mapped_category_id'] ?? null) === null;
                 $categoryOptions = '<option value="">Izaberi kategoriju ili bez kategorije</option><option value="__none__"' . (($sourceCategory === '' && ($row['category_resolved'] ?? 0) != 1) || $categoryNoneSelected ? ' selected' : '') . '>Bez kategorije</option>';
@@ -656,7 +710,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 $supplierOptions = '<option value="">Izaberi dobavljača</option>';
                 foreach ($supplierRows as $supplier) {
                     $selected = ($row['mapped_supplier_id'] ?? null) === $supplier['id'] ? ' selected' : '';
-                    $supplierOptions .= '<option data-i18n-raw value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . '</option>';
+                    $supplierOptions .= '<option data-i18n-raw value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . '<span data-i18n-raw>' . Html::escape((string) $supplier['name']) . '</span></option>';
                 }
                 $resolved = (int) ($row['mapping_confirmed'] ?? 0) === 1;
                 $mapping = $resolved ? '<span class="status">Mapiranje potvrđeno</span>' : '';
@@ -803,7 +857,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         }
         $productOptions = '<option value="">Izaberite proizvod</option>';
         foreach ($productRows as $product) {
-            $productOptions .= '<option value="' . Html::escape((string) $product['id']) . '">' . Html::escape((string) $product['name']) . ' · ' . Html::escape((string) ($product['sku'] ?? 'bez šifre')) . '</option>';
+            $productOptions .= '<option value="' . Html::escape((string) $product['id']) . '">' . '<span data-i18n-raw>' . Html::escape((string) $product['name']) . ' · ' . Html::escape((string) ($product['sku'] ?? 'bez šifre')) . '</span></option>';
         }
         $unitOptions = '';
         foreach ($units as $unit) {
@@ -836,12 +890,12 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         }
         $supplierTable = '';
         foreach ($supplierRows as $supplier) {
-            $supplierTable .= '<tr><td>' . Html::escape((string) $supplier['name']) . '</td><td>' . Html::escape((string) ($supplier['pib'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['registration_number'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['jbkjs'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['contact_name'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['phone'] ?? '—')) . '</td><td>' . Html::escape((string) ($supplier['email'] ?? '—')) . '</td><td>' . ((int) ($supplier['is_customer'] ?? 0) === 1 ? 'Da' : 'Ne') . '</td><td>' . (($supplier['vat_registered'] ?? null) === null ? '—' : ((int) $supplier['vat_registered'] === 1 ? 'Da' : 'Ne')) . '</td><td>' . Html::escape((string) $supplier['currency']) . '</td></tr>';
+            $supplierTable .= '<tr><td>' . '<span data-i18n-raw>' . Html::escape((string) $supplier['name']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['pib'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['registration_number'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['jbkjs'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['contact_name'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['phone'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($supplier['email'] ?? '—')) . '</span></td><td> . ((int) ($supplier['is_customer'] ?? 0) === 1 ? 'Da' : 'Ne') . '</td><td>' . (($supplier['vat_registered'] ?? null) === null ? '—' : ((int) $supplier['vat_registered'] === 1 ? 'Da' : 'Ne')) . '</td><td>' . '<span data-i18n-raw>' . Html::escape((string) $supplier['currency']) . '</span></td></tr>';
         }
         $mappingTable = '';
         foreach ($mappings as $mapping) {
             $active = (int) $mapping['is_active'] === 1;
-            $mappingTable .= '<tr><td>' . Html::escape((string) $mapping['product_name']) . '</td><td>' . Html::escape((string) $mapping['supplier_name']) . '</td><td>' . Html::escape((string) ($mapping['supplier_sku'] ?? '—')) . '</td><td>' . Html::escape((string) $mapping['order_unit_symbol']) . ' × ' . Html::escape((string) $mapping['units_per_order_unit']) . '</td><td>' . ((int) $mapping['is_preferred'] === 1 ? 'Da' : 'Ne') . '</td><td>' . ($active ? 'Aktivna' : 'Neaktivna') . '</td><td>' .
+            $mappingTable .= '<tr><td>' . '<span data-i18n-raw>' . Html::escape((string) $mapping['product_name']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $mapping['supplier_name']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($mapping['supplier_sku'] ?? '—')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $mapping['order_unit_symbol']) . ' × ' . Html::escape((string) $mapping['units_per_order_unit']) . '</span></td><td> . ((int) $mapping['is_preferred'] === 1 ? 'Da' : 'Ne') . '</td><td>' . ($active ? 'Aktivna' : 'Neaktivna') . '</td><td>' .
                 ($canManage ? '<div class="actions"><a href="/suppliers?edit_mapping=' . rawurlencode((string) $mapping['id']) . '">' . ($active ? 'Izmeni' : 'Reaktiviraj / izmeni') . '</a>' . ($active ? '<form method="post" action="/suppliers/mapping-deactivate"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="mapping_id" value="' . Html::escape((string) $mapping['id']) . '"><button class="inline danger" type="submit">Deaktiviraj</button></form>' : '') . '</div>' : '—') . '</td></tr>';
         }
         $notice = isset($_GET['saved']) ? '<p class="notice">Dobavljač je dodat.</p>' : '';
@@ -851,7 +905,8 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         $content = '<div class="toolbar"><div><h2>Dobavljači i veze proizvoda</h2><p>' . Html::escape(Translator::instance()->translate('common.organization')) . ': <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/supplier-import">Uvoz dobavljača</a> · <a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $supplierForm . $mappingForm .
             '<section class="panel"><h2>Aktivni dobavljači (' . count($supplierRows) . ')</h2><table><thead><tr><th>Naziv</th><th>PIB</th><th>Matični broj</th><th>JBKJS</th><th>Kontakt</th><th>Telefon</th><th>Email</th><th>Kupac</th><th>PDV</th><th>Valuta</th></tr></thead><tbody>' . ($supplierTable ?: '<tr><td colspan="10">Nema dobavljača.</td></tr>') . '</tbody></table></section>' .
             '<section class="panel"><h2>Veze proizvoda i dobavljača (' . count($mappings) . ')</h2><table><thead><tr><th>Proizvod</th><th>Dobavljač</th><th>Šifra dobavljača</th><th>Pakovanje</th><th>Preferirani</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . ($mappingTable ?: '<tr><td colspan="7">Nema veza.</td></tr>') . '</tbody></table></section>';
-        renderPage('Dobavljači', $content, true);
+        $content = translateUiMarkup($content);
+        renderPage(Translator::instance()->translate('suppliers.title'), $content, true);
     }
 }
 
