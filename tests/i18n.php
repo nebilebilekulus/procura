@@ -330,6 +330,18 @@ $checks['import_and_supplier_translation_keys_exist_in_both_locales'] = (functio
         && $translator->translate('supplier_import.status.manual') === 'Manual review'
         && $translator->translate('import.apply.button') === 'Apply to active catalogue';
 })();
+$checks['remaining_purchase_order_and_import_labels_are_localized'] = (function () use ($translator, $srKeys, $enKeys): bool {
+    $required = ['po.created_label', 'po.sent_label', 'po.new.choose_supplier', 'supplier_import.approval.title', 'supplier_import.apply.title', 'delivery.notice.received', 'procurement.supplier.ambiguous', 'procurement.supplier.not_linked', 'catalog.no_sku'];
+    foreach ($required as $key) { if (!isset($srKeys[$key], $enKeys[$key])) { return false; } }
+    $translator->useLocale('sr');
+    $sr = $translator->translate('po.created_label') === 'Kreirano:'
+        && $translator->translate('supplier_import.approval.title') === 'Odobravanje'
+        && $translator->translate('procurement.supplier.not_linked') === 'Dobavljač nije povezan';
+    $translator->useLocale('en');
+    return $sr && $translator->translate('po.created_label') === 'Created:'
+        && $translator->translate('supplier_import.approval.title') === 'Approval'
+        && $translator->translate('procurement.supplier.not_linked') === 'No supplier linked';
+})();
 $checks['purchase_order_translation_keys_and_screens_are_localized'] = (function () use ($translator, $srKeys, $enKeys, $indexSource): bool {
     $required = ['po.title', 'po.status.draft', 'po.status.ordered', 'po.new.title', 'po.new.description', 'po.new.help', 'po.new.create'];
     foreach ($required as $key) { if (!isset($srKeys[$key], $enKeys[$key])) { return false; } }
