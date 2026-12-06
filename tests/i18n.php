@@ -18,6 +18,84 @@ $checks['csp_pages_use_external_actions_without_inline_event_handlers'] = is_str
     && str_contains($indexSource, 'data-action="print"')
     && str_contains($indexSource, '/assets/app-actions.js')
     && is_file(PROCURA_ROOT . '/public/assets/app-actions.js');
+$checks['catalogue_import_screen_has_complete_translations'] = (function () use ($translator, $indexSource): bool {
+    if (!is_string($indexSource)) { return false; }
+    $cases = [
+        ["Fajl je sačuvan u privremenu evidenciju. Aktivni šifarnik nije menjan.", "import.notice.catalog_staged"],
+        ["Mapiranje reda je sačuvano; prethodno odobrenje je poništeno.", "import.notice.row_resolved"],
+        ["Tačna verzija uvozne serije je odobrena.", "import.notice.batch_approved"],
+        ["U katalog je upisano", "import.notice.products_applied"],
+        ["Učitaj Excel katalog", "import.catalog.upload_title"],
+        ["Prihvata se XLSX do 10 MB sa radnim listom ARTIKLI i očekivanim kolonama iz Be Well prototipa.", "import.catalog.upload_help"],
+        ["Excel fajl (.xlsx)", "import.file.label"],
+        ["Učitaj i proveri", "import.catalog.upload_button"],
+        ["Uvozne serije", "import.batches.title"],
+        ["Fajl", "import.table.file"],
+        ["Vreme", "import.table.time"],
+        ["Status", "import.table.status"],
+        ["Ukupno", "import.table.total"],
+        ["Ispravni", "import.table.valid"],
+        ["Upozorenja", "import.table.warnings"],
+        ["Blokirani", "import.table.blocked"],
+        ["Još nema učitanih fajlova.", "import.empty.catalog_batches"],
+        ["Izaberi jedinicu mere", "import.option.unit"],
+        ["Izaberi kategoriju ili bez kategorije", "import.option.category"],
+        ["Bez kategorije", "import.option.no_category"],
+        ["Izaberi dobavljača", "import.option.supplier"],
+        ["Mapiranje potvrđeno", "import.mapping.confirmed"],
+        ["Izaberite status", "import.status.choose"],
+        ["Aktivan", "import.status.active"],
+        ["Neaktivan", "import.status.inactive"],
+        ["Kategorija", "import.mapping.category"],
+        ["Jedinica mere", "import.mapping.unit"],
+        ["Dobavljač", "import.mapping.supplier"],
+        ["Izaberite odluku", "import.mapping.supplier_decision"],
+        ["Nema dobavljača / ne povezuj", "import.mapping.no_supplier"],
+        ["Poveži sa postojećim dobavljačem", "import.mapping.link_supplier"],
+        ["Status artikla", "import.mapping.item_status"],
+        ["Potvrdi mapiranje", "import.mapping.confirm"],
+        ["Pregled i mapiranje uvozne serije", "import.preview.title"],
+        ["Radni list:", "import.preview.sheet"],
+        ["Verzija:", "import.preview.version"],
+        ["Ukupno:", "import.preview.total"],
+        ["Ispravni:", "import.preview.valid"],
+        ["Upozorenja:", "import.preview.warnings"],
+        ["Blokirani:", "import.preview.blocked"],
+        ["Mapiranje ne kreira dobavljačka pakovanja niti pretpostavlja konverzije. Dobavljačke veze i pakovanja uređuju se zasebno nakon uvoza.", "import.preview.mapping_note"],
+        ["Excel red", "import.preview.excel_row"],
+        ["Izvorni ID", "import.preview.source_id"],
+        ["Naziv", "import.preview.name"],
+        ["Kategorija iz izvora", "import.preview.source_category"],
+        ["Dobavljač iz izvora", "import.preview.source_supplier"],
+        ["JM iz izvora", "import.preview.source_unit"],
+        ["Aktivan iz izvora", "import.preview.source_active"],
+        ["Provera", "import.preview.check"],
+        ["Mapiranje", "import.preview.mapping"],
+        ["Nema redova za prikaz.", "import.preview.no_rows"],
+        ["Odobravanje", "import.approval.title"],
+        ["Odobrava se tačno verzija", "import.approval.exact_version"],
+        ["Svaka naknadna izmena mapiranja poništava odobrenje.", "import.approval.invalidate"],
+        ["Odobri ovu verziju", "import.approval.button"],
+        ["Primena", "import.apply.title"],
+        ["Primena kreira nove proizvode u jednoj transakciji. Ako jedan red ne prođe, cela transakcija se vraća.", "import.apply.atomic"],
+        ["Primeni u aktivni katalog", "import.apply.button"],
+        ["Proizvodi", "dashboard.menu.products"],
+        ["Kategorije", "dashboard.menu.categories"],
+        ["Dobavljači", "suppliers.title"],
+        ["Kontrolna tabla", "common.dashboard"],
+        ["Uvoz kataloga", "dashboard.menu.import"],
+    ];
+    foreach (['sr', 'en'] as $locale) {
+        $translator->useLocale($locale);
+        foreach ($cases as [$sourceText, $key]) {
+            $mapping = '"' . $sourceText . '" => Html::escape($translator->translate("' . $key . '"))';
+            if (!str_contains($indexSource, $mapping) || $translator->translate($key) === 'Tekst nije dostupan.') {
+                return false;
+            }
+        }
+    }
+    return true;
+})();
 $checks['supported_locales'] = Translator::supportedLocales() === ['sr', 'en'];
 $checks['modular_language_directories_exist'] = is_dir(PROCURA_ROOT . '/lang/sr') && is_dir(PROCURA_ROOT . '/lang/en');
 $checks['legacy_flat_catalogues_removed'] = !is_file(PROCURA_ROOT . '/lang/sr.php') && !is_file(PROCURA_ROOT . '/lang/en.php');
