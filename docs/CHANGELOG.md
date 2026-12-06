@@ -129,3 +129,15 @@ This file records material repository, release, product-scope and pilot mileston
 - Added bounded full-transaction retries for InnoDB deadlocks and lock-wait timeouts to requisition creation, purchase-order draft creation/confirmation/cancellation and delivery receiving.
 - Added two-process concurrency coverage for duplicate requisition creation, plus integration checks for idempotent delivery replay and retryable database error classification.
 - Added migration `0018_delivery_idempotency.sql`; existing delivery rows remain compatible with nullable request keys.
+
+
+## 2026-12-06 — Release and documentation status reconciliation
+
+This entry corrects historical status wording; it does not represent a new application deployment.
+
+- **PR #7 merged:** merged on 2026-11-29. Earlier entries describing it as an open draft or unmerged are historical snapshots and must not be read as current repository status. Production deployment and acceptance remain separate and are not inferred from merge.
+- **PR #12 merged:** merged on 2026-12-06. Adds supplier legal registry fields, organization-scoped XLSX staging/import and location-manager `catalog.manage` permissions. Production application of migrations 0015–0017 and live Octopus import are not verified by merge status.
+- **PR #22 merged:** merged on 2026-12-06. Adds organization-scoped cleanup of operational procurement records for `org_admin`, with preview and typed confirmation. No cleanup operation was executed by the merge. Products, product images, categories, suppliers, supplier mappings, locations, users, demand locks and audit history are intentionally preserved. No migration was added.
+- **PR #24 remains draft:** requirement traceability/release-gate documentation and PR template are not part of `main`. CI #920 passed on head SHA `e25d3fe7a6bd3e41805129a2e39f6bcbcde876a2`; do not treat it as merged or close Issue #23 until the PR is reviewed and merged.
+- **Production migration 0019:** `0019_language_preferences.sql` has already been applied and multilingual functionality confirmed. It must not be replayed. Production state for 0015–0018 must be checked against the live ledger.
+- **Documentation rule:** every release must synchronize its change list and affected documentation before deployment, or immediately after deployment if the final facts are only known then. See [Release and documentation synchronization standard](RELEASE_DOCUMENTATION_STANDARD.md).
