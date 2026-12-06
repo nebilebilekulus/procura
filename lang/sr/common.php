@@ -676,4 +676,6 @@ return [
     'catalog.alias.table.action' => "Akcija",
     'catalog.alias.empty' => "Još nema alternativnih naziva.",
     'catalog.alias.notice.saved' => "Alternativni naziv je sačuvan.",
+    'po.confirm.send' => "Potvrdite da je porudžbenica poslata dobavljaču. Ova akcija menja status povezanih trebovanja.",
+    'po.confirm.cancel' => "Otkazati porudžbenicu? Oslobođene količine biće vraćene u raspoloživo trebovanje.",
 ];
