@@ -512,6 +512,35 @@ $checks['password_policy_hint_uses_selected_locale'] = (function () use ($transl
 $checks['delivery_forbidden_message_has_specific_translation_key'] = isset($srKeys['delivery_confirmation.error.forbidden'], $enKeys['delivery_confirmation.error.forbidden'])
     && \Procura\Core\ErrorPresenter::code(new CodedRuntimeException('delivery_confirmation.error.forbidden', 'Authorization diagnostic.')) === 'delivery_confirmation.error.forbidden';
 
+$checks['all_literal_coded_exception_codes_are_allowlisted_and_translated'] = (function () use ($translator): bool {
+    $paths = [PROCURA_ROOT . '/public/index.php'];
+    $iterator = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator(PROCURA_ROOT . '/app', FilesystemIterator::SKIP_DOTS)
+    );
+    foreach ($iterator as $file) {
+        if ($file->isFile() && strtolower($file->getExtension()) === 'php') {
+            $paths[] = $file->getPathname();
+        }
+    }
+
+    $codes = [];
+    foreach ($paths as $path) {
+        $source = file_get_contents($path);
+        if (!is_string($source)) { return false; }
+        if (preg_match_all('/new\\s+Coded(?:Runtime|InvalidArgument)Exception\\s*\\(\\s*[\\'"]([^\\'"]+)[\\'"]/', $source, $matches) === false) {
+            return false;
+        }
+        foreach ($matches[1] ?? [] as $code) { $codes[$code] = true; }
+    }
+
+    foreach (array_keys($codes) as $code) {
+        if (ErrorPresenter::messageForCode($code) !== $translator->translate($code)) {
+            return false;
+        }
+    }
+    return $codes !== [];
+})();
+
 $failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
 foreach ($checks as $name => $passed) {
     echo ($passed ? 'PASS ' : 'FAIL ') . $name . PHP_EOL;
