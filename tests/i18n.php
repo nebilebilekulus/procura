@@ -186,6 +186,12 @@ $checks['language_validation_messages_exist_in_both_locales'] = (function () use
         && $translator->translate('common.error.invalid_language_title') === 'Invalid language'
         && $translator->translate('common.error.invalid_language') === 'The selected language is not supported.';
 })();
+$checks['access_denied_pages_use_translator'] = (function () use ($translator): bool {
+    $translator->useLocale('sr');
+    $serbian = $translator->translate('common.access_denied_title') === 'Pristup nije dozvoljen';
+    $translator->useLocale('en');
+    return $serbian && $translator->translate('common.access_denied_title') === 'Access denied';
+})();
 $checks['common_form_expiry_pages_use_translator'] = is_string($authSource)
     && !str_contains($authSource, "renderPage('Istekla forma'")
     && str_contains($authSource, "translate('common.form_expired_message')");
