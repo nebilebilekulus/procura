@@ -56,6 +56,12 @@ function translateRoleName(string $code, string $fallback): string
 function translateUiMarkup(string $html): string
 {
     $translator = Translator::instance();
+    $protected = [];
+    $html = preg_replace_callback('/<([a-z][a-z0-9]*)\\b([^>]*\\bdata-i18n-raw(?:="[^"]*")?[^>]*)>(.*?)<\\/\\1>/si', static function (array $match) use (&$protected): string {
+        $token = '__PROCURA_I18N_RAW_' . count($protected) . '__';
+        $protected[$token] = $match[0];
+        return $token;
+    }, $html) ?? $html;
     $replacements = [
         "Kontrolna tabla" => Html::escape($translator->translate("common.dashboard")),
         "Sačuvaj" => Html::escape($translator->translate("common.save")),
@@ -140,7 +146,7 @@ function translateUiMarkup(string $html): string
         "Administracija korisnika" => Html::escape($translator->translate("dashboard.menu.admin")),
         "Članovi, uloge i pristup." => Html::escape($translator->translate("dashboard.menu.admin_desc")),
     ];
-    return strtr($html, $replacements);
+    return strtr(strtr($html, $replacements), $protected);
 }
 
 function renderPage(string $title, string $content, bool $wide = false): never
@@ -2394,11 +2400,11 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
 
         $roleOptions = '';
         foreach ($roles as $role) {
-            $roleOptions .= '<option value="' . Html::escape((string) $role['code']) . '">' . Html::escape(translateRoleName((string) $role['code'], (string) $role['name'])) . '</option>';
+            $roleOptions .= '<option data-i18n-raw value="' . Html::escape((string) $role['code']) . '">' . Html::escape(translateRoleName((string) $role['code'], (string) $role['name'])) . '</option>';
         }
         $locationChecks = '';
         foreach ($locations as $location) {
-            $locationChecks .= '<label><input type="checkbox" name="location_ids[]" value="' . Html::escape((string) $location['id']) . '"> <span>' . Html::escape((string) $location['name']) . '</span></label>';
+            $locationChecks .= '<label><input type="checkbox" name="location_ids[]" value="' . Html::escape((string) $location['id']) . '"> <span data-i18n-raw>' . Html::escape((string) $location['name']) . '</span></label>';
         }
         $defaultLanguage = (string) ($activeMembership['organization_default_language'] ?? '');
         $defaultLanguageOptions = '<option value="">Sistemski podrazumevani jezik</option>';
@@ -2444,18 +2450,18 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
             $rowRoleOptions = '';
             foreach ($roles as $role) {
                 $selected = $userRoleCode === $role['code'] ? ' selected' : '';
-                $rowRoleOptions .= '<option value="' . Html::escape((string) $role['code']) . '"' . $selected . '>' . Html::escape(translateRoleName((string) $role['code'], (string) $role['name'])) . '</option>';
+                $rowRoleOptions .= '<option data-i18n-raw value="' . Html::escape((string) $role['code']) . '"' . $selected . '>' . Html::escape(translateRoleName((string) $role['code'], (string) $role['name'])) . '</option>';
             }
             $rowLocations = '';
             foreach ($locations as $location) {
                 $checked = in_array((string) $location['id'], $userLocationIds, true) ? ' checked' : '';
-                $rowLocations .= '<label><input type="checkbox" name="location_ids[]" value="' . Html::escape((string) $location['id']) . '"' . $checked . '> <span>' . Html::escape((string) $location['name']) . '</span></label>';
+                $rowLocations .= '<label><input type="checkbox" name="location_ids[]" value="' . Html::escape((string) $location['id']) . '"' . $checked . '> <span data-i18n-raw>' . Html::escape((string) $location['name']) . '</span></label>';
             }
             $active = $user['membership_status'] === 'active';
             $status = $active ? '<span class="status">Aktivan</span>' : '<span class="status inactive">Neaktivan</span>';
             $roleCell = $canEditRole
                 ? '<select name="role_code" required>' . $rowRoleOptions . '</select>'
-                : '<strong>' . Html::escape($userRoleCode !== '' ? $userRoleCode : 'Bez uloge') . '</strong><div class="muted">Samo administrator organizacije može menjati ovu ulogu.</div>';
+                : '<strong data-i18n-raw>' . Html::escape($userRoleCode !== '' ? $userRoleCode : 'Bez uloge') . '</strong><div class="muted">Samo administrator organizacije može menjati ovu ulogu.</div>';
             $editForm = $canEditRole
                 ? '<form class="membership-edit" method="post" action="/admin/users/update"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="membership_id" value="' . Html::escape((string) $user['membership_id']) . '"><div class="field role-field"><label>Uloga</label>' . $roleCell . '</div><label class="check-row"><input type="checkbox" name="all_locations_access" value="1"' . ($allLocations ? ' checked' : '') . '> <span>Pristup svim lokacijama</span></label><div class="location-checks">' . $rowLocations . '</div><label class="check-row"><input type="checkbox" name="active" value="1"' . ($active ? ' checked' : '') . '> <span>Članstvo aktivno</span></label><div><button class="inline secondary" type="submit">Sačuvaj</button></div></form>'
                 : $status . '<div class="muted">Upravljanje ovom ulogom je ograničeno.</div>';
@@ -2482,7 +2488,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
             if ($canManagePasswordPolicy) {
                 $passwordForm = '<details class="admin-permissions"><summary>Postavi novu lozinku</summary><form method="post" action="/admin/users/password"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="membership_id" value="' . Html::escape((string) $user['membership_id']) . '"><label for="new-password-' . Html::escape((string) $user['membership_id']) . '">Nova lozinka</label><input id="new-password-' . Html::escape((string) $user['membership_id']) . '" name="new_password" type="password" minlength="' . (int) ($policy['minimum_length'] ?? 4) . '" maxlength="4096" autocomplete="new-password" required><label class="check-row"><input type="checkbox" name="global_password_ack" value="1" required> <span>Razumem da se menja prijava ovog naloga u svim organizacijama.</span></label><button class="inline secondary" type="submit">Sačuvaj novu lozinku</button></form></details>';
             }
-            $rows .= '<tr><td><strong>' . Html::escape((string) $user['full_name']) . '</strong><div class="muted">' . Html::escape((string) $user['email']) . '</div>' . $permissionForm . $passwordForm . '</td><td>' . $status . '</td><td>' . $editForm . '</td><td>' . Html::escape($allLocations ? 'Sve lokacije' : (string) ($user['location_names'] ?? '—')) . '</td></tr>';
+            $rows .= '<tr><td><strong data-i18n-raw>' . Html::escape((string) $user['full_name']) . '</strong><div class="muted" data-i18n-raw>' . Html::escape((string) $user['email']) . '</div>' . $permissionForm . $passwordForm . '</td><td>' . $status . '</td><td>' . $editForm . '</td><td>' . Html::escape($allLocations ? 'Sve lokacije' : (string) ($user['location_names'] ?? '—')) . '</td></tr>';
         }
 
         $notice = '';
@@ -2500,7 +2506,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
         }
         $passwordHint = Translator::instance()->translate('admin.password.hint_min') . ' ' . $minimumPasswordLength . ' ' . Translator::instance()->translate('admin.password.hint_characters') . ($complexityText ? ' ' . Translator::instance()->translate('admin.password.hint_and') . ' ' . implode(', ', $complexityText) : '') . '. ' . Translator::instance()->translate('admin.password.hint_existing');
         $createForm = '<section class="panel admin-create"><h2>Dodaj korisnika</h2><p class="muted">Ako email već postoji u PROCURA sistemu, dodaće se članstvo u ovu organizaciju. Postojeći globalni nalog i pristup drugim organizacijama se ne menjaju.</p><form method="post" action="/admin/users/create"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><div class="grid"><div class="field"><label for="admin-name">Ime i prezime</label><input id="admin-name" name="full_name" maxlength="190" required></div><div class="field"><label for="admin-email">Email</label><input id="admin-email" name="email" type="email" maxlength="190" required></div><div class="field"><label for="admin-password">Početna lozinka (samo za novi nalog)</label><input id="admin-password" name="initial_password" type="password" minlength="' . $minimumPasswordLength . '" autocomplete="new-password"><small>' . Html::escape($passwordHint) . '</small></div><div class="field"><label for="admin-role">Uloga</label><select id="admin-role" name="role_code" required>' . $roleOptions . '</select></div></div><div class="field"><label class="check-row"><input type="checkbox" name="all_locations_access" value="1"> <span>Pristup svim lokacijama (podrazumevano za Nabavku)</span></label><p class="muted">Lokacije (ako nije uključen pristup svim lokacijama):</p><div class="location-checks">' . $locationChecks . '</div></div><button type="submit">Kreiraj članstvo</button></form></section>';
-        $content = '<div class="toolbar"><div><h2>Administracija korisnika</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' . $notice . $createForm .
+        $content = '<div class="toolbar"><div><h2>Administracija korisnika</h2><p>Organizacija: <strong data-i18n-raw>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' . $notice . $createForm .
             $defaultLanguageForm . $policyForm . '<section class="panel admin-members"><h2>Članovi organizacije (' . count($users) . ')</h2><table><thead><tr><th>Korisnik</th><th>Status</th><th>Uloga i dodela lokacija</th><th>Trenutne lokacije</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">Nema članova organizacije.</td></tr>') . '</tbody></table></section>';
         renderPage(Translator::instance()->translate('admin.title'), translateUiMarkup($content), true);
     }
@@ -2572,7 +2578,7 @@ if ($path === '/app' && $method === 'GET') {
     }
     $languageForm = '<form method="post" action="/settings/language" class="toolbar"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><label for="user-language">Jezik</label><select id="user-language" name="language_preference">' . $languageOptions . '</select><button class="inline secondary" type="submit">Sačuvaj jezik</button></form>';
     $languageNotice = isset($_GET['language_updated']) ? '<p class="notice">Podešavanje jezika je sačuvano.</p>' : '';
-    $dashboard = '<div class="toolbar"><div><h2>Dobro došli, ' . $name . '</h2><p>Organizacija: <strong>' . $organization . '</strong></p></div><form method="post" action="/logout"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">Odjavi se</button></form></div>' . $languageNotice . $languageForm .
+    $dashboard = '<div class="toolbar"><div><h2>Dobro došli, <span data-i18n-raw>' . $name . '</span></h2><p>Organizacija: <strong data-i18n-raw>' . $organization . '</strong></p></div><form method="post" action="/logout"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">Odjavi se</button></form></div>' . $languageNotice . $languageForm .
         '<section class="module-grid">' . ($menuHtml !== '' ? $menuHtml : '<section class="panel"><p>Vašem nalogu trenutno nisu dodeljene dostupne funkcije.</p></section>') . '</section><div class="muted">PROCURA · Be Well pilot</div>';
     renderPage(Translator::instance()->translate('common.dashboard'), translateUiMarkup($dashboard), true);
 }
