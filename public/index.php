@@ -22,6 +22,7 @@ use Procura\Core\Database;
 use Procura\Core\Decimal;
 use Procura\Core\Translator;
 use Procura\Core\ErrorPresenter;
+use Procura\Core\CodedRuntimeException;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
@@ -804,14 +805,14 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 $supplierResolution = (string) ($_POST['supplier_resolution'] ?? '');
                 $activeValue = (string) ($_POST['resolved_active'] ?? '');
                 if (!in_array($activeValue, ['0', '1'], true)) {
-                    throw new RuntimeException('Izričito izaberite da li je artikal aktivan.');
+                    throw new CodedRuntimeException('import.error.active_choice_required', 'Izričito izaberite da li je artikal aktivan.');
                 }
                 $categoryValue = (string) ($_POST['category_id'] ?? '');
                 $supplierId = trim((string) ($_POST['supplier_id'] ?? '')) ?: null;
                 $importer->resolveRow(
                     $membershipId, $organizationId, $batchId,
                     (int) ($_POST['source_row_number'] ?? 0),
-                    ($categoryValue === '__none__' ? null : (trim($categoryValue) ?: throw new RuntimeException('Izričito izaberite kategoriju ili bez kategorije.'))),
+                    ($categoryValue === '__none__' ? null : (trim($categoryValue) ?: throw new CodedRuntimeException('import.error.category_choice_required', 'Izričito izaberite kategoriju ili bez kategorije.'))),
                     (string) ($_POST['unit_id'] ?? ''),
                     $supplierResolution, $supplierId,
                     (int) $activeValue, true
@@ -839,10 +840,10 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
         try {
             $file = $_FILES['workbook'] ?? null;
             if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-                throw new RuntimeException('Izaberite XLSX fajl i proverite da li je upload uspešno završen.');
+                throw new CodedRuntimeException('import.error.file_required', 'Izaberite XLSX fajl i proverite da li je upload uspešno završen.');
             }
             if ((int) ($file['size'] ?? 0) > 10 * 1024 * 1024) {
-                throw new RuntimeException('Maksimalna veličina fajla je 10 MB.');
+                throw new CodedRuntimeException('import.error.file_too_large', 'Maksimalna veličina fajla je 10 MB.');
             }
             $batchId = $importer->stageXlsx(
                 $membershipId, $organizationId,
@@ -1164,10 +1165,10 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
         try {
             $file = $_FILES['workbook'] ?? null;
             if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-                throw new RuntimeException('Izaberite XLSX fajl i proverite da li je upload uspešno završen.');
+                throw new CodedRuntimeException('import.error.file_required', 'Izaberite XLSX fajl i proverite da li je upload uspešno završen.');
             }
             if ((int) ($file['size'] ?? 0) > 10 * 1024 * 1024) {
-                throw new RuntimeException('Maksimalna veličina fajla je 10 MB.');
+                throw new CodedRuntimeException('import.error.file_too_large', 'Maksimalna veličina fajla je 10 MB.');
             }
             $batchId = $importer->stageXlsx(
                 $membershipId, $organizationId,
@@ -1501,7 +1502,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
                     static fn (array $product): bool => $product['id'] === $productId
                 ))[0] ?? null;
                 if ($existing === null || (int) $existing['is_active'] !== 1) {
-                    throw new RuntimeException('Aktivan proizvod nije pronađen.');
+                    throw new CodedRuntimeException('catalog.error.product_not_found', 'Aktivan proizvod nije pronađen.');
                 }
                 // SKU is the stable catalog code and is intentionally not editable here.
                 $catalog->updateProduct(
@@ -1700,7 +1701,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
         try {
             $purchaseOrderId = trim((string) ($_POST['purchase_order_id'] ?? ''));
             if ($purchaseOrderId === '') {
-                throw new RuntimeException('Nedostaje identifikator porudžbenice.');
+                throw new CodedRuntimeException('purchase_order.error.id_required', 'Nedostaje identifikator porudžbenice.');
             }
             (new PurchaseOrderService())->cancel($membershipId, $organizationId, $purchaseOrderId);
             redirectTo('/purchase-orders?cancelled=1');
@@ -1717,7 +1718,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
         try {
             $purchaseOrderId = trim((string) ($_POST['purchase_order_id'] ?? ''));
             if ($purchaseOrderId === '') {
-                throw new RuntimeException('Nedostaje identifikator porudžbenice.');
+                throw new CodedRuntimeException('purchase_order.error.id_required', 'Nedostaje identifikator porudžbenice.');
             }
             (new PurchaseOrderService())->markOrdered($membershipId, $organizationId, $purchaseOrderId);
             redirectTo('/purchase-orders?ordered=1');
@@ -1890,14 +1891,14 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
             $allocationInputs = $_POST['allocation'] ?? [];
             if ($poId === '' || $locationId === '' || !is_array($selected) || !is_array($quantities)
                 || !is_array($allocationInputs) || $selected === [] || count($selected) > 100) {
-                throw new RuntimeException('Izaberite porudžbenicu, mesto prijema i najmanje jednu stavku.');
+                throw new CodedRuntimeException('delivery.error.form_required', 'Izaberite porudžbenicu, mesto prijema i najmanje jednu stavku.');
             }
             $receivable = (new DeliveryService())->listReceivable($membershipId, $organizationId);
             $order = null;
             foreach ($receivable as $candidate) {
                 if (hash_equals((string) $candidate['id'], $poId)) { $order = $candidate; break; }
             }
-            if ($order === null) { throw new RuntimeException('Porudžbenica nije dostupna za prijem.'); }
+            if ($order === null) { throw new CodedRuntimeException('delivery.error.order_not_found', 'Porudžbenica nije dostupna za prijem.'); }
             $byItem = [];
             foreach ($order['items'] as $line) { $byItem[(string) $line['id']] = $line; }
             $items = [];
@@ -1905,7 +1906,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
             foreach ($selected as $rawItemId) {
                 $itemId = trim((string) $rawItemId);
                 if ($itemId === '' || isset($seen[$itemId]) || !isset($byItem[$itemId])) {
-                    throw new RuntimeException('Izabrana stavka nije validna ili je ponovljena.');
+                    throw new CodedRuntimeException('delivery.error.line_invalid', 'Izabrana stavka nije validna ili je ponovljena.');
                 }
                 $seen[$itemId] = true;
                 $line = $byItem[$itemId];
@@ -2092,7 +2093,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
             $quantities = $_POST['quantity'] ?? [];
             if ($supplierId === '' || !is_array($itemIds) || !is_array($quantities)
                 || count($itemIds) > 100 || $itemIds === []) {
-                throw new RuntimeException('Izaberite dobavljača i najmanje jednu stavku.');
+                throw new CodedRuntimeException('purchase_order.error.form_required', 'Izaberite dobavljača i najmanje jednu stavku.');
             }
             $worklist = (new RequisitionService())->listProcurementWorklist($membershipId, $organizationId);
             $byId = [];
@@ -2106,17 +2107,17 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
             foreach ($itemIds as $index => $rawId) {
                 $itemId = trim((string) $rawId);
                 if ($itemId === '' || isset($seen[$itemId]) || !isset($byId[$itemId])) {
-                    throw new RuntimeException('Izabrana stavka nije dostupna ili je ponovljena. Osvežite pregled.');
+                    throw new CodedRuntimeException('purchase_order.error.item_unavailable', 'Izabrana stavka nije dostupna ili je ponovljena. Osvežite pregled.');
                 }
                 $seen[$itemId] = true;
                 $row = $byId[$itemId];
                 if (!in_array($row['status'], ['requested', 'ordered_pending_delivery'], true)) {
-                    throw new RuntimeException('Stavka na čekanju ne može biti poručena.');
+                    throw new CodedRuntimeException('purchase_order.error.on_hold', 'Stavka na čekanju ne može biti poručena.');
                 }
                 $qty = trim((string) ($quantities[$itemId] ?? ''));
                 $qty = $normalizeQuantity($qty);
                 if (!Decimal::isPositive($qty) || Decimal::compare($qty, (string) $row['remaining_quantity']) > 0) {
-                    throw new RuntimeException('Količina prelazi preostalu količinu za stavku: ' . (string) $row['product_name']);
+                    throw new CodedRuntimeException('purchase_order.error.allocation_exceeded', 'Količina prelazi preostalu količinu za stavku: ' . (string) $row['product_name']);
                 }
                 $key = (string) $row['product_id'] . ':' . (string) $row['unit_id'];
                 if (!isset($groups[$key])) {
@@ -2223,7 +2224,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
             $itemId = trim((string) ($_POST['item_id'] ?? ''));
             $action = trim((string) ($_POST['action'] ?? ''));
             if ($itemId === '') {
-                throw new RuntimeException('Nedostaje stavka trebovanja.');
+                throw new CodedRuntimeException('requisition.error.item_required', 'Nedostaje stavka trebovanja.');
             }
             $service = new RequisitionService();
             if ($action === 'hold') {
@@ -2232,7 +2233,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
             } elseif ($action === 'release') {
                 $service->releaseHold($membershipId, $organizationId, $itemId);
             } else {
-                throw new RuntimeException('Nepoznata promena statusa.');
+                throw new CodedRuntimeException('requisition.error.status_invalid', 'Nepoznata promena statusa.');
             }
             redirectTo('/procurement?updated=1');
         } catch (Throwable $exception) {
@@ -2464,7 +2465,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
             renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
-            if (!$canCreate) { throw new RuntimeException('Nemate dozvolu za kreiranje trebovanja.'); }
+            if (!$canCreate) { throw new CodedRuntimeException('common.error.forbidden', 'Nemate dozvolu za kreiranje trebovanja.'); }
             $locationId = trim((string) ($_POST['location_id'] ?? ''));
             $productIds = $_POST['product_id'] ?? [];
             $quantities = $_POST['quantity'] ?? [];
@@ -2473,7 +2474,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
             if (!is_array($productIds) || !is_array($quantities) || !is_array($unitIds) || !is_array($lineNotes)
                 || count($productIds) !== count($quantities) || count($productIds) !== count($unitIds)
                 || count($productIds) > 100) {
-                throw new RuntimeException('Proverite stavke trebovanja.');
+                throw new CodedRuntimeException('common.error.validation', 'Proverite stavke trebovanja.');
             }
             $lines = [];
             foreach ($productIds as $i => $productId) {
@@ -2627,7 +2628,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
         try {
             if ($path === '/admin/users/create') {
                 $locations = $_POST['location_ids'] ?? [];
-                if (!is_array($locations)) { throw new RuntimeException('Neispravan izbor lokacija.'); }
+                if (!is_array($locations)) { throw new CodedRuntimeException('admin.error.location_selection_invalid', 'Neispravan izbor lokacija.'); }
                 $admin->createMembership(
                     $membershipId, $organizationId,
                     (string) ($_POST['email'] ?? ''),
@@ -2642,7 +2643,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
 
             if ($path === '/admin/users/permissions') {
                 $permissions = $_POST['permission_codes'] ?? [];
-                if (!is_array($permissions)) { throw new RuntimeException('Neispravan izbor privilegija.'); }
+                if (!is_array($permissions)) { throw new CodedRuntimeException('admin.error.permission_selection_invalid', 'Neispravan izbor privilegija.'); }
                 $admin->setMembershipPermissions(
                     $membershipId, $organizationId,
                     (string) ($_POST['membership_id'] ?? ''),
@@ -2653,7 +2654,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
 
             if ($path === '/admin/password-policy') {
                 $requirements = $_POST['requirements'] ?? [];
-                if (!is_array($requirements)) { throw new RuntimeException('Neispravan izbor pravila lozinke.'); }
+                if (!is_array($requirements)) { throw new CodedRuntimeException('admin.error.password_rule_selection_invalid', 'Neispravan izbor pravila lozinke.'); }
                 $admin->savePasswordPolicy(
                     $membershipId, $organizationId,
                     (int) ($_POST['minimum_length'] ?? 4), $requirements
@@ -2666,7 +2667,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
                 $admin->listUsers($membershipId, $organizationId);
                 $language = trim((string) ($_POST['default_language'] ?? ''));
                 if ($language !== '' && !in_array($language, Translator::supportedLocales(), true)) {
-                    throw new RuntimeException('Izabrani jezik nije podržan.');
+                    throw new CodedRuntimeException('common.error.invalid_language', 'Izabrani jezik nije podržan.');
                 }
                 $statement = Database::connection()->prepare(
                     'UPDATE organizations SET default_language = :language, updated_at = NOW() WHERE id = :organization_id'
@@ -2689,7 +2690,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
             }
 
             $locations = $_POST['location_ids'] ?? [];
-            if (!is_array($locations)) { throw new RuntimeException('Neispravan izbor lokacija.'); }
+            if (!is_array($locations)) { throw new CodedRuntimeException('admin.error.location_selection_invalid', 'Neispravan izbor lokacija.'); }
             $admin->updateMembership(
                 $membershipId, $organizationId,
                 (string) ($_POST['membership_id'] ?? ''),
