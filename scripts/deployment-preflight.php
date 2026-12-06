@@ -1,0 +1,213 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Read-only deployment preflight.
+ *
+ * Run from a release root:
+ *   php scripts/deployment-preflight.php --package-only
+ *   php scripts/deployment-preflight.php --database
+ *
+ * --package-only validates the extracted package, its integrity manifest,
+ * Composer autoloading and every Procura class imported by public/index.php.
+ * --database additionally verifies that the target database migration ledger
+ * exactly matches the migrations shipped with this release. It never applies
+ * migrations or changes application data.
+ */
+
+$root = dirname(__DIR__);
+$mode = $argv[1] ?? '--package-only';
+
+$fail = static function (string $message): never {
+    fwrite(STDERR, "DEPLOYMENT PREFLIGHT FAILED: {$message}\n");
+    exit(1);
+};
+
+$pass = static function (string $message): void {
+    fwrite(STDOUT, "PASS {$message}\n");
+};
+
+if (!in_array($mode, ['--package-only', '--database'], true)) {
+    $fail('Usage: php scripts/deployment-preflight.php --package-only|--database');
+}
+
+$requiredFiles = [
+    'app/bootstrap.php',
+    'app/Core/Config.php',
+    'public/index.php',
+    'database/migrate.php',
+    'composer.json',
+    'composer.lock',
+    'vendor/autoload.php',
+    '.env.example',
+];
+
+foreach ($requiredFiles as $relative) {
+    if (!is_file($root . '/' . $relative) || !is_readable($root . '/' . $relative)) {
+        $fail("Required release file is missing or unreadable: {$relative}");
+    }
+}
+if (!is_dir($root . '/app') || !is_dir($root . '/database/migrations') || !is_dir($root . '/public') || !is_dir($root . '/storage')) {
+    $fail('One or more required release directories are missing.');
+}
+$pass('required release files and directories exist');
+
+if (PHP_VERSION_ID < 80400 || PHP_VERSION_ID >= 90000) {
+    $fail('Deployment preflight requires PHP 8.4 or 8.5.');
+}
+$pass('supported PHP runtime: ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION);
+
+if ($mode === '--package-only') {
+    if (is_file($root . '/.env')) {
+        $fail('A private .env file must not be embedded in the deployment artifact.');
+    }
+
+    $manifestPath = $root . '/.procura-release-manifest.sha256';
+    if (!is_file($manifestPath) || !is_readable($manifestPath)) {
+        $fail('Release integrity manifest is missing.');
+    }
+
+    $manifest = file($manifestPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    if (!is_array($manifest) || $manifest === []) {
+        $fail('Release integrity manifest is empty or unreadable.');
+    }
+
+    $expectedFiles = [];
+    foreach ($manifest as $line) {
+        if (!preg_match('/^([a-f0-9]{64})  (\.\/.+)$/', $line, $matches)) {
+            $fail('Release integrity manifest contains an invalid entry.');
+        }
+        $relative = substr($matches[2], 2);
+        if ($relative === '' || str_contains($relative, '..') || str_starts_with($relative, '/')) {
+            $fail('Release integrity manifest contains an unsafe path.');
+        }
+        $path = $root . '/' . $relative;
+        if (!is_file($path) || !is_readable($path)) {
+            $fail("Manifest file is missing or unreadable: {$relative}");
+        }
+        $actualHash = hash_file('sha256', $path);
+        if (!is_string($actualHash) || !hash_equals($matches[1], $actualHash)) {
+            $fail("Release file checksum mismatch: {$relative}");
+        }
+        $expectedFiles[] = './' . $relative;
+    }
+
+    $actualFiles = [];
+    $iterator = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)
+    );
+    foreach ($iterator as $file) {
+        if (!$file->isFile()) {
+            continue;
+        }
+        $relative = substr($file->getPathname(), strlen($root) + 1);
+        if ($relative !== '.procura-release-manifest.sha256') {
+            $actualFiles[] = './' . str_replace(DIRECTORY_SEPARATOR, '/', $relative);
+        }
+    }
+    sort($actualFiles, SORT_STRING);
+    sort($expectedFiles, SORT_STRING);
+    if ($actualFiles !== $expectedFiles) {
+        $fail('Release contents do not exactly match the integrity manifest.');
+    }
+    $pass('release integrity manifest matches every packaged file');
+
+    if (is_file($root . '/lang/sr/common.php') || is_file($root . '/lang/en/common.php')) {
+        foreach (['lang/sr/common.php', 'lang/en/common.php'] as $relative) {
+            if (!is_file($root . '/' . $relative)) {
+                $fail("Translation catalogue is missing: {$relative}");
+            }
+        }
+        $pass('Serbian and English translation catalogues are packaged');
+    }
+}
+
+$temporaryEnv = $root . '/.env';
+$createdTemporaryEnv = false;
+if (!is_file($temporaryEnv)) {
+    $written = file_put_contents(
+        $temporaryEnv,
+        "APP_ENV=testing\nAPP_DEBUG=false\nAPP_TIMEZONE=Europe/Belgrade\nDB_HOST=127.0.0.1\nDB_PORT=3306\nDB_DATABASE=procura_preflight\nDB_USERNAME=preflight\nDB_PASSWORD=preflight\n"
+    );
+    if ($written === false) {
+        $fail('Could not create a temporary environment file for the isolated bootstrap check.');
+    }
+    $createdTemporaryEnv = true;
+}
+
+try {
+    require_once $root . '/app/bootstrap.php';
+
+    $frontController = file_get_contents($root . '/public/index.php');
+    if (!is_string($frontController)) {
+        $fail('Could not read the public front controller.');
+    }
+
+    preg_match_all(
+        '/^use\s+(Procura\\\\[A-Za-z0-9_\\\\]+)\s*;/m',
+        $frontController,
+        $imports
+    );
+    $classes = array_values(array_unique($imports[1] ?? []));
+    if ($classes === []) {
+        $fail('No Procura classes were discovered in the public front controller.');
+    }
+
+    foreach ($classes as $class) {
+        if (!class_exists($class)) {
+            $fail("Front-controller class cannot be autoloaded: {$class}");
+        }
+    }
+    if (!class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) {
+        $fail('Required PhpSpreadsheet dependency cannot be autoloaded.');
+    }
+    $pass('Composer and application autoload resolve all front-controller classes');
+
+    if ($mode === '--database') {
+        $migrationFiles = glob($root . '/database/migrations/*.sql') ?: [];
+        sort($migrationFiles, SORT_STRING);
+        if ($migrationFiles === []) {
+            $fail('No SQL migration files are present in the release.');
+        }
+
+        $migrationChecksums = [];
+        foreach ($migrationFiles as $file) {
+            $name = basename($file);
+            $checksum = hash_file('sha256', $file);
+            if (!is_string($checksum)) {
+                $fail("Could not calculate migration checksum: {$name}");
+            }
+            $migrationChecksums[$name] = $checksum;
+        }
+
+        try {
+            $pdo = \Procura\Core\Database::connection();
+            $rows = $pdo->query('SELECT migration, checksum FROM schema_migrations')->fetchAll(PDO::FETCH_KEY_PAIR);
+        } catch (Throwable $exception) {
+            $fail('Could not read the target database schema_migrations ledger. Confirm the dedicated PROCURA database and migration history.');
+        }
+
+        foreach ($rows as $name => $checksum) {
+            if (!isset($migrationChecksums[$name])) {
+                $fail("Database contains an applied migration absent from this release: {$name}");
+            }
+            if (!hash_equals($migrationChecksums[$name], (string) $checksum)) {
+                $fail("Applied migration checksum differs from this release: {$name}");
+            }
+        }
+
+        $pending = array_values(array_diff(array_keys($migrationChecksums), array_keys($rows)));
+        if ($pending !== []) {
+            $fail('Database schema is behind this release. Pending migrations: ' . implode(', ', $pending));
+        }
+        $pass('database migration ledger exactly matches all release migrations');
+    }
+} catch (Throwable $exception) {
+    $fail('Application bootstrap or autoload validation failed. Inspect server-side logs without exposing secrets.');
+} finally {
+    if ($createdTemporaryEnv && is_file($temporaryEnv)) {
+        unlink($temporaryEnv);
+    }
+}
+
+fwrite(STDOUT, "Deployment preflight completed successfully. No migrations or application data were changed.\n");
