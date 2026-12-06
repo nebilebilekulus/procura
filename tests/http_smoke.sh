@@ -77,6 +77,13 @@ grep -qi '^Set-Cookie: PROCURA_SESSION=.*HttpOnly' "$TMP_DIR/login.headers"
 grep -qi 'SameSite=Lax' "$TMP_DIR/login.headers"
 echo "PASS login_form_and_security_headers"
 
+ACTIONS_STATUS="$(curl -sS -o "$TMP_DIR/app-actions.js" -w '%{http_code}' "$BASE_URL/assets/app-actions.js")"
+[[ "$ACTIONS_STATUS" == "200" ]]
+grep -q 'data-confirm' "$TMP_DIR/app-actions.js"
+grep -q 'window.print()' "$TMP_DIR/app-actions.js"
+echo "PASS external_actions_asset"
+
+
 INVALID_CSRF_STATUS="$(curl -sS -b "$TMP_DIR/cookies.txt" -o "$TMP_DIR/csrf.html" -w '%{http_code}' \
     -X POST -d '_csrf=invalid' "$BASE_URL/login")"
 [[ "$INVALID_CSRF_STATUS" == "419" ]]
