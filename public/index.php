@@ -64,6 +64,19 @@ function translateUiMarkup(string $html): string
     }, $html) ?? $html;
     $replacements = [
         "Kontrolna tabla" => Html::escape($translator->translate("common.dashboard")),
+        "Spisak za nabavku" => Html::escape($translator->translate("procurement.export.title")),
+        "Generisano" => Html::escape($translator->translate("procurement.export.generated")),
+        "Lokacije su prikazane odvojeno. Količine nisu objedinjene između objekata." => Html::escape($translator->translate("procurement.export.location_note")),
+        "Štampaj / Sačuvaj kao PDF" => Html::escape($translator->translate("procurement.export.print")),
+        "Nema stavki za izvoz." => Html::escape($translator->translate("procurement.export.empty")),
+        "Nazad na nabavni pregled" => Html::escape($translator->translate("procurement.export.back")),
+        "Artikal" => Html::escape($translator->translate("procurement.export.table.item")),
+        "Količina" => Html::escape($translator->translate("procurement.export.table.quantity")),
+        "Dobavljač" => Html::escape($translator->translate("procurement.export.table.supplier")),
+        "Trebovanje" => Html::escape($translator->translate("procurement.export.table.requisition")),
+        "Status" => Html::escape($translator->translate("procurement.export.table.status")),
+        "Poručeno delimično · ostatak za nabavku" => Html::escape($translator->translate("procurement.export.status.partial")),
+        "Za poručivanje" => Html::escape($translator->translate("procurement.export.status.requested")),
         "Nabavni pregled" => Html::escape($translator->translate("procurement.title")),
         "Objedinjene potrebe svih lokacija kojima imate pristup." => Html::escape($translator->translate("procurement.description")),
         "Porudžbenice" => Html::escape($translator->translate("procurement.link.orders")),
@@ -841,7 +854,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 $preview = $importer->getBatch($membershipId, $organizationId, $selectedId);
             } catch (Throwable $exception) {
                 http_response_code(404);
-                renderPage('Uvoz nije pronađen', '<p class="error">Tražena uvozna serija nije pronađena.</p>');
+            renderPage(Translator::instance()->translate('import.error.not_found'), '<p class="error">' . Html::escape(Translator::instance().translate('import.error.batch_missing')) . '</p>');
             }
         }
         $notice = isset($_GET['staged']) ? '<p class="notice">Fajl je sačuvan u privremenu evidenciju. Aktivni šifarnik nije menjan.</p>' : '';
@@ -1206,7 +1219,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
                 $preview = $importer->getBatch($membershipId, $organizationId, $selectedId);
             } catch (Throwable $exception) {
                 http_response_code(404);
-                renderPage('Uvoz nije pronađen', '<p class="error">Tražena uvozna serija nije pronađena.</p>');
+            renderPage(Translator::instance().translate('supplier_import.error.batch_not_found'), '<p class="error">' . Html::escape(Translator::instance().translate('supplier_import.error.batch_not_found')) . '</p>');
             }
         }
 
@@ -2257,18 +2270,28 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
         foreach ($byLocation as $location) {
             $rows = '';
             foreach ($location['rows'] as $line) {
-                $rows .= '<tr><td><strong>' . Html::escape($line['name']) . '</strong><div class="muted">' .
+                $rows .= '<tr><td><strong><span data-i18n-raw>' . Html::escape($line['name']) . '</span></strong><div class="muted" data-i18n-raw>' . Html::escape($line['sku']) . '</div></td><td>' . Html::escape(Decimal::formatLocalized($line['quantity'])) . ' <span data-i18n-raw>' . Html::escape($line['unit']) . '</span></td><td><span data-i18n-raw>' . Html::escape($line['supplier']) . '</span></td><td><span data-i18n-raw>' . Html::escape(implode(', ', array_unique($line['requests']))) . '</span></td><td>' . Html::escape($line['status'] === 'ordered_pending_delivery' ? Translator::instance()->translate('procurement.export.status.partial') : Translator::instance()->translate('procurement.export.status.requested')) . '</td></tr>';
                     Html::escape($line['sku']) . '</div></td><td>' .
                     Html::escape(Decimal::formatLocalized($line['quantity'])) . ' ' . Html::escape($line['unit']) .
                     '</td><td>' . Html::escape($line['supplier']) . '</td><td>' .
                     Html::escape(implode(', ', array_unique($line['requests']))) . '</td><td>' .
                     Html::escape($line['status'] === 'ordered_pending_delivery' ? 'Poručeno delimično · ostatak za nabavku' : 'Za poručivanje') . '</td></tr>';
             }
-            $sections .= '<section class="panel export-location"><h2>' . Html::escape($location['name']) .
+            $sections .= '<section class="panel export-location"><h2><span data-i18n-raw>' . Html::escape($location['name']) . '</span></h2><table><thead><tr><th>Artikal</th><th>Količina</th><th>Dobavljač</th><th>Trebovanje</th><th>Status</th></tr></thead><tbody>' . $rows . '</tbody></table></section>';
                 '</h2><table><thead><tr><th>Artikal</th><th>Količina</th><th>Dobavljač</th><th>Trebovanje</th><th>Status</th></tr></thead><tbody>' .
                 $rows . '</tbody></table></section>';
         }
         $exportContent = '<style>
+            .export-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:22px}
+            .export-location{break-inside:avoid;margin-bottom:16px}
+            .export-location h2{font-size:18px;margin:0 0 12px}
+            .print-button{background:#17212b;color:#fff;border:0;border-radius:7px;padding:10px 16px;font-weight:700;cursor:pointer}
+            @media print{body{background:#fff!important;padding:0!important}.page,.container,main{max-width:none!important;width:100%!important;padding:0!important}.panel{box-shadow:none!important;border:1px solid #d8dde3!important}.print-button,.screen-only{display:none!important}.export-location{break-inside:avoid}table{font-size:11px!important}}
+        </style><div class="export-head"><div><h1>Spisak za nabavku</h1><p class="muted">Be Well · Generisano <span data-i18n-raw>' . Html::escape(date('d.m.Y. H:i')) . '</span></p><p class="muted">Lokacije su prikazane odvojeno. Količine nisu objedinjene između objekata.</p></div>' .
+            '<button class="print-button screen-only" type="button" onclick="window.print()">Štampaj / Sačuvaj kao PDF</button></div>' .
+            ($sections !== '' ? $sections : '<section class="panel">Nema stavki za izvoz.</section>') .
+            '<p class="muted screen-only"><a href="/procurement">Nazad na nabavni pregled</a></p>';
+        $exportContent = translateUiMarkup($exportContent);
             .export-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:22px}
             .export-location{break-inside:avoid;margin-bottom:16px}
             .export-location h2{font-size:18px;margin:0 0 12px}
@@ -2279,7 +2302,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
             '<button class="print-button screen-only" type="button" onclick="window.print()">Štampaj / Sačuvaj kao PDF</button></div>' .
             ($sections !== '' ? $sections : '<section class="panel">Nema stavki za izvoz.</section>') .
             '<p class="muted screen-only"><a href="/procurement">Nazad na nabavni pregled</a></p>';
-        renderPage('Spisak za nabavku', $exportContent, true);
+        renderPage(Translator::instance()->translate('procurement.export.title'), $exportContent, true);
     }
 
     foreach ($worklist as &$row) {
@@ -2883,5 +2906,5 @@ if ($path === '/' && $method === 'GET') {
 }
 
 http_response_code(404);
-renderPage('Stranica nije pronađena', '<p>Tražena stranica ne postoji.</p>');
+    renderPage(Translator::instance().translate('common.error.not_found'), '<p>' . Html::escape(Translator::instance()->translate('common.error.not_found')) . '</p>');
 
