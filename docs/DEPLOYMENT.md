@@ -18,7 +18,7 @@
 - Never use the WordPress database.
 - Export a backup before installing migrations.
 - Verify that the backup can be downloaded and is non-empty.
-- Apply reviewed migrations only to the empty dedicated PROCURA database.
+- For a new installation, apply the complete reviewed migration set only to the empty dedicated PROCURA database. For an upgrade, apply only reviewed pending forward migrations to the existing dedicated PROCURA database after backup and ledger inspection.
 - Apply reviewed seeds in the documented order; do not import supplier passwords or portal credentials.
 
 ## XLSX catalog import
