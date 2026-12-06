@@ -54,8 +54,9 @@ Suggested permission key for the future narrow privilege: `requisition.view_orga
 - [x] Initial tenant-scoped category and product service (database integration tests pending)
 - [x] Unit-of-measure reference lookup
 - [x] Supplier directory and product-supplier mappings (database integration tests pending)
-- [x] Supplier and product-mapping administration screen (create suppliers, map/edit/deactivate product links; verification pending)
-- [x] Preferred supplier mapping replacement is transactional and audited
+- [ ] Complete supplier manual-entry/edit UI for all legal and operational fields (schema/service/UI coverage is partial; see Issue #18)
+- [ ] Separate supplier-mapping administration area with live typeahead, visible existing links and duplicate-pair edit path (requirements recorded in Issue #18)
+- [x] Preferred supplier mapping replacement is transactional and audited at service level; complete UI workflow and production verification remain open
 - [x] Product and supplier deactivation with audit history (integration execution pending)
 - [x] Product and supplier edit workflows (audited service operations; integration execution pending)
 - [x] Product replacement lineage schema and expanded canonical units (migration authored; DB execution pending)
@@ -170,13 +171,13 @@ The user-facing scope was brought forward for the current pilot: organization ad
 - Purchase-order transitions include `draft` → `ordered` → `partially_received` → `received`, plus cancellation from `draft` or `ordered`. A draft may be cancelled by its creator (with active membership and access to every allocated location) or by a member with `purchase_order.cancel_any`. A sent order (`ordered`) may be cancelled only by a member with `purchase_order.cancel_any` (assigned to Procurement, Finance and organization Admin); this central permission is not constrained by the actor's assigned-location list. Tenant and active-membership checks remain mandatory. Orders with partial or full receipts cannot be cancelled. Cancelling a sent order releases requisition demand only when no other active purchase-order allocation remains.
 - The organization communication channel is currently stored per organization but has no application setting UI. Add its management to the Admin panel in a future version; do not add it to this release.
 - Supplier invoices, accounting postings, payments and external-system integration schemas/services are not part of the current release. Integrations remain future work.
-- The organization Admin panel and individual financial permission controls are implemented in PR #7 but are not in production until the PR is merged and deployed. Production availability must be verified separately.
+- The organization Admin panel and individual financial permission controls were merged in PR #7 on 2026-11-29. Production availability and workflow acceptance must be verified separately; merge alone does not establish deployment.
 
 
 
 ## Supplier registry and location-manager catalog maintenance — PR #12
 
-**Implemented on the feature branch; not merged or deployed.**
+**Merged into `main` through PR #12 on 2026-12-06.** Production migration/deployment and end-to-end UI coverage remain separate verification items.
 
 - [x] Add legal registry fields for suppliers: PIB, registration number, JBKJS, VAT status, customer and supplier flags (migration 0015).
 - [x] Add organization-scoped supplier import staging and match-reason tracking (migration 0016).
@@ -199,3 +200,12 @@ The user-facing scope was brought forward for the current pilot: organization ad
 - [ ] Obtain explicit approval before merge and a separate explicit approval before production deployment.
 
 Do not mark these remaining gates complete based on CI success alone.
+
+
+## Repository status correction — 2026-12-06
+
+- PR #7 is merged (2026-11-29); do not retain open/draft wording as current status. Production deployment/acceptance remains separately verifiable.
+- PR #12 is merged (2026-12-06); production migration status for 0015–0017 remains unknown until the live ledger is inspected. Supplier schema/import service completion does not mean all manual-entry/edit/mapping UI requirements are complete.
+- PR #22 is merged (2026-12-06); cleanup code is available to `org_admin`, but no cleanup execution is recorded. It has no migration and preserves catalog and supplier data.
+- PR #24 remains draft; CI #920 passed on its recorded head SHA, but its process documents are not yet in `main`.
+- Use [Release and documentation synchronization standard](RELEASE_DOCUMENTATION_STANDARD.md) for every future version. Every roadmap item must distinguish service implementation, UI completion, automated tests, CI, deployment and production acceptance.
