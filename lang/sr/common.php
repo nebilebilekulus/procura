@@ -691,4 +691,12 @@ return [
     'procurement.export.table.status' => "Status",
     'procurement.export.status.partial' => "Poručeno delimično · ostatak za nabavku",
     'procurement.export.status.requested' => "Za poručivanje",
+    'po.created_label' => "Kreirano:",
+    'po.sent_label' => "Poslato:",
+    'po.new.choose_supplier' => "Izaberite dobavljača",
+    'supplier_import.approval.title' => "Odobravanje",
+    'supplier_import.apply.title' => "Primena",
+    'procurement.supplier.ambiguous' => "Više povezanih dobavljača — potreban izbor",
+    'procurement.supplier.not_linked' => "Dobavljač nije povezan",
+    'catalog.no_sku' => "bez šifre",
 ];
