@@ -133,12 +133,12 @@ PR #12 (`feat/supplier-registry-octopus`) added migrations 0015–0017 and the s
 
 ### Additional pre-deployment checks
 
-- Confirm the exact approved PR #12 head SHA and successful CI on that SHA (PHP 8.4 and PHP 8.5).
+- Confirm the exact merged PR #12 commit SHA and successful CI evidence for that release commit (PHP 8.4 and PHP 8.5).
 - Export and verify a fresh backup of the dedicated PROCURA database and private import/storage files.
 - Inspect the production `schema_migrations` ledger; determine whether migrations 0015, 0016 or 0017 are already recorded. Never assume they are absent.
 - Review the existing supplier records and product-supplier mappings. Record baseline counts and preserve all existing supplier IDs and valid references.
 - Verify the source Octopus workbook and all ambiguous legal-identity matches. PIB `000000000`, name-only candidates and the two agricultural holding records with unusual PIB lengths require manual review.
-- Confirm the migration runner can be executed safely on the actual hosting account. The repository runner is CLI-only. If the cPanel account has no SSH or approved CLI execution facility, stop: do not substitute ad-hoc SQL pasted into phpMyAdmin. A separate reviewed and tested execution mechanism is required.
+- For the cPanel account without SSH/CLI, use only the reviewed `database/manual-deploy/` bundle for a migration proven pending in the live ledger. Verify the canonical checksum/ledger row and expected schema objects after each import. Do not paste ad-hoc SQL or replay an applied migration. Migration 0019 is already applied and must not be repeated.
 - Confirm that the approved import workbook is no larger than 500 data rows per batch, or split it into separately reviewed batches.
 
 ### Post-deployment verification
