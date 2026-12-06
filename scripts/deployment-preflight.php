@@ -234,8 +234,12 @@ try {
         }
 
         $migrationChecksums = [];
-        foreach ($migrationFiles as $file) {
+        foreach ($migrationFiles as $index => $file) {
             $name = basename($file);
+            if (!preg_match('/^(\\d{4})_[a-z0-9_]+\\.sql$/', $name, $versionMatch)
+                || (int) $versionMatch[1] !== $index + 1) {
+                throw new RuntimeException('Release migration sequence is missing, duplicated or incorrectly named at: ' . $name);
+            }
             $checksum = hash_file('sha256', $file);
             if (!is_string($checksum)) {
                 throw new RuntimeException("Could not calculate migration checksum: {$name}");
