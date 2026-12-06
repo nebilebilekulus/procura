@@ -68,6 +68,7 @@ function translateUiMarkup(string $html): string
         "Mapiranje reda je sačuvano; prethodno odobrenje je poništeno." => Html::escape($translator->translate("import.notice.row_resolved")),
         "Tačna verzija uvozne serije je odobrena." => Html::escape($translator->translate("import.notice.batch_approved")),
         "U katalog je upisano" => Html::escape($translator->translate("import.notice.products_applied")),
+        " proizvoda." => Html::escape($translator->translate("import.notice.products_applied_suffix")),
         "Učitaj Excel katalog" => Html::escape($translator->translate("import.catalog.upload_title")),
         "Prihvata se XLSX do 10 MB sa radnim listom ARTIKLI i očekivanim kolonama iz Be Well prototipa." => Html::escape($translator->translate("import.catalog.upload_help")),
         "Excel fajl (.xlsx)" => Html::escape($translator->translate("import.file.label")),
