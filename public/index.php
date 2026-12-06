@@ -312,7 +312,7 @@ if ($path === '/select-organization' && $method === 'POST') {
     }
     if ($selected === null) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Izabrana organizacija nije dostupna ovom nalogu.</p>');
+        renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
     }
 
     Session::regenerate();
@@ -615,7 +615,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
     if ($path === '/suppliers' && $method === 'GET') {
         if (!Procura\Auth\Authorization::allows($membershipId, $organizationId, 'supplier.view')) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled dobavljača.</p>');
+            renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
         }
         $canManage = Procura\Auth\Authorization::allows($membershipId, $organizationId, 'supplier.manage');
         $supplierRows = $suppliers->listSuppliers($membershipId, $organizationId);
@@ -712,7 +712,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
     $organizationId = (string) $activeMembership['organization_id'];
     if (!Authorization::allows($membershipId, $organizationId, 'supplier.manage')) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za uvoz dobavljača.</p>');
+        renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
     }
 
     $importer = new SupplierImportService();
@@ -939,7 +939,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
     if ($path === '/categories' && $method === 'GET') {
         if (!Procura\Auth\Authorization::allows($membershipId, $organizationId, 'catalog.view')) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled kategorija.</p>');
+            renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
         }
         $canManage = Procura\Auth\Authorization::allows($membershipId, $organizationId, 'catalog.manage');
         $categories = $catalog->listCategories($membershipId, $organizationId);
@@ -1139,7 +1139,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
     if ($path === '/catalog' && $method === 'GET') {
         if (!Procura\Auth\Authorization::allows($membershipId, $organizationId, 'catalog.view')) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled šifarnika.</p>');
+            renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
         }
         $canManage = Procura\Auth\Authorization::allows($membershipId, $organizationId, 'catalog.manage');
         $allProducts = $catalog->listProducts($membershipId, $organizationId, true);
@@ -1261,7 +1261,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
     $organizationId = (string) $activeMembership['organization_id'];
     if (!Authorization::allows($membershipId, $organizationId, 'purchase_order.manage')) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za pregled porudžbenica.</p>');
+        renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
     }
 
     if ($path === '/purchase-orders/cancel' && $method === 'POST') {
@@ -1303,7 +1303,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
             $orders = (new PurchaseOrderService())->listVisible($membershipId, $organizationId);
         } catch (Throwable $exception) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">Nije moguće učitati porudžbenice.</p>');
+            renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
         }
         $statusLabels = [
             'draft' => 'Nacrt',
@@ -1384,7 +1384,7 @@ if (in_array($path, ['/deliveries/confirm', '/deliveries/stock-entered'], true))
     $organizationId = (string) $activeMembership['organization_id'];
     if (!Authorization::allows($membershipId, $organizationId, 'delivery.confirm')) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za potvrdu otpremnica.</p>');
+        renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
     }
     if (!Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
@@ -1437,7 +1437,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
     $canConfirm = Authorization::allows($membershipId, $organizationId, 'delivery.confirm');
     if (!$canReceive && !$canConfirm) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za prijem ili potvrdu robe.</p>');
+        renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
     }
 
     $db = Database::connection();
@@ -1451,7 +1451,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
     $receivingLocations = $locationQuery->fetchAll(PDO::FETCH_ASSOC);
 
     if ($path === '/deliveries/receive' && $method === 'POST') {
-        if (!$canReceive) { http_response_code(403); renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za prijem robe.</p>'); }
+        if (!$canReceive) { http_response_code(403); renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>'); }
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
             renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
@@ -1521,7 +1521,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
                 $orders = (new DeliveryService())->listReceivable($membershipId, $organizationId);
             } catch (Throwable $exception) {
                 http_response_code(403);
-                renderPage('Nedozvoljen pristup', '<p class="error">Nije moguće učitati porudžbenice za prijem.</p>');
+                renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
             }
         }
         $locationOptions = '<option value="">Izaberite mesto prijema</option>';
@@ -1655,7 +1655,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
     $organizationId = (string) $activeMembership['organization_id'];
     if (!Authorization::allows($membershipId, $organizationId, 'purchase_order.manage')) {
         http_response_code(403);
-        renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za kreiranje porudžbenica.</p>');
+        renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
     }
 
     if ($path === '/purchase-orders/create' && $method === 'POST') {
@@ -1735,7 +1735,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
             $worklist = (new RequisitionService())->listProcurementWorklist($membershipId, $organizationId);
         } catch (Throwable $exception) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">Nije moguće učitati dobavljače ili potrebe za nabavku.</p>');
+            renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
         }
         $supplierOptions = '<option value="">Izaberite dobavljača</option>';
         foreach ($suppliers as $supplier) {
@@ -2074,7 +2074,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
     if ($path === '/requisitions' && $method === 'GET') {
         if (!$canViewOwn && !$canViewLocation && !$canCreate) {
             http_response_code(403);
-            renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za trebovanja.</p>');
+            renderPage(Translator::instance()->translate('common.access_denied_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.forbidden')) . '</p>');
         }
 
         $locationQuery = $db->prepare(
