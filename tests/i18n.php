@@ -285,6 +285,27 @@ $checks['category_ui_uses_translator'] = (function () use ($translator): bool {
     $translator->useLocale('en');
     return $sr && $translator->translate('category.title') === 'Category catalogue' && $translator->translate('category.status.active') === 'Active';
 })();
+$checks['dashboard_and_admin_translation_keys_exist_in_both_locales'] = (function () use ($translator, $srKeys, $enKeys): bool {
+    $required = ['admin.title', 'admin.language.organization_title', 'admin.password.title', 'admin.permissions.title', 'admin.create.title', 'admin.members.title', 'dashboard.welcome', 'dashboard.language.automatic', 'dashboard.menu.procurement', 'dashboard.menu.receiving', 'dashboard.menu.admin'];
+    foreach ($required as $key) { if (!isset($srKeys[$key], $enKeys[$key])) { return false; } }
+    $translator->useLocale('sr');
+    $sr = $translator->translate('admin.title') === 'Administracija korisnika' && $translator->translate('dashboard.welcome') === 'Dobro došli' && $translator->translate('dashboard.menu.procurement') === 'Nabavni pregled';
+    $translator->useLocale('en');
+    return $sr && $translator->translate('admin.title') === 'User administration' && $translator->translate('dashboard.welcome') === 'Welcome' && $translator->translate('dashboard.menu.procurement') === 'Procurement overview';
+})();
+$checks['dashboard_and_admin_render_through_localization_helper'] = is_string($indexSource)
+    && str_contains($indexSource, 'function translateUiMarkup(string $html): string')
+    && str_contains($indexSource, "renderPage(Translator::instance()->translate('admin.title'), translateUiMarkup($content), true)")
+    && str_contains($indexSource, "renderPage(Translator::instance()->translate('common.dashboard'), translateUiMarkup($dashboard), true)")
+    && str_contains($indexSource, "translate('admin.language.organization_title')")
+    && str_contains($indexSource, "translate('dashboard.menu.procurement')");
+$checks['dashboard_menu_uses_translated_labels_and_descriptions'] = is_string($indexSource)
+    && !str_contains($indexSource, "['purchase_order.manage', '/procurement', 'Nabavni pregled'")
+    && !str_contains($indexSource, "['delivery.receive', '/deliveries', 'Prijem robe'")
+    && str_contains($indexSource, "Translator::instance()->translate('dashboard.menu.procurement_desc')");
+$checks['delivery_forbidden_message_has_specific_translation_key'] = isset($srKeys['delivery_confirmation.error.forbidden'], $enKeys['delivery_confirmation.error.forbidden'])
+    && \Procura\Core\ErrorPresenter::code(new RuntimeException('Nemate dozvolu za potvrdu otpremnice.')) === 'delivery_confirmation.error.forbidden';
+
 $failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
 foreach ($checks as $name => $passed) {
     echo ($passed ? 'PASS ' : 'FAIL ') . $name . PHP_EOL;
