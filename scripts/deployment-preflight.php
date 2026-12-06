@@ -140,7 +140,7 @@ try {
 
     $frontController = file_get_contents($root . '/public/index.php');
     if (!is_string($frontController)) {
-        $fail('Could not read the public front controller.');
+        throw new RuntimeException('Could not read the public front controller.');
     }
 
     preg_match_all(
@@ -150,16 +150,16 @@ try {
     );
     $classes = array_values(array_unique($imports[1] ?? []));
     if ($classes === []) {
-        $fail('No Procura classes were discovered in the public front controller.');
+        throw new RuntimeException('No Procura classes were discovered in the public front controller.');
     }
 
     foreach ($classes as $class) {
         if (!class_exists($class)) {
-            $fail("Front-controller class cannot be autoloaded: {$class}");
+            throw new RuntimeException("Front-controller class cannot be autoloaded: {$class}");
         }
     }
     if (!class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) {
-        $fail('Required PhpSpreadsheet dependency cannot be autoloaded.');
+        throw new RuntimeException('Required PhpSpreadsheet dependency cannot be autoloaded.');
     }
     $pass('Composer and application autoload resolve all front-controller classes');
 
@@ -167,7 +167,7 @@ try {
         $migrationFiles = glob($root . '/database/migrations/*.sql') ?: [];
         sort($migrationFiles, SORT_STRING);
         if ($migrationFiles === []) {
-            $fail('No SQL migration files are present in the release.');
+            throw new RuntimeException('No SQL migration files are present in the release.');
         }
 
         $migrationChecksums = [];
@@ -175,7 +175,7 @@ try {
             $name = basename($file);
             $checksum = hash_file('sha256', $file);
             if (!is_string($checksum)) {
-                $fail("Could not calculate migration checksum: {$name}");
+                throw new RuntimeException("Could not calculate migration checksum: {$name}");
             }
             $migrationChecksums[$name] = $checksum;
         }
@@ -184,30 +184,34 @@ try {
             $pdo = \Procura\Core\Database::connection();
             $rows = $pdo->query('SELECT migration, checksum FROM schema_migrations')->fetchAll(PDO::FETCH_KEY_PAIR);
         } catch (Throwable $exception) {
-            $fail('Could not read the target database schema_migrations ledger. Confirm the dedicated PROCURA database and migration history.');
+            throw new RuntimeException('Could not read the target database schema_migrations ledger. Confirm the dedicated PROCURA database and migration history.');
         }
 
         foreach ($rows as $name => $checksum) {
             if (!isset($migrationChecksums[$name])) {
-                $fail("Database contains an applied migration absent from this release: {$name}");
+                throw new RuntimeException("Database contains an applied migration absent from this release: {$name}");
             }
             if (!hash_equals($migrationChecksums[$name], (string) $checksum)) {
-                $fail("Applied migration checksum differs from this release: {$name}");
+                throw new RuntimeException("Applied migration checksum differs from this release: {$name}");
             }
         }
 
         $pending = array_values(array_diff(array_keys($migrationChecksums), array_keys($rows)));
         if ($pending !== []) {
-            $fail('Database schema is behind this release. Pending migrations: ' . implode(', ', $pending));
+            throw new RuntimeException('Database schema is behind this release. Pending migrations: ' . implode(', ', $pending));
         }
         $pass('database migration ledger exactly matches all release migrations');
     }
 } catch (Throwable $exception) {
-    $fail('Application bootstrap or autoload validation failed. Inspect server-side logs without exposing secrets.');
+    $preflightError = $exception->getMessage();
 } finally {
     if ($createdTemporaryEnv && is_file($temporaryEnv)) {
         unlink($temporaryEnv);
     }
+}
+
+if (isset($preflightError)) {
+    $fail('Application bootstrap or autoload/database validation failed: ' . $preflightError);
 }
 
 fwrite(STDOUT, "Deployment preflight completed successfully. No migrations or application data were changed.\n");
