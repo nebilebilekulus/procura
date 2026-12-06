@@ -712,4 +712,9 @@ return [
     'admin.error.password_rule_selection_invalid' => "Invalid password-rule selection.",
     'import.error.required_column' => "A required column is missing from the ARTIKLI worksheet.",
     'supplier_import.error.required_column' => "A required supplier column is missing.",
+    'admin.error.password_policy_min_length' => "The password does not meet the minimum length required by the organization.",
+    'admin.error.password_policy_uppercase' => "The password must contain at least one uppercase letter.",
+    'admin.error.password_policy_lowercase' => "The password must contain at least one lowercase letter.",
+    'admin.error.password_policy_number' => "The password must contain at least one number.",
+    'admin.error.password_policy_symbol' => "The password must contain at least one special character.",
 ];
