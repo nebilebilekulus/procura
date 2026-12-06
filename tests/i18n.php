@@ -227,10 +227,10 @@ $checks['category_ui_uses_translator'] = (function () use ($translator): bool {
     $end = strpos($source, '// Product catalog administration.', $start === false ? 0 : $start);
     if ($start === false || $end === false) { return false; }
     $block = substr($source, $start, $end - $start);
-    foreach (['Bez nadređene kategorije', 'Aktivna</span>', 'Neaktivna</span>', 'Izmeni</a>', 'Deaktiviraj</button>', 'Izmena kategorije', 'Nova kategorija', 'Šifarnik kategorija', 'Nema kategorija.'] as $literal) {
+    foreach (['Bez nadređene kategorije', 'Aktivna</span>', 'Neaktivna</span>', 'Izmeni</a>', 'Deaktiviraj</button>', 'Izmena kategorije', 'Nova kategorija', 'Šifarnik kategorija', 'Nema kategorija.', 'Organizacija:'] as $literal) {
         if (str_contains($block, $literal)) { return false; }
     }
-    foreach (['category.parent_none', 'category.status.active', 'category.status.inactive', 'category.action.edit', 'category.action.deactivate', 'category.form.edit_title', 'category.form.new_title', 'category.title', 'category.empty'] as $key) {
+    foreach (['category.parent_none', 'category.status.active', 'category.status.inactive', 'category.action.edit', 'category.action.deactivate', 'category.form.edit_title', 'category.form.new_title', 'category.title', 'category.empty', 'common.organization'] as $key) {
         if (!str_contains($block, "translate('" . $key . "')")) { return false; }
     }
     $translator->useLocale('sr');
