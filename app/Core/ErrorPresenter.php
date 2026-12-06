@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Procura\Core;
 
 use InvalidArgumentException;
+use Procura\Core\CodedRuntimeException;
 use Procura\Requisitions\DuplicateDemandException;
 use Throwable;
 
@@ -416,6 +417,11 @@ final class ErrorPresenter
             $exception::class,
             $exception->getMessage()
         ));
+
+        if ($exception instanceof CodedRuntimeException) {
+            $code = $exception->errorCode();
+            return in_array($code, self::ALLOWED_CODES, true) ? $code : 'common.error.generic';
+        }
 
         $key = self::MESSAGE_KEYS[$exception->getMessage()] ?? null;
         if ($key !== null) {
