@@ -938,7 +938,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
                 <div class="field"><label>Jedinica poručivanja</label><select name="order_unit_id" required>' . $unitOptions . '</select></div>
                 <div class="field"><label>Osnovnih jedinica u pakovanju</label><input name="units_per_order_unit" type="number" min="0.000001" step="0.000001" value="' . Html::escape((string) ($editMapping['units_per_order_unit'] ?? '1')) . '" required></div>
                 </div><label><input type="checkbox" name="preferred" value="1"' . ($editMapping && (int) $editMapping['is_preferred'] === 1 ? ' checked' : '') . '> Preferirani dobavljač za ovaj proizvod</label>
-                <div class="actions"><button type="submit">' . ($editMapping ? 'Sačuvaj vezu' : 'Poveži dobavljača') . '</button>' . ($editMapping ? '<a class="link" href="/suppliers"' . Html::escape(Translator::instance()->translate('catalog.form.cancel')) . '</a>' : '') . '</div></form></section>';
+                <div class="actions"><button type="submit">' . ($editMapping ? 'Sačuvaj vezu' : 'Poveži dobavljača') . '</button>' . ($editMapping ? '<a class="link" href="/suppliers">' . Html::escape(Translator::instance()->translate('catalog.form.cancel')) . '</a>' : '') . '</div></form></section>';
         }
         $supplierTable = '';
         foreach ($supplierRows as $supplier) {
