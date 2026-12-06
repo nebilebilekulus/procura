@@ -41,8 +41,12 @@ if ($isHttp) {
         exit;
     }
     $providedToken = $_POST['token'] ?? '';
-    if (!is_string($expectedToken) || $expectedToken === '' || !is_string($providedToken)
-        || !hash_equals($expectedToken, $providedToken)) {
+    $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+    $isLoopback = preg_match('/^(?:127\\.0\\.0\\.1|localhost)(?::[0-9]+)?$/i', $host) === 1;
+    $isHttps = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+        || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
+    if ((!$isHttps && !$isLoopback) || !is_string($expectedToken) || strlen($expectedToken) < 32
+        || !is_string($providedToken) || !hash_equals($expectedToken, $providedToken)) {
         http_response_code(404);
         exit;
     }
