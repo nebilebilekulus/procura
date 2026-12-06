@@ -157,7 +157,7 @@ if ($path === '/settings/language' && $method === 'POST') {
     $language = trim((string) ($_POST['language_preference'] ?? ''));
     if ($language !== '' && !in_array($language, Translator::supportedLocales(), true)) {
         http_response_code(422);
-        renderPage('Neispravan jezik', '<p class="error">Izabrani jezik nije podržan.</p>');
+        renderPage(Translator::instance()->translate('common.error.invalid_language_title'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.error.invalid_language')) . '</p>');
     }
     $statement = Database::connection()->prepare(
         'UPDATE users SET language_preference = :language, updated_at = NOW() WHERE id = :user_id'
@@ -291,7 +291,7 @@ if ($path === '/select-organization' && $method === 'POST') {
     }
     if (!Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
     }
 
     // Never trust the membership list stored in the session for authorization.
@@ -326,7 +326,7 @@ if ($path === '/select-organization' && $method === 'POST') {
 if ($path === '/logout' && $method === 'POST') {
     if (!Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
     }
     Session::destroy();
     redirectTo('/login');
@@ -359,7 +359,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
     if ($path !== '/catalog-import' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         $batchId = trim((string) ($_POST['batch_id'] ?? ''));
         try {
@@ -397,7 +397,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
     if ($path === '/catalog-import/upload' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
             $file = $_FILES['workbook'] ?? null;
@@ -554,7 +554,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
 
     if ($path !== '/suppliers' && !Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
     }
     if ($path === '/suppliers/save' && $method === 'POST') {
         try {
@@ -718,7 +718,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
     $importer = new SupplierImportService();
     if ($method === 'POST' && !Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
     }
 
     if ($path === '/supplier-import/upload' && $method === 'POST') {
@@ -911,7 +911,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
 
     if ($path !== '/categories' && !Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
     }
     if ($path === '/categories/save' && $method === 'POST') {
         try {
@@ -1267,7 +1267,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
     if ($path === '/purchase-orders/cancel' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
             $purchaseOrderId = trim((string) ($_POST['purchase_order_id'] ?? ''));
@@ -1284,7 +1284,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
     if ($path === '/purchase-orders/mark-ordered' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
             $purchaseOrderId = trim((string) ($_POST['purchase_order_id'] ?? ''));
@@ -1388,7 +1388,7 @@ if (in_array($path, ['/deliveries/confirm', '/deliveries/stock-entered'], true))
     }
     if (!Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
     }
     try {
         $service = new \Procura\Receiving\DeliveryConfirmationService();
@@ -1454,7 +1454,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
         if (!$canReceive) { http_response_code(403); renderPage('Nedozvoljen pristup', '<p class="error">Nemate dozvolu za prijem robe.</p>'); }
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
             $poId = trim((string) ($_POST['purchase_order_id'] ?? ''));
@@ -1661,7 +1661,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
     if ($path === '/purchase-orders/create' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
             $supplierId = trim((string) ($_POST['supplier_id'] ?? ''));
@@ -1793,7 +1793,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
     if ($path === '/procurement/status' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
             $itemId = trim((string) ($_POST['item_id'] ?? ''));
@@ -2037,7 +2037,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
     if ($path === '/requisitions/create' && $method === 'POST') {
         if (!Csrf::verify($_POST['_csrf'] ?? null)) {
             http_response_code(419);
-            renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+            renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
         }
         try {
             if (!$canCreate) { throw new RuntimeException('Nemate dozvolu za kreiranje trebovanja.'); }
