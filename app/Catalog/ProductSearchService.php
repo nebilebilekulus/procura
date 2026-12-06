@@ -4,10 +4,12 @@ declare(strict_types=1);
 namespace Procura\Catalog;
 
 use InvalidArgumentException;
+use Procura\Core\CodedInvalidArgumentException;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\Database;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 
 /**
  * Tenant-scoped product search and organization-maintained search aliases.
@@ -21,7 +23,7 @@ final class ProductSearchService
     public function suggestForRequisition(string $membershipId, string $organizationId, string $query): array
     {
         if (!Authorization::allows($membershipId, $organizationId, 'requisition.create')) {
-            throw new RuntimeException('Nemate dozvolu za izbor proizvoda u trebovanju.');
+            throw new CodedRuntimeException('common.error.forbidden', 'Nemate dozvolu za izbor proizvoda u trebovanju.');
         }
         $query = trim($query);
         $length = function_exists('mb_strlen') ? mb_strlen($query, 'UTF-8') : strlen($query);
@@ -173,7 +175,7 @@ final class ProductSearchService
         $alias = trim($alias);
         $normalized = self::normalize($alias);
         if ($alias === '' || self::length($alias) > 190 || $normalized === '') {
-            throw new InvalidArgumentException('Alias must contain 1 to 190 searchable characters.');
+            throw new CodedInvalidArgumentException('catalog.error.alias_length', 'Alias must contain 1 to 190 searchable characters.');
         }
 
         $db = Database::connection();
@@ -182,7 +184,7 @@ final class ProductSearchService
         );
         $product->execute(['product_id' => $productId, 'organization_id' => $organizationId]);
         if ($product->fetchColumn() === false) {
-            throw new InvalidArgumentException('Product not found in this organization.');
+            throw new CodedInvalidArgumentException('catalog.error.product_not_found', 'Product not found in this organization.');
         }
 
         $id = self::uuid();
@@ -202,7 +204,7 @@ final class ProductSearchService
             ]);
         } catch (\PDOException $exception) {
             if ((string) $exception->getCode() === '23000') {
-                throw new InvalidArgumentException('This search alias already exists for the product.');
+                throw new CodedInvalidArgumentException('catalog.error.alias_duplicate', 'This search alias already exists for the product.');
             }
             throw $exception;
         }
@@ -227,7 +229,7 @@ final class ProductSearchService
         $find->execute(['id' => $aliasId, 'organization_id' => $organizationId]);
         $alias = $find->fetch();
         if (!$alias) {
-            throw new InvalidArgumentException('Search alias not found in this organization.');
+            throw new CodedInvalidArgumentException('catalog.error.alias_not_found', 'Search alias not found in this organization.');
         }
 
         $delete = $db->prepare(
@@ -258,7 +260,7 @@ final class ProductSearchService
     private function authorize(string $membershipId, string $organizationId, string $permission): void
     {
         if (!Authorization::allows($membershipId, $organizationId, $permission)) {
-            throw new RuntimeException('You are not authorized to access product search aliases.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to access product search aliases.');
         }
     }
 
@@ -266,7 +268,7 @@ final class ProductSearchService
     {
         $length = preg_match_all('/./us', $value, $matches);
         if ($length === false) {
-            throw new InvalidArgumentException('Text must be valid UTF-8.');
+            throw new CodedInvalidArgumentException('common.error.validation', 'Text must be valid UTF-8.');
         }
         return $length;
     }
