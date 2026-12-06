@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace Procura\Core;
 
 use InvalidArgumentException;
-use Procura\Core\CodedRuntimeException;
 use Procura\Requisitions\DuplicateDemandException;
 use Throwable;
 
