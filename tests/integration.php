@@ -2440,6 +2440,69 @@ try {
     }
 
 
+    // Organization-admin cleanup is transactional, tenant-scoped and preserves reference data.
+    $cleanup = new \\Procura\\Admin\\OperationalDataCleanupService();
+    $cleanupDeniedForNonAdmin = !$cleanup::canManage($membershipA, $organizationA);
+    $db->prepare('UPDATE roles SET code = \'org_admin\' WHERE id = :role AND organization_id = :org')
+        ->execute(['role' => $roleA, 'org' => $organizationA]);
+    $cleanupAllowedForOrgAdmin = $cleanup::canManage($membershipA, $organizationA);
+
+    $protectedCountsBeforeCleanup = [];
+    foreach (['products', 'product_categories', 'suppliers', 'product_suppliers'] as $table) {
+        $query = $db->prepare('SELECT COUNT(*) FROM ' . $table . ' WHERE organization_id = :org');
+        $query->execute(['org' => $organizationA]);
+        $protectedCountsBeforeCleanup[$table] = (int) $query->fetchColumn();
+    }
+
+    $cleanupPreview = $cleanup->preview($membershipA, $organizationA);
+    $cleanupHasOperationalRows = array_sum($cleanupPreview) > 0;
+    $invalidCleanupConfirmationRejected = false;
+    try {
+        $cleanup->purge($membershipA, $organizationA, 'wrong confirmation');
+    } catch (RuntimeException) {
+        $invalidCleanupConfirmationRejected = true;
+    }
+    $cleanupAfterInvalidConfirmation = $cleanup->preview($membershipA, $organizationA);
+    $cleanupDeletedCounts = $cleanup->purge(
+        $membershipA, $organizationA, 'OBRISI NABAVNE PODATKE'
+    );
+    $cleanupAfterPurge = $cleanup->preview($membershipA, $organizationA);
+
+    $protectedCountsAfterCleanup = [];
+    foreach (['products', 'product_categories', 'suppliers', 'product_suppliers'] as $table) {
+        $query = $db->prepare('SELECT COUNT(*) FROM ' . $table . ' WHERE organization_id = :org');
+        $query->execute(['org' => $organizationA]);
+        $protectedCountsAfterCleanup[$table] = (int) $query->fetchColumn();
+    }
+    $cleanupAudit = $db->prepare(
+        'SELECT COUNT(*) FROM audit_logs
+         WHERE organization_id = :org AND actor_membership_id = :member
+           AND action = \'admin.operational_data.purged\' AND entity_id = :org'
+    );
+    $cleanupAudit->execute(['org' => $organizationA, 'member' => $membershipA]);
+    $assert(
+        'operational_cleanup_is_restricted_to_org_admin',
+        $cleanupDeniedForNonAdmin && $cleanupAllowedForOrgAdmin
+    );
+    $assert(
+        'operational_cleanup_requires_exact_confirmation_and_is_atomic',
+        $cleanupHasOperationalRows
+        && $invalidCleanupConfirmationRejected
+        && $cleanupAfterInvalidConfirmation === $cleanupPreview
+        && array_sum($cleanupDeletedCounts) === array_sum($cleanupPreview)
+        && array_sum($cleanupAfterPurge) === 0
+    );
+    $assert(
+        'operational_cleanup_preserves_catalog_categories_suppliers_and_mappings',
+        $protectedCountsBeforeCleanup === $protectedCountsAfterCleanup
+    );
+    $assert(
+        'operational_cleanup_writes_audit_record',
+        (int) $cleanupAudit->fetchColumn() === 1
+    );
+    $db->prepare('UPDATE roles SET code = \'integration_a\' WHERE id = :role AND organization_id = :org')
+        ->execute(['role' => $roleA, 'org' => $organizationA]);
+
     // A revoked membership must disappear from subsequent access checks.
     $db->prepare('UPDATE memberships SET status = \'revoked\', updated_at = NOW() WHERE id = :id')
         ->execute(['id' => $membershipB]);
