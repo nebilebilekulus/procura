@@ -361,4 +361,5 @@ return [
     'admin.role.location_manager' => "Location manager",
     'admin.role.procurement' => "Procurement",
     'admin.role.org_admin' => "Organization administrator",
+    'dashboard.user_fallback' => "User",
 ];
