@@ -330,6 +330,20 @@ $checks['import_and_supplier_translation_keys_exist_in_both_locales'] = (functio
         && $translator->translate('supplier_import.status.manual') === 'Manual review'
         && $translator->translate('import.apply.button') === 'Apply to active catalogue';
 })();
+$checks['purchase_order_translation_keys_and_screens_are_localized'] = (function () use ($translator, $srKeys, $enKeys, $indexSource): bool {
+    $required = ['po.title', 'po.status.draft', 'po.status.ordered', 'po.new.title', 'po.new.description', 'po.new.help', 'po.new.create'];
+    foreach ($required as $key) { if (!isset($srKeys[$key], $enKeys[$key])) { return false; } }
+    $translator->useLocale('sr');
+    $sr = $translator->translate('po.title') === 'Porudžbenice'
+        && $translator->translate('po.status.partial') === 'Delimično primljeno'
+        && $translator->translate('po.new.title') === 'Nova porudžbenica';
+    $translator->useLocale('en');
+    return $sr && $translator->translate('po.title') === 'Purchase orders'
+        && $translator->translate('po.status.partial') === 'Partially received'
+        && $translator->translate('po.new.title') === 'New purchase order'
+        && str_contains($indexSource, "renderPage(Translator::instance()->translate('po.title'), \$content, true)")
+        && str_contains($indexSource, "renderPage(Translator::instance()->translate('po.new.title'), \$content, true)");
+})();
 $checks['supplier_registry_values_are_marked_as_business_data'] = is_string($indexSource)
     && str_contains($indexSource, 'data-i18n-raw')
     && str_contains($indexSource, "\$data['Naziv']")
