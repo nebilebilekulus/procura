@@ -247,7 +247,7 @@ $checks['catalog_product_form_ui_uses_translator'] = (function () use ($translat
     $source = file_get_contents(PROCURA_ROOT . '/public/index.php');
     if (!is_string($source)) { return false; }
     $start = strpos($source, '        $editForm = \'\';');
-    $end = strpos($source, "\n\n        $aliasManager = '';", $start === false ? 0 : $start);
+    $end = strpos($source, '$aliasManager = \'\';', $start === false ? 0 : $start);
     if ($start === false || $end === false) { return false; }
     $block = substr($source, $start, $end - $start);
     foreach (['Izmena proizvoda', 'Novi proizvod', 'Naziv proizvoda', 'Šifra (ne menja se kasnije)', 'Osnovna jedinica mere', 'Fotografija proizvoda (JPEG, PNG ili WebP; do 5 MB)', 'Postoji fotografija.', 'Ukloni postojeću fotografiju', 'Eksterni link proizvoda', 'Sačuvaj izmene', 'Dodaj proizvod', 'Odustani', 'Bez kategorije'] as $literal) {
