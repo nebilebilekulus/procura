@@ -665,4 +665,13 @@ return [
     'requisition.created' => "Requisition",
     'requisition.created_suffix' => "was recorded.",
     'requisition.empty' => "There are currently no requisitions to display.",
+    'catalog.alias.title' => "Alternative search names",
+    'catalog.alias.help' => "Add supplier names, abbreviations or alternative spellings. Aliases are visible only within this organization.",
+    'catalog.alias.placeholder' => "Alternative name",
+    'catalog.alias.add' => "Add alias",
+    'catalog.alias.remove' => "Remove",
+    'catalog.alias.table.alias' => "Alias",
+    'catalog.alias.table.action' => "Action",
+    'catalog.alias.empty' => "There are no alternative names yet.",
+    'catalog.alias.notice.saved' => "Alternative name saved.",
 ];
