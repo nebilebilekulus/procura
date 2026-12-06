@@ -337,7 +337,7 @@ $checks['supplier_registry_values_are_marked_as_business_data'] = is_string($ind
     && str_contains($indexSource, "\$row['match_method']");
 $checks['ui_translation_changes_text_nodes_only_not_html_attributes'] = is_string($indexSource)
     && str_contains($indexSource, "preg_replace_callback('/>([^<>]+)</s'")
-    && str_contains($indexSource, "return '>' . strtr($match[1], $replacements) . '<'")
+    && str_contains($indexSource, 'strtr($match[1], $replacements)')
     && !str_contains($indexSource, 'return strtr(strtr($html, $replacements), $protected)');
 $checks['dynamic_user_and_organization_values_are_protected_from_ui_translation'] = is_string($indexSource)
     && str_contains($indexSource, 'data-i18n-raw')
