@@ -41,10 +41,24 @@ function redirectTo(string $location): never
 }
 
 
+function translateRoleName(string $code, string $fallback): string
+{
+    $key = match ($code) {
+        'employee' => 'admin.role.employee',
+        'location_manager' => 'admin.role.location_manager',
+        'procurement' => 'admin.role.procurement',
+        'org_admin' => 'admin.role.org_admin',
+        default => null,
+    };
+    return $key === null ? $fallback : Translator::instance()->translate($key);
+}
+
 function translateUiMarkup(string $html): string
 {
     $translator = Translator::instance();
     $replacements = [
+        "Kontrolna tabla" => Html::escape($translator->translate("common.dashboard")),
+        "Sačuvaj" => Html::escape($translator->translate("common.save")),
         "Sistemski podrazumevani jezik" => Html::escape($translator->translate("admin.language.system")),
         "Podrazumevani jezik organizacije" => Html::escape($translator->translate("admin.language.organization_title")),
         "Jezik" => Html::escape($translator->translate("admin.language.label")),
@@ -2380,7 +2394,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
 
         $roleOptions = '';
         foreach ($roles as $role) {
-            $roleOptions .= '<option value="' . Html::escape((string) $role['code']) . '">' . Html::escape((string) $role['name']) . '</option>';
+            $roleOptions .= '<option value="' . Html::escape((string) $role['code']) . '">' . Html::escape(translateRoleName((string) $role['code'], (string) $role['name'])) . '</option>';
         }
         $locationChecks = '';
         foreach ($locations as $location) {
@@ -2430,7 +2444,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
             $rowRoleOptions = '';
             foreach ($roles as $role) {
                 $selected = $userRoleCode === $role['code'] ? ' selected' : '';
-                $rowRoleOptions .= '<option value="' . Html::escape((string) $role['code']) . '"' . $selected . '>' . Html::escape((string) $role['name']) . '</option>';
+                $rowRoleOptions .= '<option value="' . Html::escape((string) $role['code']) . '"' . $selected . '>' . Html::escape(translateRoleName((string) $role['code'], (string) $role['name'])) . '</option>';
             }
             $rowLocations = '';
             foreach ($locations as $location) {
@@ -2481,10 +2495,10 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         $minimumPasswordLength = (int) ($policy['minimum_length'] ?? 4);
         $complexityText = [];
-        foreach ([['require_uppercase', 'veliko slovo'], ['require_lowercase', 'malo slovo'], ['require_number', 'cifru'], ['require_symbol', 'poseban znak']] as [$key, $label]) {
+        foreach ([['require_uppercase', Translator::instance()->translate('admin.password.uppercase')], ['require_lowercase', Translator::instance()->translate('admin.password.lowercase')], ['require_number', Translator::instance()->translate('admin.password.number')], ['require_symbol', Translator::instance()->translate('admin.password.symbol')]] as [$key, $label]) {
             if ((int) ($policy[$key] ?? 0) === 1) { $complexityText[] = $label; }
         }
-        $passwordHint = 'Najmanje ' . $minimumPasswordLength . ' znaka' . ($complexityText ? ' i ' . implode(', ', $complexityText) : '') . '. Za postojeći nalog ostavite prazno.';
+        $passwordHint = Translator::instance()->translate('admin.password.hint_min') . ' ' . $minimumPasswordLength . ' ' . Translator::instance()->translate('admin.password.hint_characters') . ($complexityText ? ' ' . Translator::instance()->translate('admin.password.hint_and') . ' ' . implode(', ', $complexityText) : '') . '. ' . Translator::instance()->translate('admin.password.hint_existing');
         $createForm = '<section class="panel admin-create"><h2>Dodaj korisnika</h2><p class="muted">Ako email već postoji u PROCURA sistemu, dodaće se članstvo u ovu organizaciju. Postojeći globalni nalog i pristup drugim organizacijama se ne menjaju.</p><form method="post" action="/admin/users/create"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><div class="grid"><div class="field"><label for="admin-name">Ime i prezime</label><input id="admin-name" name="full_name" maxlength="190" required></div><div class="field"><label for="admin-email">Email</label><input id="admin-email" name="email" type="email" maxlength="190" required></div><div class="field"><label for="admin-password">Početna lozinka (samo za novi nalog)</label><input id="admin-password" name="initial_password" type="password" minlength="' . $minimumPasswordLength . '" autocomplete="new-password"><small>' . Html::escape($passwordHint) . '</small></div><div class="field"><label for="admin-role">Uloga</label><select id="admin-role" name="role_code" required>' . $roleOptions . '</select></div></div><div class="field"><label class="check-row"><input type="checkbox" name="all_locations_access" value="1"> <span>Pristup svim lokacijama (podrazumevano za Nabavku)</span></label><p class="muted">Lokacije (ako nije uključen pristup svim lokacijama):</p><div class="location-checks">' . $locationChecks . '</div></div><button type="submit">Kreiraj članstvo</button></form></section>';
         $content = '<div class="toolbar"><div><h2>Administracija korisnika</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' . $notice . $createForm .
             $defaultLanguageForm . $policyForm . '<section class="panel admin-members"><h2>Članovi organizacije (' . count($users) . ')</h2><table><thead><tr><th>Korisnik</th><th>Status</th><th>Uloga i dodela lokacija</th><th>Trenutne lokacije</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">Nema članova organizacije.</td></tr>') . '</tbody></table></section>';
