@@ -1,6 +1,6 @@
 # Supplier registry and Octopus import
 
-**Scope:** PR #12, branch `feat/supplier-registry-octopus`. This document describes the implemented design on that branch; it is not evidence of merge, production migration, deployment or production acceptance.
+**Scope/status:** PR #12 (`feat/supplier-registry-octopus`) was merged into `main` on 2026-12-06. This document describes the merged supplier registry/import capability; it is not evidence that production migrations 0015–0017 have been applied, that the feature has been deployed, or that a live Octopus import has been run.
 
 ## Legal supplier registry
 
@@ -83,7 +83,7 @@ Migration files are immutable once applied. See [Database migrations](../databas
 
 The branch includes integration coverage for XLSX staging, matching, manual overrides, approval/apply, identity preservation, mapping preservation, placeholder/zero-padded PIB handling, and deactivation/reactivation. The location-manager catalog permission also has an integration assertion.
 
-The recorded branch head `b713766cb977269adc3672c6015a714b19963b95` passed CI on PHP 8.4 and PHP 8.5 (latest recorded run: [47153103603](https://github.com/nebilebilekulus/procura/actions/runs/47153103603)). CI success does not prove production data has been reconciled or that these migrations have been applied in production.
+The supplier registry/import increment passed CI on PHP 8.4 and PHP 8.5 before merge. The PR was merged on 2026-12-06. CI and merge do not prove production data has been reconciled or that migrations 0015–0017 have been applied in production.
 
 Before production use:
 - verify the live supplier records and legal identifiers against the approved source;
@@ -93,4 +93,13 @@ Before production use:
 - exercise the import against a disposable database first;
 - obtain explicit release approval.
 
-No production deployment or live Octopus import is recorded for PR #12.
+Production deployment, production migration state for 0015–0017 and live Octopus import status are not verified by this repository record.
+
+
+## Manual supplier and mapping UI — known gap
+
+The schema and XLSX import path do not equal a complete manual supplier-management interface. The current supplier create form/service does not yet write all legal registry fields (PIB, registration number, JBKJS, VAT status and customer/supplier flags), and complete edit UI for those fields is absent. The current product-supplier mapping UI also remains on the supplier page and uses ordinary selects rather than the requested live typeahead; visible existing-link markers and the full duplicate-pair edit flow are not yet complete. These requirements are recorded in [Issue #18](https://github.com/nebilebilekulus/procura/issues/18) and must remain open roadmap work until implemented and tested end to end.
+
+## Product-supplier relationship invariants
+
+One product may have multiple active supplier mappings, and one supplier may be linked to multiple products. A product/supplier pair must not have duplicate active mappings. Each product may have at most one active preferred supplier mapping. Adding or deactivating one supplier mapping must not affect other supplier links or historical purchase orders/receipts. Supplier mapping lifecycle and preferred-supplier replacement must preserve identifiers, foreign keys and audit history.
