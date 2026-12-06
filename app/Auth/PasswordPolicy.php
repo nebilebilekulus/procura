@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace Procura\Auth;
 
-use InvalidArgumentException;
+use Procura\Core\CodedInvalidArgumentException;
 use Procura\Core\Database;
 
 final class PasswordPolicy
@@ -37,19 +37,19 @@ final class PasswordPolicy
     {
         $length = function_exists('mb_strlen') ? mb_strlen($password, 'UTF-8') : strlen($password);
         if ($length < (int) $policy['minimum_length']) {
-            throw new InvalidArgumentException('Lozinka mora imati najmanje ' . (int) $policy['minimum_length'] . ' znakova.');
+            throw new CodedInvalidArgumentException('admin.error.password_policy_min_length', 'Password does not meet configured minimum length.');
         }
         if ((int) ($policy['require_uppercase'] ?? 0) === 1 && !preg_match('/\p{Lu}/u', $password)) {
-            throw new InvalidArgumentException('Lozinka mora sadržati najmanje jedno veliko slovo.');
+            throw new CodedInvalidArgumentException('admin.error.password_policy_uppercase', 'Password is missing an uppercase letter.');
         }
         if ((int) ($policy['require_lowercase'] ?? 0) === 1 && !preg_match('/\p{Ll}/u', $password)) {
-            throw new InvalidArgumentException('Lozinka mora sadržati najmanje jedno malo slovo.');
+            throw new CodedInvalidArgumentException('admin.error.password_policy_lowercase', 'Password is missing a lowercase letter.');
         }
         if ((int) ($policy['require_number'] ?? 0) === 1 && !preg_match('/[0-9]/', $password)) {
-            throw new InvalidArgumentException('Lozinka mora sadržati najmanje jednu cifru.');
+            throw new CodedInvalidArgumentException('admin.error.password_policy_number', 'Password is missing a number.');
         }
         if ((int) ($policy['require_symbol'] ?? 0) === 1 && !preg_match('/[^\p{L}\p{N}]/u', $password)) {
-            throw new InvalidArgumentException('Lozinka mora sadržati najmanje jedan znak koji nije slovo ili cifra.');
+            throw new CodedInvalidArgumentException('admin.error.password_policy_symbol', 'Password is missing a symbol.');
         }
     }
 }
