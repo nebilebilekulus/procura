@@ -307,11 +307,29 @@ $checks['dashboard_and_admin_render_through_localization_helper'] = is_string($i
     && str_contains($indexSource, 'translate("admin.language.organization_title")')
     && str_contains($indexSource, "translate('dashboard.menu.procurement')");
 $checks['catalogue_and_supplier_import_screens_use_translated_ui'] = is_string($indexSource)
-    && str_contains($indexSource, "renderPage(Translator::instance()->translate('dashboard.menu.import'), $content, true)")
-    && str_contains($indexSource, "renderPage(Translator::instance()->translate('suppliers.title'), $content, true)")
-    && str_contains($indexSource, "renderPage(Translator::instance()->translate('supplier_import.title'), $content, true)")
-    && str_contains($indexSource, "translate('import.catalog.upload_title')")
-    && str_contains($indexSource, "translate('supplier_import.upload_title')");
+    && str_contains($indexSource, "renderPage(Translator::instance()->translate('dashboard.menu.import'), \$content, true)")
+    && str_contains($indexSource, "renderPage(Translator::instance()->translate('suppliers.title'), \$content, true)")
+    && str_contains($indexSource, "renderPage(Translator::instance()->translate('supplier_import.title'), \$content, true)")
+    && str_contains($indexSource, 'translate("import.catalog.upload_title")')
+    && str_contains($indexSource, 'translate("supplier_import.upload_title")');
+$checks['import_and_supplier_translation_keys_exist_in_both_locales'] = (function () use ($translator, $srKeys, $enKeys): bool {
+    $required = [
+        'import.catalog.upload_title', 'import.catalog.upload_help', 'import.preview.mapping_note',
+        'import.approval.button', 'import.apply.button', 'suppliers.title', 'suppliers.new.title',
+        'suppliers.mapping.edit_title', 'suppliers.table.active', 'supplier_import.title',
+        'supplier_import.upload_help', 'supplier_import.status.matched', 'supplier_import.explanation',
+        'supplier_import.apply.button', 'supplier_import.label.pib', 'supplier_import.label.active',
+    ];
+    foreach ($required as $key) { if (!isset($srKeys[$key], $enKeys[$key])) { return false; } }
+    $translator->useLocale('sr');
+    $sr = $translator->translate('suppliers.title') === 'Dobavljači i veze proizvoda'
+        && $translator->translate('supplier_import.status.manual') === 'Ručna provera'
+        && $translator->translate('import.apply.button') === 'Primeni u aktivni katalog';
+    $translator->useLocale('en');
+    return $sr && $translator->translate('suppliers.title') === 'Suppliers and product links'
+        && $translator->translate('supplier_import.status.manual') === 'Manual review'
+        && $translator->translate('import.apply.button') === 'Apply to active catalogue';
+})();
 $checks['supplier_registry_values_are_marked_as_business_data'] = is_string($indexSource)
     && str_contains($indexSource, "data-i18n-raw>' . Html::escape((string) ($data['Naziv'] ?? ''))")
     && str_contains($indexSource, "data-i18n-raw>' . Html::escape((string) ($data['Adresa'] ?? ''))")
@@ -323,7 +341,7 @@ $checks['ui_translation_changes_text_nodes_only_not_html_attributes'] = is_strin
 $checks['dynamic_user_and_organization_values_are_protected_from_ui_translation'] = is_string($indexSource)
     && str_contains($indexSource, 'data-i18n-raw')
     && str_contains($indexSource, '$protected[$token] = $match[0]')
-    && str_contains($indexSource, 'strtr(strtr($html, $replacements), $protected)');
+    && str_contains($indexSource, 'return strtr($html, $protected);');
 $checks['dashboard_menu_uses_translated_labels_and_descriptions'] = is_string($indexSource)
     && !str_contains($indexSource, "['purchase_order.manage', '/procurement', 'Nabavni pregled'")
     && !str_contains($indexSource, "['delivery.receive', '/deliveries', 'Prijem robe'")
