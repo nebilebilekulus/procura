@@ -5,6 +5,7 @@ namespace Procura\Purchasing;
 
 use DateTimeImmutable;
 use InvalidArgumentException;
+use Procura\Core\CodedInvalidArgumentException;
 use PDO;
 use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
@@ -34,7 +35,7 @@ final class PurchaseOrderService
     ): array {
         $this->authorize($membershipId, $organizationId, 'purchase_order.manage');
         if ($items === [] || count($items) > 100) {
-            throw new InvalidArgumentException('A purchase order must contain between 1 and 100 lines.');
+            throw new CodedInvalidArgumentException('purchase_order.error.line_count', 'A purchase order must contain between 1 and 100 lines.');
         }
         $db = Database::connection();
         // The demand row lock serializes reservations. READ COMMITTED ensures the
@@ -51,7 +52,7 @@ final class PurchaseOrderService
             $supplierQuery->execute(['supplier' => $supplierId, 'org' => $organizationId]);
             $supplier = $supplierQuery->fetch(PDO::FETCH_ASSOC);
             if (!$supplier) {
-                throw new InvalidArgumentException('Supplier is not active in this organization.');
+                throw new CodedInvalidArgumentException('purchase_order.error.supplier_inactive', 'Supplier is not active in this organization.');
             }
 
             $poId = self::uuid();
@@ -73,14 +74,14 @@ final class PurchaseOrderService
             $poItemIds = [];
             foreach ($items as $item) {
                 if (!is_array($item)) {
-                    throw new InvalidArgumentException('Invalid purchase order line.');
+                    throw new CodedInvalidArgumentException('purchase_order.error.line_invalid', 'Invalid purchase order line.');
                 }
                 $productId = trim((string) ($item['product_id'] ?? ''));
                 $unitId = trim((string) ($item['unit_id'] ?? ''));
                 $quantity = self::quantity($item['quantity'] ?? null);
                 $allocations = $item['allocations'] ?? null;
                 if ($productId === '' || $unitId === '' || !is_array($allocations) || $allocations === []) {
-                    throw new InvalidArgumentException('Each purchase order line needs a product, unit and at least one demand allocation.');
+                    throw new CodedInvalidArgumentException('purchase_order.error.line_incomplete', 'Each purchase order line needs a product, unit and at least one demand allocation.');
                 }
 
                 $productQuery = $db->prepare(
@@ -88,16 +89,16 @@ final class PurchaseOrderService
                 );
                 $productQuery->execute(['id' => $productId, 'org' => $organizationId]);
                 if ($productQuery->fetchColumn() === false) {
-                    throw new InvalidArgumentException('Product is not active in this organization.');
+                    throw new CodedInvalidArgumentException('common.error.product_inactive', 'Product is not active in this organization.');
                 }
 
                 $poItemId = self::uuid();
                 $price = $item['unit_price'] ?? null;
                 if ($price !== null && (!is_string($price) && !is_int($price) && !is_float($price))) {
-                    throw new InvalidArgumentException('Invalid unit price.');
+                    throw new CodedInvalidArgumentException('purchase_order.error.unit_price_invalid', 'Invalid unit price.');
                 }
                 if ($price !== null && !preg_match('/^\d{1,14}(?:\.\d{1,4})?$/', (string) $price)) {
-                    throw new InvalidArgumentException('Unit price must be a non-negative decimal with at most four decimal places.');
+                    throw new CodedInvalidArgumentException('purchase_order.error.unit_price_precision', 'Unit price must be a non-negative decimal with at most four decimal places.');
                 }
                 $db->prepare(
                     'INSERT INTO purchase_order_items
@@ -114,12 +115,12 @@ final class PurchaseOrderService
                 $seenDemand = [];
                 foreach ($allocations as $allocation) {
                     if (!is_array($allocation)) {
-                        throw new InvalidArgumentException('Invalid demand allocation.');
+                        throw new CodedInvalidArgumentException('purchase_order.error.allocation_invalid', 'Invalid demand allocation.');
                     }
                     $reqItemId = trim((string) ($allocation['requisition_item_id'] ?? ''));
                     $allocatedQuantity = self::quantity($allocation['quantity'] ?? null);
                     if ($reqItemId === '' || isset($seenDemand[$reqItemId])) {
-                        throw new InvalidArgumentException('Each demand line may appear only once per purchase order line.');
+                        throw new CodedInvalidArgumentException('purchase_order.error.duplicate_allocation', 'Each demand line may appear only once per purchase order line.');
                     }
                     $seenDemand[$reqItemId] = true;
 
@@ -134,7 +135,7 @@ final class PurchaseOrderService
                     $demand = $demandQuery->fetch(PDO::FETCH_ASSOC);
                     if (!$demand || $demand['product_id'] !== $productId || $demand['unit_id'] !== $unitId
                         || !in_array($demand['status'], ['requested', 'ordered_pending_delivery'], true)) {
-                        throw new InvalidArgumentException('Allocation must match an active requisition line with the same product and base unit.');
+                        throw new CodedInvalidArgumentException('purchase_order.error.allocation_mismatch', 'Allocation must match an active requisition line with the same product and base unit.');
                     }
                     if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $demand['location_id'])) {
                         throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for every location included in this purchase order.');
@@ -162,7 +163,7 @@ final class PurchaseOrderService
                     );
                     $compare->execute(['requested' => $allocatedQuantity, 'remaining' => $remaining]);
                     if ((int) $compare->fetchColumn() !== 1) {
-                        throw new InvalidArgumentException('Allocation exceeds the unallocated requested quantity.');
+                        throw new CodedInvalidArgumentException('purchase_order.error.allocation_exceeded', 'Allocation exceeds the unallocated requested quantity.');
                     }
 
                     $db->prepare(
@@ -182,7 +183,7 @@ final class PurchaseOrderService
                 );
                 $sumQuery->execute(['quantity' => $quantity, 'item' => $poItemId, 'org' => $organizationId]);
                 if ((int) $sumQuery->fetchColumn() !== 1) {
-                    throw new InvalidArgumentException('Purchase order line quantity must equal the sum of its demand allocations.');
+                    throw new CodedInvalidArgumentException('purchase_order.error.allocation_total_mismatch', 'Purchase order line quantity must equal the sum of its demand allocations.');
                 }
                 $poItemIds[] = $poItemId;
             }
@@ -221,7 +222,7 @@ final class PurchaseOrderService
             $poQuery->execute(['id' => $purchaseOrderId, 'org' => $organizationId]);
             $po = $poQuery->fetch(PDO::FETCH_ASSOC);
             if (!$po || $po['status'] !== 'draft') {
-                throw new InvalidArgumentException('Only a draft purchase order can be marked as ordered.');
+                throw new CodedInvalidArgumentException('purchase_order.error.order_draft_only', 'Only a draft purchase order can be marked as ordered.');
             }
 
             $demandQuery = $db->prepare(
@@ -239,7 +240,7 @@ final class PurchaseOrderService
             $demandQuery->execute(['po' => $purchaseOrderId, 'org' => $organizationId]);
             $lines = $demandQuery->fetchAll(PDO::FETCH_ASSOC);
             if ($lines === []) {
-                throw new InvalidArgumentException('A purchase order without demand allocations cannot be ordered.');
+                throw new CodedInvalidArgumentException('purchase_order.error.no_allocations', 'A purchase order without demand allocations cannot be ordered.');
             }
 
             foreach ($lines as $line) {
@@ -247,7 +248,7 @@ final class PurchaseOrderService
                     throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for every location included in this purchase order.');
                 }
                 if (!in_array($line['status'], ['requested', 'ordered_pending_delivery'], true)) {
-                    throw new InvalidArgumentException('A linked requisition line is no longer eligible for ordering.');
+                    throw new CodedInvalidArgumentException('purchase_order.error.requisition_ineligible', 'A linked requisition line is no longer eligible for ordering.');
                 }
                 if ($line['status'] === 'requested') {
                     $db->prepare(
@@ -360,7 +361,7 @@ final class PurchaseOrderService
             $poQuery->execute(['id' => $purchaseOrderId, 'org' => $organizationId]);
             $po = $poQuery->fetch(PDO::FETCH_ASSOC);
             if (!$po || !in_array($po['status'], ['draft', 'ordered'], true)) {
-                throw new InvalidArgumentException('Only draft or sent purchase orders without recorded receipts can be cancelled.');
+                throw new CodedInvalidArgumentException('purchase_order.error.cancel_state', 'Only draft or sent purchase orders without recorded receipts can be cancelled.');
             }
 
             $privileged = $this->hasCancellationRole($membershipId, $organizationId);
@@ -569,7 +570,7 @@ final class PurchaseOrderService
         if ((!is_string($value) && !is_int($value) && !is_float($value))
             || !preg_match('/^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/', trim((string) $value))
             || !Decimal::isPositive((string) $value)) {
-            throw new InvalidArgumentException('Quantity must be greater than zero with at most four decimal places.');
+            throw new CodedInvalidArgumentException('common.error.quantity_precision', 'Quantity must be greater than zero with at most four decimal places.');
         }
         return Decimal::format(Decimal::normalize($value));
     }
@@ -579,7 +580,7 @@ final class PurchaseOrderService
         if ($value === null) { return null; }
         $value = trim($value);
         if ($value === '') { return null; }
-        if (strlen($value) > $max) { throw new InvalidArgumentException($label . ' is too long.'); }
+        if (strlen($value) > $max) { throw new CodedInvalidArgumentException('common.error.validation', $label . ' is too long.'); }
         return $value;
     }
 
@@ -588,7 +589,7 @@ final class PurchaseOrderService
         if ($value === null || trim($value) === '') { return null; }
         $date = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value);
         if (!$date || $date->format('Y-m-d H:i:s') !== $value) {
-            throw new InvalidArgumentException('Expected delivery must use YYYY-MM-DD HH:MM:SS.');
+            throw new CodedInvalidArgumentException('purchase_order.error.expected_delivery_format', 'Expected delivery must use YYYY-MM-DD HH:MM:SS.');
         }
         return $value;
     }
