@@ -68,9 +68,9 @@ Suggested permission key for the future narrow privilege: `requisition.view_orga
 - [x] Initial row validation and batch preview (unit/category/duplicate checks; runtime verification pending)
 - [x] Explicit row mapping, version-bound approval and transactional live apply (runtime verification pending)
 - [ ] MariaDB integration tests for catalog permissions, tenant isolation, uniqueness and unit conversions
-- [ ] Add optional product image and optional external product/reference URL, retaining the existing product note
-- [ ] Validate uploaded image type/size, store files privately (outside public web root where possible), and serve through an authorized application route; store only the managed file reference/path in the database
-- [ ] Validate external URL scheme and render it safely; do not fetch remote images automatically or make the URL a trusted source
+- [x] Add optional product image and optional external product/reference URL, retaining the existing product note (implemented in PR #5 and included in the deployed baseline)
+- [x] Validate uploaded image type/size, store files privately (outside public web root where possible), and serve through an authorized application route; store only the managed file reference/path in the database (implemented in PR #5; production configuration still requires review)
+- [x] Validate external URL scheme and render it safely; do not fetch remote images automatically or make the URL a trusted source (implemented in PR #5)
 
 ## Stage 3 — Requisitions
 - [x] Domain rules documented in docs/REQUISITIONS.md (line-level statuses, duplicate key, quantity exception, authorization and audit)
@@ -80,7 +80,7 @@ Suggested permission key for the future narrow privilege: `requisition.view_orga
 - [x] Explicit additional-quantity approval and immutable adjustment history (CI integration checks passed)
 - [x] Requisition line state machine and hold/release reasons (CI integration checks passed)
 - [x] Initial procurement worklist (aggregated active demand, location traceability, status/search filters; CI passed and production smoke test completed after PR #1)
-- [x] Procurement lifecycle visibility (draft allocation, sent order, partial/full receipt stages, visible hold reason; implemented in PR #2 and CI passed on PHP 8.4/8.5; production verification pending)
+- [x] Procurement lifecycle visibility (draft allocation, sent order, partial/full receipt stages, visible hold reason; implemented in PR #2 and included in the 2026-12-06 production baseline; workflow-specific acceptance remains pending)
 
 ## Stage 4 — Orders and receiving
 - [x] Supplier purchase-order draft and confirmation service (CI integration checks passed; UI pending)
@@ -94,9 +94,9 @@ Suggested permission key for the future narrow privilege: `requisition.view_orga
 - [ ] End-to-end operational verification of requisition → procurement → order → partial/full receiving → closure
 
 ## Stage 5 — First operational release and pilot hardening
-- [ ] Deploy PR #2 and verify lifecycle/hold-reason behavior in production
+- [x] Deploy merged procurement lifecycle/hold-reason code (included in 2026-12-06 production baseline); [ ] complete role-based workflow acceptance
 - [ ] Complete remaining blocking UI and authorization gaps identified by the role/scope review
-- [ ] Verify catalog image and URL workflows after implementation
+- [ ] Verify catalog image and URL workflows against production storage/configuration and intended user roles
 - [ ] Security review (initial receiving review documented; exact DECIMAL(18,4) arithmetic remediation passed CI on PHP 8.4 and 8.5; independent review and acceptance remain)
 - [ ] Backup/restore rehearsal
 - [ ] Performance checks
@@ -170,13 +170,13 @@ The user-facing scope was brought forward for the current pilot: organization ad
 - Purchase-order transitions include `draft` → `ordered` → `partially_received` → `received`, plus cancellation from `draft` or `ordered`. A draft may be cancelled by its creator (with active membership and access to every allocated location) or by a member with `purchase_order.cancel_any`. A sent order (`ordered`) may be cancelled only by a member with `purchase_order.cancel_any` (assigned to Procurement, Finance and organization Admin); this central permission is not constrained by the actor's assigned-location list. Tenant and active-membership checks remain mandatory. Orders with partial or full receipts cannot be cancelled. Cancelling a sent order releases requisition demand only when no other active purchase-order allocation remains.
 - The organization communication channel is currently stored per organization but has no application setting UI. Add its management to the Admin panel in a future version; do not add it to this release.
 - Supplier invoices, accounting postings, payments and external-system integration schemas/services are not part of the current release. Integrations remain future work.
-- The organization Admin panel and individual financial permission controls are implemented in PR #7 but are not in production until the PR is merged and deployed. Production availability must be verified separately.
+- The organization Admin panel and individual financial permission controls were implemented in PR #7, merged on 2026-11-29 and included in the production baseline deployed on 2026-12-06. Workflow-specific user acceptance remains separate.
 
 
 
 ## Supplier registry and location-manager catalog maintenance — PR #12
 
-**Implemented on the feature branch; not merged or deployed.**
+**Merged to main and deployed on 2026-12-06.** The exact merge commit, CI evidence and operator-confirmed migration state are recorded in the production baseline snapshot below.
 
 - [x] Add legal registry fields for suppliers: PIB, registration number, JBKJS, VAT status, customer and supplier flags (migration 0015).
 - [x] Add organization-scoped supplier import staging and match-reason tracking (migration 0016).
@@ -188,14 +188,27 @@ The user-facing scope was brought forward for the current pilot: organization ad
 - [x] Keep `catalog.manage` separate from `supplier.manage`.
 - [x] Add integration assertions for the new import and permission paths; recorded branch CI passed on PHP 8.4 and 8.5.
 
-### Remaining before merge / production use
+### Remaining operational assurance and acceptance
 
 - [ ] Re-check all changed route-level permission, tenant and CSRF boundaries.
 - [ ] Complete source-level functional audit of catalog, supplier, requisition, purchase-order, receiving and report workflows.
 - [ ] Verify actual production category assignments (including the previously reported “Higijena” mapping) against a safe database export; source code alone cannot prove live data is corrected.
-- [ ] Confirm a safe, supported way to execute the CLI-only migration runner on the cPanel hosting account.
+- [ ] Establish and document a repeatable supported migration execution procedure for future cPanel releases; the 2026-12-06 migrations were applied manually through phpMyAdmin and checksums were recorded.
 - [ ] Complete backup/restore rehearsal and production migration rehearsal.
 - [ ] Complete independent security review and user acceptance.
-- [ ] Obtain explicit approval before merge and a separate explicit approval before production deployment.
+- [x] PR #12 merged and production deployment separately confirmed on 2026-12-06 (see docs/DEPLOYMENT.md).
 
 Do not mark these remaining gates complete based on CI success alone.
+
+## Production baseline snapshot — 2026-12-06
+
+The following release state supersedes older notes that describe PR #7 or PR #12 as open/unmerged:
+
+- PR #7 was merged on 2026-11-29. Its receiving, procurement, catalog-search/alias and organization-administration functionality is part of the deployed baseline.
+- PR #12 was merged on 2026-12-06 and deployed to production, as confirmed by the operator. Merge commit: e13880a281e8043b5b8bbacf9da35cd28f70b17b.
+- The operator confirmed the production migration ledger through 0018. Migrations 0015–0018 are recorded as applied.
+- Exact-commit CI run #429 passed PHP 8.4 and PHP 8.5 quality jobs, including migrations, seed, security checks, MariaDB integration and HTTP smoke tests. The PHP 8.5 deployment package was built and uploaded.
+- The Octopus supplier import is implemented and deployed as a capability; no live supplier-import batch is confirmed as applied.
+- Backup/restore rehearsal, independent security review and formal acceptance at all three pilot locations remain open.
+
+The checkbox lists above track implementation scope and may include items whose operational verification is still pending. Do not interpret [x] as proof of production deployment or acceptance; use the release-state evidence above and the deployment/change log.

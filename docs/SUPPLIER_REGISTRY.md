@@ -1,6 +1,6 @@
 # Supplier registry and Octopus import
 
-**Scope:** PR #12, branch `feat/supplier-registry-octopus`. This document describes the implemented design on that branch; it is not evidence of merge, production migration, deployment or production acceptance.
+**Scope:** PR #12, merged to main on 2026-12-06. This document describes the merged implementation and its intended safeguards. Production deployment and migration status are recorded from the operator's confirmation; this does not establish that the staged Octopus workbook was imported into live supplier records.
 
 ## Legal supplier registry
 
@@ -83,14 +83,16 @@ Migration files are immutable once applied. See [Database migrations](../databas
 
 The branch includes integration coverage for XLSX staging, matching, manual overrides, approval/apply, identity preservation, mapping preservation, placeholder/zero-padded PIB handling, and deactivation/reactivation. The location-manager catalog permission also has an integration assertion.
 
-The recorded branch head `b713766cb977269adc3672c6015a714b19963b95` passed CI on PHP 8.4 and PHP 8.5 (latest recorded run: [47153103603](https://github.com/nebilebilekulus/procura/actions/runs/47153103603)). CI success does not prove production data has been reconciled or that these migrations have been applied in production.
+PR #12 was merged on 2026-12-06. The reviewed PR head was bbd3d187a344def7aca1bc6330c844ee515df872; merge commit e13880a281e8043b5b8bbacf9da35cd28f70b17b passed exact-commit CI run [#429](https://github.com/nebilebilekulus/procura/actions/runs/47592829179) on PHP 8.4 and 8.5. The CI run includes PHP syntax, migration/seed, security, MariaDB integration and HTTP smoke checks; the PHP 8.5 job also built and uploaded the production package.
 
-Before production use:
-- verify the live supplier records and legal identifiers against the approved source;
-- back up the dedicated PROCURA database;
-- apply the reviewed migrations using the repository migration runner;
-- verify the migration ledger and supplier/mapping row counts;
-- exercise the import against a disposable database first;
-- obtain explicit release approval.
+The operator confirmed deployment of the application package and migrations 0015–0018 on 2026-12-06, with the production migration ledger at 0018. The SQL was applied through phpMyAdmin and checksums were recorded in schema_migrations. This is an operator-confirmed record, not independent access to the live database.
 
-No production deployment or live Octopus import is recorded for PR #12.
+**Important distinction:** the production deployment does not mean that the staged Octopus workbook was applied to the live supplier registry. No live Octopus import batch, batch ID or accepted reconciliation result is recorded here.
+
+Before the first live Octopus batch:
+- verify the current supplier records and legal identifiers against the approved source;
+- take and verify a fresh backup of the dedicated PROCURA database and private import files;
+- run the exact workbook through staging and review every ambiguous, name-only, placeholder or malformed identifier;
+- approve only the current batch version and confirm the apply operation is transactional;
+- record the batch ID, source checksum, operator, timestamp, reviewed decisions and post-apply supplier/mapping counts;
+- verify existing supplier IDs and product-supplier mapping references remain intact.

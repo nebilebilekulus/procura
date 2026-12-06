@@ -26,7 +26,7 @@ Run `bash tests/http_smoke.sh` only from a disposable checkout. It creates a tem
 ## Integration-test database safety
 
 Create a separate, disposable MariaDB database (for example `procura_test`),
-apply all migrations through `0013`, and configure a private test `.env`
+apply all migrations through `0018`, and configure a private test `.env`
 file to point to it. The integration runner refuses to start unless
 `DB_DATABASE` ends with `_test`. Never point it at the Be Well pilot or
 WordPress database. The runner uses a transaction and rolls its fixture rows
@@ -169,7 +169,7 @@ Verify:
 
 ## PR #12 release evidence
 
-The recorded feature-branch head `b713766cb977269adc3672c6015a714b19963b95` passed the GitHub Actions CI runs on PHP 8.4 and PHP 8.5; latest recorded run: [47153103603](https://github.com/nebilebilekulus/procura/actions/runs/47153103603). Re-check CI against the exact head SHA before merge. CI does not replace production backup/restore rehearsal, migration execution, live data reconciliation or user acceptance.
+PR #12 was merged to main on 2026-12-06. The reviewed head was bbd3d187a344def7aca1bc6330c844ee515df872; merge commit e13880a281e8043b5b8bbacf9da35cd28f70b17b passed exact-commit CI run [#429](https://github.com/nebilebilekulus/procura/actions/runs/47592829179) on PHP 8.4 and PHP 8.5. The run completed syntax, migration, seed, security, MariaDB integration and HTTP smoke checks; the PHP 8.5 job also built and uploaded the production package. CI does not replace production backup/restore rehearsal, live data reconciliation or user acceptance.
 
 ## Functional concurrency review (2026-12-04)
 
@@ -192,3 +192,17 @@ The verified integration suite reported 136 passed and 0 failed on PHP 8.4 and P
 - Different forms/receipts use different keys; supplier delivery-note numbers are not assumed globally unique.
 - InnoDB deadlocks (1213 / SQLSTATE 40001) and lock-wait timeouts (1205) roll back and retry the entire transaction at most twice after the initial attempt. All other exceptions fail immediately.
 - Verify duplicate-key replay, changed-payload rejection, bounded retry classification and the two-process duplicate-requisition test against MariaDB.
+
+## Release verification — PR #12 merge commit (2026-12-06)
+
+Exact merge commit: e13880a281e8043b5b8bbacf9da35cd28f70b17b.
+
+GitHub Actions run [#429](https://github.com/nebilebilekulus/procura/actions/runs/47592829179) completed successfully:
+- PHP 8.4 quality job: passed.
+- PHP 8.5 quality job: passed.
+- Both jobs completed Composer validation/install, PHP syntax checks, schema migrations, Be Well reference seed, security unit checks, MariaDB integration checks and HTTP smoke checks.
+- PHP 8.5 additionally built and uploaded the production deployment package.
+
+This is automated CI evidence for the exact merge commit. It does not prove production configuration, production data reconciliation, successful restore from backup, or acceptance by users at all pilot locations.
+
+The operator separately confirmed the 2026-12-06 production deployment and migration ledger through 0018. See [Deployment](DEPLOYMENT.md). The Octopus supplier import remains a separate staged workflow and no live import result is recorded.
