@@ -12,7 +12,7 @@ final class Session
         }
 
         if (headers_sent()) {
-            throw new \RuntimeException('Session cannot start after response output.');
+            throw new CodedRuntimeException('common.error.generic', 'Session cannot start after response output.');
         }
 
         ini_set('session.use_strict_mode', '1');
@@ -23,10 +23,10 @@ final class Session
         $secure = Config::bool('SESSION_SECURE', true);
         $sameSite = Config::get('SESSION_SAME_SITE', 'Lax') ?? 'Lax';
         if (!in_array($sameSite, ['Strict', 'Lax', 'None'], true)) {
-            throw new \RuntimeException('SESSION_SAME_SITE must be Strict, Lax, or None.');
+            throw new CodedRuntimeException('common.error.generic', 'SESSION_SAME_SITE must be Strict, Lax, or None.');
         }
         if ($sameSite === 'None' && !$secure) {
-            throw new \RuntimeException('SameSite=None requires secure session cookies.');
+            throw new CodedRuntimeException('common.error.generic', 'SameSite=None requires secure session cookies.');
         }
 
         session_name('PROCURA_SESSION');
@@ -39,7 +39,7 @@ final class Session
         ]);
 
         if (!session_start()) {
-            throw new \RuntimeException('Session could not be started.');
+            throw new CodedRuntimeException('common.error.generic', 'Session could not be started.');
         }
     }
 
@@ -47,7 +47,7 @@ final class Session
     {
         self::start();
         if (!session_regenerate_id(true)) {
-            throw new \RuntimeException('Session ID could not be regenerated.');
+            throw new CodedRuntimeException('common.error.generic', 'Session ID could not be regenerated.');
         }
     }
 
