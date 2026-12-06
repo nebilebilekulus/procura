@@ -2928,7 +2928,7 @@ if (in_array($path, ['/admin/data-cleanup'], true)) {
             renderPage('Čišćenje operativnih podataka', '<p class="error">Forma je istekla. Osvežite stranicu i pokušajte ponovo.</p>');
         }
         try {
-            $deletedCounts = $cleanup->purge(
+            $cleanup->purge(
                 $membershipId,
                 $organizationId,
                 (string) ($_POST['confirmation'] ?? '')
@@ -2937,7 +2937,7 @@ if (in_array($path, ['/admin/data-cleanup'], true)) {
         } catch (Throwable $exception) {
             http_response_code(400);
             $counts = $cleanup->preview($membershipId, $organizationId);
-            $error = '<p class="error">Brisanje nije izvršeno. ' . Html::escape(ErrorPresenter::messageForCode(ErrorPresenter::code($exception))) . '</p>';
+            $error = '<p class="error">Brisanje nije izvršeno. Proverite unetu potvrdu. Ako se greška ponovi, proverite serverski zapis.</p>';
         }
     }
 
@@ -2971,7 +2971,7 @@ if (in_array($path, ['/admin/data-cleanup'], true)) {
         '<section class="panel"><h2>Pregled podataka za brisanje</h2><p>Biće trajno uklonjena sva trebovanja, porudžbenice, prijemi/otpremnice i njihove povezane stavke, raspodele i istorija statusa u ovoj organizaciji.</p>' .
         '<table><thead><tr><th>Vrsta zapisa</th><th>Broj</th></tr></thead><tbody>' . $rows .
         '<tr><th>Ukupno zapisa</th><th>' . $total . '</th></tr></tbody></table></section>' .
-        '<section class="panel"><h2>Trajno brisanje</h2><p class="error"><strong>Upozorenje:</strong> Ova radnja se ne može opozvati. Preporučeno je da pre toga postoji svež i proverен backup baze.</p>' .
+        '<section class="panel"><h2>Trajno brisanje</h2><p class="error"><strong>Upozorenje:</strong> Ova radnja se ne može opozvati. Preporučeno je da pre toga postoji svež i proveren backup baze.</p>' .
         '<p>Neće biti obrisani: proizvodi, slike proizvoda, kategorije, dobavljači, veze proizvoda i dobavljača, korisnici, lokacije, podešavanja i audit istorija.</p>' .
         '<form method="post" action="/admin/data-cleanup"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
         '<div class="field"><label for="cleanup-confirmation">Za potvrdu unesite tačno: <strong>OBRISI NABAVNE PODATKE</strong></label>' .
