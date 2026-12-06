@@ -19,7 +19,9 @@ final class AuthService
     {
         $query = Database::connection()->prepare(
             'SELECT m.id AS membership_id, m.organization_id,
-                    o.name AS organization_name, o.slug AS organization_slug
+                    o.name AS organization_name, o.slug AS organization_slug,
+                    u.language_preference AS user_language,
+                    o.default_language AS organization_default_language
              FROM memberships m
              INNER JOIN organizations o ON o.id = m.organization_id
              INNER JOIN users u ON u.id = m.user_id
