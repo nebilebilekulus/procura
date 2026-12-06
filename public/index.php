@@ -20,6 +20,7 @@ use Procura\Purchasing\PurchaseOrderService;
 use Procura\Receiving\DeliveryService;
 use Procura\Core\Database;
 use Procura\Core\Decimal;
+use Procura\Core\Translator;
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
@@ -41,7 +42,7 @@ function redirectTo(string $location): never
 function renderPage(string $title, string $content, bool $wide = false): never
 {
     header('Content-Type: text/html; charset=utf-8');
-    echo '<!doctype html><html lang="sr"><head><meta charset="utf-8">';
+    echo '<!doctype html><html lang="' . Html::escape(Translator::instance()->locale()) . '"><head><meta charset="utf-8">';
     echo '<meta name="viewport" content="width=device-width, initial-scale=1">';
 
     echo '<title>' . Html::escape($title) . ' · PROCURA</title>';
@@ -124,6 +125,48 @@ if ($path === '/health') {
 }
 
 Session::start();
+
+// Locale selection is presentation-only. Access is still revalidated by each
+// protected route before any business operation is allowed.
+if (isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
+    $localeMemberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
+    foreach ($localeMemberships as $localeMembership) {
+        if (
+            hash_equals((string) $localeMembership['membership_id'], (string) $_SESSION['membership_id'])
+            && hash_equals((string) $localeMembership['organization_id'], (string) $_SESSION['organization_id'])
+        ) {
+            Translator::instance()->useLocale(Translator::resolveLocale(
+                $localeMembership['user_language'] ?? null,
+                $localeMembership['organization_default_language'] ?? null,
+                Config::get('APP_LOCALE', 'sr')
+            ));
+            break;
+        }
+    }
+}
+
+if ($path === '/settings/language' && $method === 'POST') {
+    if (!isset($_SESSION['user_id'])) {
+        redirectTo('/login');
+    }
+    if (!Csrf::verify($_POST['_csrf'] ?? null)) {
+        http_response_code(419);
+        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+    }
+    $language = trim((string) ($_POST['language_preference'] ?? ''));
+    if ($language !== '' && !in_array($language, Translator::supportedLocales(), true)) {
+        http_response_code(422);
+        renderPage('Neispravan jezik', '<p class="error">Izabrani jezik nije podržan.</p>');
+    }
+    $statement = Database::connection()->prepare(
+        'UPDATE users SET language_preference = :language, updated_at = NOW() WHERE id = :user_id'
+    );
+    $statement->execute([
+        'language' => $language === '' ? null : $language,
+        'user_id' => (string) $_SESSION['user_id'],
+    ]);
+    redirectTo('/app?language_updated=1');
+}
 
 if ($path === '/api/requisition-products' && $method === 'GET') {
     header('Content-Type: application/json; charset=utf-8');
@@ -2391,7 +2434,15 @@ if ($path === '/app' && $method === 'GET') {
         $seenMenus[$url] = true;
         $menuHtml .= '<a class="module-card" href="' . Html::escape($url) . '"><strong>' . Html::escape($label) . '</strong><span class="muted">' . Html::escape($description) . '</span></a>';
     }
-    $dashboard = '<div class="toolbar"><div><h2>Dobro došli, ' . $name . '</h2><p>Organizacija: <strong>' . $organization . '</strong></p></div><form method="post" action="/logout"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">Odjavi se</button></form></div>' .
+    $languageOptions = '<option value="">Automatski (organizacija / sistem)</option>';
+    foreach (Translator::supportedLocales() as $localeOption) {
+        $selectedLanguage = (string) ($activeMembership['user_language'] ?? '') === $localeOption ? ' selected' : '';
+        $languageLabel = $localeOption === 'sr' ? 'Srpski' : 'English';
+        $languageOptions .= '<option value="' . Html::escape($localeOption) . '"' . $selectedLanguage . '>' . $languageLabel . '</option>';
+    }
+    $languageForm = '<form method="post" action="/settings/language" class="toolbar"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><label for="user-language">Jezik</label><select id="user-language" name="language_preference">' . $languageOptions . '</select><button class="inline secondary" type="submit">Sačuvaj jezik</button></form>';
+    $languageNotice = isset($_GET['language_updated']) ? '<p class="notice">Podešavanje jezika je sačuvano.</p>' : '';
+    $dashboard = '<div class="toolbar"><div><h2>Dobro došli, ' . $name . '</h2><p>Organizacija: <strong>' . $organization . '</strong></p></div><form method="post" action="/logout"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">Odjavi se</button></form></div>' . $languageNotice . $languageForm .
         '<section class="module-grid">' . ($menuHtml !== '' ? $menuHtml : '<section class="panel"><p>Vašem nalogu trenutno nisu dodeljene dostupne funkcije.</p></section>') . '</section><div class="muted">PROCURA · Be Well pilot</div>';
     renderPage('Kontrolna tabla', $dashboard, true);
 }
