@@ -74,16 +74,16 @@ jobs:
       - name: Verify deployment preflight blocks migration checksum drift
         run: |
           migration="$(find database/migrations -maxdepth 1 -type f -name '*.sql' -printf '%f\n' | sort | tail -n1)"
-          original_checksum="$(mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password --batch --skip-column-names procura_test -e "SELECT checksum FROM schema_migrations WHERE migration='\${migration}'")"
+          original_checksum="$(mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password --batch --skip-column-names procura_test -e "SELECT checksum FROM schema_migrations WHERE migration='${migration}'")"
           test -n "$original_checksum"
-          mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password procura_test -e "UPDATE schema_migrations SET checksum=REPEAT('0',64) WHERE migration='\${migration}'"
+          mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password procura_test -e "UPDATE schema_migrations SET checksum=REPEAT('0',64) WHERE migration='${migration}'"
           if php scripts/deployment-preflight.php --database; then
             echo "ERROR: preflight accepted a migration checksum mismatch"
             exit 1
           else
             echo "PASS deployment_preflight_rejects_migration_checksum_drift"
           fi
-          mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password procura_test -e "UPDATE schema_migrations SET checksum='\${original_checksum}' WHERE migration='\${migration}'"
+          mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password procura_test -e "UPDATE schema_migrations SET checksum='\${original_checksum}' WHERE migration='${migration}'"
           php scripts/deployment-preflight.php --database
 
       - name: Seed Be Well pilot reference data
