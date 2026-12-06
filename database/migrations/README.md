@@ -1,46 +1,59 @@
 # Database migrations
 
-- Migration files are ordered and immutable after being applied.
-- Run migrations only against the dedicated PROCURA database.
-- Take and verify a database backup before the first schema installation.
-- Record each applied migration in a schema_migrations table (created by the migration runner).
-- Never execute a migration against the WordPress database.
-- Review every migration before applying it to production.
+## Rules
 
+- Migration files are ordered and immutable after application.
+- Run schema changes only against the dedicated PROCURA database, never the WordPress database.
+- Take and verify a database backup before schema changes.
+- The migration runner records applied migrations and checksums in schema_migrations.
+- Review every migration and its data impact before production use.
+- Apply only pending migrations, in numeric order. Never replay an already-recorded migration.
+- Correct an applied migration only with a new forward migration; do not edit its historical SQL file.
+- Seeds are not a substitute for migrations and must not be blindly rerun against an existing production tenant.
 
-## Organization password policy
+## Migration inventory
 
-- `0014_organization_password_policy.sql` creates per-organization password policy settings. The default is a minimum of 4 characters and no added complexity requirements.
-- Review and apply this migration through the documented cPanel/database administration process for the dedicated PROCURA database. Back up first and verify the migration record; do not run it against production until the deployment step is deliberately scheduled.
+| Version | File | Purpose |
+|---|---|---|
+| 0001–0008 | See individual files | Initial schema, identity, catalog/import and product media foundations |
+| 0009 | 0009_delivery_confirmation_and_product_aliases.sql | Delivery confirmation and organization-scoped product aliases |
+| 0010 | 0010_delivery_stock_entry_state.sql | Delivery stock-entry state |
+| 0011 | 0011_product_replacement_lineage_and_units.sql | Product replacement lineage and canonical units |
+| 0012 | 0012_individual_financial_permissions.sql | Organization-scoped individual financial permission grants |
+| 0013 | 0013_membership_location_scope.sql | Explicit membership location scope |
+| 0014 | 0014_organization_password_policy.sql | Per-organization password policy |
+| 0015 | 0015_supplier_legal_registry.sql | Supplier PIB, registration number, JBKJS, VAT and customer/supplier classification fields and indexes |
+| 0016 | 0016_supplier_import_staging.sql | Organization-scoped supplier-import staging and review structures |
+| 0017 | 0017_location_manager_catalog_management.sql | Grants catalog.manage to existing location-manager roles; does not grant supplier.manage |
+| 0018 | 0018_delivery_idempotency.sql | Delivery idempotency key and SHA-256 request fingerprint |
 
+For detailed behavior and data-handling rules, see [Supplier registry and Octopus import](../../docs/SUPPLIER_REGISTRY.md), [Delivery confirmation](../../docs/DELIVERY_CONFIRMATION.md) and [Deployment](../../docs/DEPLOYMENT.md).
 
+## Production record — 2026-12-06
 
-## Supplier registry and catalog permissions (PR #12)
+The operator confirmed that the production migration ledger contains versions 0001–0018. Migrations 0015–0018 were applied and recorded during the 2026-12-06 deployment. The operator applied the reviewed SQL through phpMyAdmin and recorded the corresponding migration checksums in schema_migrations.
 
-The following migrations are present on `feat/supplier-registry-octopus` and are not to be treated as applied to production merely because they exist in the repository:
+This is an operator-confirmed deployment record, not a live database query performed by CI or this repository. Before any subsequent production change, take a fresh backup and inspect the live ledger directly.
 
-- `0015_supplier_legal_registry.sql` — adds supplier legal identity and classification fields (PIB, registration number, JBKJS, VAT registration, customer/supplier flags) and indexes.
-- `0016_supplier_import_staging.sql` — adds organization-scoped staging structures for reviewed supplier imports, including match-reason metadata.
-- `0017_location_manager_catalog_management.sql` — grants `catalog.manage` to existing `location_manager` roles across organizations. It does not grant `supplier.manage`.
+## Migration runner and cPanel execution
 
-### Safe application requirements
+The repository migration runner (database/migrate.php) is CLI-only. The 2026-12-06 production operation used phpMyAdmin as a manually executed, reviewed procedure with explicit checksum-ledger recording. That one-time operation must not be interpreted as blanket approval to paste arbitrary migration SQL into phpMyAdmin.
 
-1. Confirm the target is the dedicated PROCURA database, never the WordPress database.
-2. Take a fresh database export and verify it is non-empty and downloadable. Prefer a restore rehearsal to an isolated database.
-3. Inspect the current `schema_migrations` ledger and confirm which migrations have already been applied. Do not infer schema state from the source files.
-4. Apply only pending migrations, in numeric order, using the repository migration runner and its checksum/ledger handling. Do not manually replay SQL from an already-recorded migration.
-5. Verify the migration ledger, expected columns/tables/indexes, and preservation of existing supplier IDs and `product_suppliers` rows.
-6. Record the exact release commit, migration versions, operator, date and result.
+For future manual execution where the hosting account cannot run the CLI migration runner:
+1. Review the exact migration file and its prerequisites.
+2. Confirm a fresh, downloadable backup of the dedicated PROCURA database.
+3. Inspect schema_migrations and schema state; identify only pending migrations.
+4. Use a separately reviewed execution checklist that preserves transaction boundaries and exact migration checksums.
+5. Execute only the pending SQL in order.
+6. Verify expected columns, tables, indexes, foreign keys and migration checksum records.
+7. Record release SHA, migration versions, operator, timestamp and outcome.
+8. Stop if the SQL client splits statements, truncates input, or reports any partial failure. Do not rerun blindly.
 
-Migration files are immutable after application. If an applied migration needs correction, add a new forward migration; never edit its historical file.
+The manual procedure above records the controls required; it does not replace the runner's automated behavior or authorize unsafe partial execution.
 
-### Hosting limitation
+## Data preservation
 
-The repository migration runner is CLI-only. A cPanel/phpMyAdmin-only deployment without SSH or another approved CLI execution path cannot safely be assumed to run it. Do not paste migration SQL manually into phpMyAdmin as a substitute for the runner unless a separately reviewed, checksum-safe web/hosting procedure is added and explicitly approved. Resolve the execution path before scheduling production deployment.
-
-
-## Receiving idempotency (PR #12 follow-up)
-
-- `0018_delivery_idempotency.sql` adds a nullable 64-character request key and payload fingerprint to deliveries, unique per organization, purchase order and receiving membership.
-- Existing delivery rows remain valid with NULL keys. New application receipts require a key.
-- The key is generated per receiving form and retained across a browser/network retry. It is not derived from the supplier's delivery-note number.
+- Preserve existing organization, user, membership, supplier, product and historical transaction identifiers.
+- Preserve supplier-to-product mapping rows unless an explicitly reviewed business operation changes their active/preferred state.
+- Never import the obsolete initial SQL dump into an existing production database.
+- Never drop/recreate production tables to resolve a migration discrepancy.
