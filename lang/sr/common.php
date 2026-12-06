@@ -363,4 +363,5 @@ return [
     'admin.role.location_manager' => "Menadžer lokacije",
     'admin.role.procurement' => "Nabavka",
     'admin.role.org_admin' => "Administrator organizacije",
+    'dashboard.user_fallback' => "Korisnik",
 ];
