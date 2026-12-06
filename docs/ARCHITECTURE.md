@@ -28,9 +28,9 @@ The future stack is a planned evolution, not automatic portability. MariaDB and 
 
 Domain rules must not depend on MariaDB-specific syntax or be embedded in templates/controllers.
 
-## API-first
+## Application interfaces
 
-The browser UI calls application services through controlled interfaces intended for a versioned HTTP API. Initial API prefix: /api/v1. External integrations are not part of MVP unless approved.
+The current pilot is primarily a server-rendered PHP application. HTTP routes call application services through internal interfaces; a complete public/versioned API under /api/v1 is a future design direction, not an implemented API-first runtime. External integrations are not part of the MVP unless separately approved.
 
 ## Tenant isolation
 
@@ -110,3 +110,13 @@ Supplier workbook imports use a staging-and-approval workflow. Matching uses val
 Existing supplier primary keys and foreign-key references must be preserved when a legal record is matched or corrected. Product-supplier mappings are independent business relationships: import must not delete them. Deactivation disables related mappings and preferred status without deleting the mapping rows; reactivation does not automatically reactivate those relationships.
 
 Supplier administration and import require `supplier.manage`. The `catalog.manage` permission granted to location managers is intentionally narrower and does not imply supplier administration.
+
+## Deployed implementation baseline — 2026-12-06
+
+The production code baseline includes the merged PR #12 increment:
+- Supplier legal-registry attributes and tenant-scoped staged XLSX import with explicit review/approval/apply.
+- Location-manager catalog management permission, separate from supplier administration.
+- Delivery receipt idempotency keys and payload fingerprints.
+- Bounded transaction retries for retryable InnoDB deadlocks and lock-wait timeouts in critical requisition, purchasing and receiving operations.
+
+The merge commit is e13880a281e8043b5b8bbacf9da35cd28f70b17b; exact-commit CI run #429 passed on PHP 8.4 and 8.5. The operator confirmed production deployment on 2026-12-06. See [Deployment](DEPLOYMENT.md) and [Project timeline](CHANGELOG.md). The staged supplier import feature being deployed does not imply a supplier workbook has been applied to production data.
