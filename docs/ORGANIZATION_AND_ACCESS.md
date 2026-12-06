@@ -62,7 +62,7 @@ The current PR #7 implementation introduces a separate, organization-scoped gran
 
 Grants attach to a specific membership in a specific organization, not to the global user or job title. They do not transfer to another organization membership. Only an active organization administrator may grant or revoke these whitelisted capabilities. Current grant rows retain grantor membership and timestamp; changes to the grant set are audited with before/after permission codes.
 
-These grants are independent of role permissions and are evaluated server-side alongside role permissions. `financial.view` does not imply any write permission, and invoice, posting and payment permissions remain distinct. The Admin controls and grant-management service are being implemented in PR #7; CI verification is pending. The corresponding financial business services must enforce each write permission before those operations are considered complete.
+These grants are independent of role permissions and are evaluated server-side alongside role permissions. `financial.view` does not imply any write permission, and invoice, posting and payment permissions remain distinct. The Admin controls and grant-management service were merged in PR #7 on 2026-11-29. Production availability remains a separate deployment/acceptance check. The corresponding financial business services must enforce each write permission before those operations are considered complete. The corresponding financial business services must enforce each write permission before those operations are considered complete.
 
 ## Additional organization-wide visibility
 
@@ -121,3 +121,8 @@ The `location_manager` role is granted `catalog.manage` for product and category
 This catalog permission is deliberately separate from supplier administration. It does not grant `supplier.manage`, supplier import, supplier registry editing or product-supplier mapping management. Each supplier operation must continue to enforce its supplier-specific permission server-side.
 
 The PR #12 implementation includes an integration assertion for the manager catalog permission. Production permission state remains dependent on applying the migration to the production database.
+
+
+## Release status clarification
+
+PR #7, including the organization Admin and individual financial permission controls, was merged on 2026-11-29. PR #12, including the location-manager `catalog.manage` migration, was merged on 2026-12-06. These merge dates do not prove that the corresponding migrations or permissions are active in production. Verify the live migration ledger and effective permissions before relying on them operationally.
