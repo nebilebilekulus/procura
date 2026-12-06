@@ -355,4 +355,12 @@ return [
     'dashboard.menu.import_desc' => "Učitavanje i kontrola Excel kataloga.",
     'dashboard.menu.admin' => "Administracija korisnika",
     'dashboard.menu.admin_desc' => "Članovi, uloge i pristup.",
+    'admin.password.hint_min' => "Najmanje",
+    'admin.password.hint_characters' => "znaka",
+    'admin.password.hint_and' => "i",
+    'admin.password.hint_existing' => "Za postojeći nalog ostavite prazno.",
+    'admin.role.employee' => "Zaposleni",
+    'admin.role.location_manager' => "Menadžer lokacije",
+    'admin.role.procurement' => "Nabavka",
+    'admin.role.org_admin' => "Administrator organizacije",
 ];
