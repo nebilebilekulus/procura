@@ -124,6 +124,12 @@ jobs:
             mysql --host=127.0.0.1 --port=3306 --user=root procura_manual_test -e "INSERT INTO schema_migrations (migration, checksum, applied_at) VALUES ('$name', '$checksum', UTC_TIMESTAMP())"
           done < <(find database/migrations -maxdepth 1 -type f -name '*.sql' -print | sort)
           for bundle in database/manual-deploy/001*.sql; do
+            name="$(basename "$bundle")"
+            source="database/migrations/$name"
+            awk 'NR > 4 && !/^-- RECORD MIGRATION ONLY AFTER/ { print }' "$bundle" | sed '${/^$/d;}' > "$RUNNER_TEMP/manual-migration.sql"
+            cmp "$source" "$RUNNER_TEMP/manual-migration.sql"
+            expected="$(sha256sum "$source" | awk '{print $1}')"
+            grep -F "VALUES ('$name', '$expected', UTC_TIMESTAMP());" "$bundle"
             mysql --host=127.0.0.1 --port=3306 --user=root procura_manual_test < "$bundle"
           done
           for migration in 0015_supplier_legal_registry.sql 0016_supplier_import_staging.sql 0017_location_manager_catalog_management.sql 0018_delivery_idempotency.sql 0019_language_preferences.sql; do
