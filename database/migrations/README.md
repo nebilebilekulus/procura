@@ -44,3 +44,11 @@ The repository migration runner is CLI-only. A cPanel/phpMyAdmin-only deployment
 - `0018_delivery_idempotency.sql` adds a nullable 64-character request key and payload fingerprint to deliveries, unique per organization, purchase order and receiving membership.
 - Existing delivery rows remain valid with NULL keys. New application receipts require a key.
 - The key is generated per receiving form and retained across a browser/network retry. It is not derived from the supplier's delivery-note number.
+
+
+## Language preferences (i18n)
+
+- `0019_language_preferences.sql` adds nullable `users.language_preference` and `organizations.default_language` fields.
+- NULL means inherit the next level in the locale priority chain: user preference, organization default, then system default.
+- Supported locale values are validated by the application against the available translation catalogues; do not store arbitrary locale strings.
+- Existing users and organizations remain on the system default until a preference is explicitly selected.
