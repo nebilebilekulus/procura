@@ -461,7 +461,7 @@ $checks['password_policy_hint_uses_selected_locale'] = (function () use ($transl
         && $translator->translate('admin.password.hint_existing') === 'Leave blank for an existing account.';
 })();
 $checks['delivery_forbidden_message_has_specific_translation_key'] = isset($srKeys['delivery_confirmation.error.forbidden'], $enKeys['delivery_confirmation.error.forbidden'])
-    && \Procura\Core\ErrorPresenter::code(new RuntimeException('Nemate dozvolu za potvrdu otpremnice.')) === 'delivery_confirmation.error.forbidden';
+    && \Procura\Core\ErrorPresenter::code(new CodedRuntimeException('delivery_confirmation.error.forbidden', 'Authorization diagnostic.')) === 'delivery_confirmation.error.forbidden';
 
 $failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
 foreach ($checks as $name => $passed) {
