@@ -11,6 +11,13 @@ use Procura\Core\Decimal;
 
 $translator = Translator::instance();
 $checks = [];
+$indexSource = file_get_contents(PROCURA_ROOT . '/public/index.php');
+$checks['csp_pages_use_external_actions_without_inline_event_handlers'] = is_string($indexSource)
+    && preg_match('/\\son(?:click|submit|change|input|keydown|keyup|blur|focus)\\s*=/i', $indexSource) === 0
+    && str_contains($indexSource, 'data-confirm="')
+    && str_contains($indexSource, 'data-action="print"')
+    && str_contains($indexSource, '/assets/app-actions.js')
+    && is_file(PROCURA_ROOT . '/public/assets/app-actions.js');
 $checks['supported_locales'] = Translator::supportedLocales() === ['sr', 'en'];
 $checks['modular_language_directories_exist'] = is_dir(PROCURA_ROOT . '/lang/sr') && is_dir(PROCURA_ROOT . '/lang/en');
 $checks['legacy_flat_catalogues_removed'] = !is_file(PROCURA_ROOT . '/lang/sr.php') && !is_file(PROCURA_ROOT . '/lang/en.php');
