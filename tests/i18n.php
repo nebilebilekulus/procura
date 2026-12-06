@@ -110,6 +110,57 @@ $checks['permission_exceptions_use_forbidden_message'] = (function () use ($tran
     return \Procura\Core\ErrorPresenter::code(new RuntimeException('You are not authorized to receive deliveries.'))
         === 'common.error.forbidden';
 })();
+$errorMessageMap = (new ReflectionClass(\Procura\Core\ErrorPresenter::class))->getConstant('MESSAGE_KEYS');
+$errorCodes = array_unique(array_values($errorMessageMap));
+$checks['every_mapped_error_has_both_locale_translations'] = count(array_filter(
+    $errorCodes,
+    static fn (string $code): bool => !isset($srKeys[$code], $enKeys[$code])
+)) === 0;
+$checks['service_exceptions_are_mapped_or_intentionally_internal'] = (function () use ($errorMessageMap): bool {
+    $serviceFiles = [
+        'app/Admin/AdminService.php',
+        'app/Catalog/CatalogImportService.php',
+        'app/Catalog/CatalogService.php',
+        'app/Catalog/ProductMediaService.php',
+        'app/Catalog/ProductSearchService.php',
+        'app/Purchasing/PurchaseOrderService.php',
+        'app/Receiving/DeliveryConfirmationService.php',
+        'app/Receiving/DeliveryService.php',
+        'app/Requisitions/RequisitionService.php',
+        'app/Suppliers/SupplierImportService.php',
+        'app/Suppliers/SupplierService.php',
+    ];
+    $internalOnly = [
+        'Could not calculate workbook checksum.',
+        'Private import storage is unavailable.',
+        'Could not preserve the uploaded workbook.',
+        'Could not link applied product to its source row.',
+        'Direktorijum za fotografije nije dostupan.',
+        'Fotografija nije mogla biti sačuvana.',
+        'Putanja za fotografije mora biti apsolutna.',
+        'Putanja za privatne fotografije nije mogla biti proverena.',
+        'Fotografije moraju biti sačuvane izvan javnog direktorijuma.',
+        'Could not lock requisition demand key.',
+        'Could not obtain the supplier import lock. Try again.',
+    ];
+    foreach ($serviceFiles as $relative) {
+        $source = file_get_contents(PROCURA_ROOT . '/' . $relative);
+        if (!is_string($source) || preg_match_all('/throw new (?:InvalidArgumentException|RuntimeException)\([\'"]([^\'"]+)[\'"]\)/', $source, $matches) === false) {
+            return false;
+        }
+        foreach ($matches[1] as $message) {
+            if (isset($errorMessageMap[$message]) || in_array($message, $internalOnly, true)) {
+                continue;
+            }
+            $lower = strtolower($message);
+            if (str_contains($lower, 'not authorized') || str_contains($lower, 'nemate dozvolu') || str_contains($lower, 'nemate pristup')) {
+                continue;
+            }
+            return false;
+        }
+    }
+    return true;
+})();
 $failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
 foreach ($checks as $name => $passed) {
     echo ($passed ? 'PASS ' : 'FAIL ') . $name . PHP_EOL;
