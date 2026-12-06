@@ -303,6 +303,22 @@ $checks['dashboard_menu_uses_translated_labels_and_descriptions'] = is_string($i
     && !str_contains($indexSource, "['purchase_order.manage', '/procurement', 'Nabavni pregled'")
     && !str_contains($indexSource, "['delivery.receive', '/deliveries', 'Prijem robe'")
     && str_contains($indexSource, "Translator::instance()->translate('dashboard.menu.procurement_desc')");
+$checks['system_role_names_are_localized_without_changing_custom_roles'] = (function () use ($translator): bool {
+    $translator->useLocale('sr');
+    $sr = translateRoleName('employee', 'custom role') === 'Zaposleni' && translateRoleName('location_manager', 'custom role') === 'Menadžer lokacije';
+    $translator->useLocale('en');
+    return $sr && translateRoleName('procurement', 'custom role') === 'Procurement'
+        && translateRoleName('org_admin', 'custom role') === 'Organization administrator'
+        && translateRoleName('custom_role', 'Custom role') === 'Custom role';
+})();
+$checks['password_policy_hint_uses_selected_locale'] = (function () use ($translator): bool {
+    $translator->useLocale('sr');
+    $sr = $translator->translate('admin.password.hint_min') === 'Najmanje'
+        && $translator->translate('admin.password.hint_existing') === 'Za postojeći nalog ostavite prazno.';
+    $translator->useLocale('en');
+    return $sr && $translator->translate('admin.password.hint_min') === 'At least'
+        && $translator->translate('admin.password.hint_existing') === 'Leave blank for an existing account.';
+})();
 $checks['delivery_forbidden_message_has_specific_translation_key'] = isset($srKeys['delivery_confirmation.error.forbidden'], $enKeys['delivery_confirmation.error.forbidden'])
     && \Procura\Core\ErrorPresenter::code(new RuntimeException('Nemate dozvolu za potvrdu otpremnice.')) === 'delivery_confirmation.error.forbidden';
 
