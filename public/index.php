@@ -2171,7 +2171,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
 }
 
 
-if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/admin/users/permissions', '/admin/users/password', '/admin/password-policy'], true)) {
+if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/admin/users/permissions', '/admin/users/password', '/admin/password-policy', '/admin/default-language'], true)) {
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         redirectTo('/login');
     }
@@ -2235,6 +2235,23 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
                 redirectTo('/admin?password_policy_updated=1');
             }
 
+            if ($path === '/admin/default-language') {
+                // listUsers enforces the existing organization administration permission.
+                $admin->listUsers($membershipId, $organizationId);
+                $language = trim((string) ($_POST['default_language'] ?? ''));
+                if ($language !== '' && !in_array($language, Translator::supportedLocales(), true)) {
+                    throw new RuntimeException('Izabrani jezik nije podržan.');
+                }
+                $statement = Database::connection()->prepare(
+                    'UPDATE organizations SET default_language = :language, updated_at = NOW() WHERE id = :organization_id'
+                );
+                $statement->execute([
+                    'language' => $language === '' ? null : $language,
+                    'organization_id' => $organizationId,
+                ]);
+                redirectTo('/admin?default_language_updated=1');
+            }
+
             if ($path === '/admin/users/password') {
                 $admin->setUserPassword(
                     $membershipId, $organizationId,
@@ -2279,6 +2296,14 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
         foreach ($locations as $location) {
             $locationChecks .= '<label><input type="checkbox" name="location_ids[]" value="' . Html::escape((string) $location['id']) . '"> <span>' . Html::escape((string) $location['name']) . '</span></label>';
         }
+        $defaultLanguage = (string) ($activeMembership['organization_default_language'] ?? '');
+        $defaultLanguageOptions = '<option value="">Sistemski podrazumevani jezik</option>';
+        foreach (Translator::supportedLocales() as $localeOption) {
+            $selected = $defaultLanguage === $localeOption ? ' selected' : '';
+            $label = $localeOption === 'sr' ? 'Srpski' : 'English';
+            $defaultLanguageOptions .= '<option value="' . Html::escape($localeOption) . '"' . $selected . '>' . $label . '</option>';
+        }
+        $defaultLanguageForm = '<section class="panel"><h2>Podrazumevani jezik organizacije</h2><form method="post" action="/admin/default-language"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><div class="field"><label for="organization-language">Jezik</label><select id="organization-language" name="default_language">' . $defaultLanguageOptions . '</select></div><button class="inline" type="submit">Sačuvaj jezik organizacije</button></form></section>';
         $policyForm = '';
         $policy = null;
         try {
@@ -2362,6 +2387,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
         if (isset($_GET['permissions_updated'])) { $notice = '<p class="notice">Finansijske privilegije su ažurirane.</p>'; }
         if (isset($_GET['password_policy_updated'])) { $notice = '<p class="notice">Pravila lozinki su sačuvana.</p>'; }
         if (isset($_GET['password_updated'])) { $notice = '<p class="notice">Lozinka je promenjena. Korisnik koristi novu lozinku pri prijavi u sve organizacije.</p>'; }
+        if (isset($_GET['default_language_updated'])) { $notice = '<p class="notice">Podrazumevani jezik organizacije je sačuvan.</p>'; }
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
         $minimumPasswordLength = (int) ($policy['minimum_length'] ?? 4);
         $complexityText = [];
@@ -2371,7 +2397,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
         $passwordHint = 'Najmanje ' . $minimumPasswordLength . ' znaka' . ($complexityText ? ' i ' . implode(', ', $complexityText) : '') . '. Za postojeći nalog ostavite prazno.';
         $createForm = '<section class="panel admin-create"><h2>Dodaj korisnika</h2><p class="muted">Ako email već postoji u PROCURA sistemu, dodaće se članstvo u ovu organizaciju. Postojeći globalni nalog i pristup drugim organizacijama se ne menjaju.</p><form method="post" action="/admin/users/create"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><div class="grid"><div class="field"><label for="admin-name">Ime i prezime</label><input id="admin-name" name="full_name" maxlength="190" required></div><div class="field"><label for="admin-email">Email</label><input id="admin-email" name="email" type="email" maxlength="190" required></div><div class="field"><label for="admin-password">Početna lozinka (samo za novi nalog)</label><input id="admin-password" name="initial_password" type="password" minlength="' . $minimumPasswordLength . '" autocomplete="new-password"><small>' . Html::escape($passwordHint) . '</small></div><div class="field"><label for="admin-role">Uloga</label><select id="admin-role" name="role_code" required>' . $roleOptions . '</select></div></div><div class="field"><label class="check-row"><input type="checkbox" name="all_locations_access" value="1"> <span>Pristup svim lokacijama (podrazumevano za Nabavku)</span></label><p class="muted">Lokacije (ako nije uključen pristup svim lokacijama):</p><div class="location-checks">' . $locationChecks . '</div></div><button type="submit">Kreiraj članstvo</button></form></section>';
         $content = '<div class="toolbar"><div><h2>Administracija korisnika</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' . $notice . $createForm .
-            $policyForm . '<section class="panel admin-members"><h2>Članovi organizacije (' . count($users) . ')</h2><table><thead><tr><th>Korisnik</th><th>Status</th><th>Uloga i dodela lokacija</th><th>Trenutne lokacije</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">Nema članova organizacije.</td></tr>') . '</tbody></table></section>';
+            $defaultLanguageForm . $policyForm . '<section class="panel admin-members"><h2>Članovi organizacije (' . count($users) . ')</h2><table><thead><tr><th>Korisnik</th><th>Status</th><th>Uloga i dodela lokacija</th><th>Trenutne lokacije</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">Nema članova organizacije.</td></tr>') . '</tbody></table></section>';
         renderPage('Administracija korisnika', $content, true);
     }
 }
