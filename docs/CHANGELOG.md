@@ -1,6 +1,6 @@
 # PROCURA — project timeline
 
-This file records material repository, release, product-scope and pilot milestones. A merged change, a production deployment and a user-accepted workflow are tracked as separate events.
+This file records material repository, release, product-scope and pilot milestones. Entries are historical snapshots as of their stated dates; the final status-reconciliation entry records the current state. A merged change, a production deployment and a user-accepted workflow are separate events.
 
 ## 2026-11-24 — PR #7 receiving and administration foundation (in progress)
 
