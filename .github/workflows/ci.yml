@@ -87,7 +87,7 @@ jobs:
         run: |
           test -f composer.lock
           mkdir -p dist/procura
-          cp -a app database public storage vendor composer.json composer.lock dist/procura/
+          cp -a app database lang public storage vendor composer.json composer.lock dist/procura/
           cp .env.example dist/procura/.env.example
           cd dist
           zip -qr procura-deploy-php85.zip procura
