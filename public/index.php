@@ -879,7 +879,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
             }
         }
 
-        $content = '<div class="toolbar"><div><h2>Uvoz registra dobavljača</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/suppliers">Nazad na dobavljače</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
+        $content = '<div class="toolbar"><div><h2>Uvoz registra dobavljača</h2><p>' . Html::escape(Translator::instance()->translate('common.organization')) . ': <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/suppliers">Nazad na dobavljače</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . $uploadForm . $previewHtml . $batchControls . $batchTable;
         renderPage('Uvoz dobavljača', $content, true);
     }
