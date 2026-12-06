@@ -11,6 +11,7 @@ use Procura\Auth\Authorization;
 use Procura\Core\Database;
 use Procura\Core\Decimal;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 
 final class RequisitionService
 {
@@ -34,7 +35,7 @@ final class RequisitionService
     ): array {
         $this->authorize($membershipId, $organizationId, 'requisition.create');
         if (!Authorization::canAccessLocation($membershipId, $organizationId, $locationId)) {
-            throw new RuntimeException('You are not authorized for this location.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for this location.');
         }
         if ($lines === [] || count($lines) > 100) {
             throw new InvalidArgumentException('A requisition must contain between 1 and 100 lines.');
@@ -157,10 +158,10 @@ final class RequisitionService
         $own = Authorization::allows($membershipId, $organizationId, 'requisition.view_own');
         $locationView = Authorization::allows($membershipId, $organizationId, 'requisition.view_location');
         if (!$own && !$locationView) {
-            throw new RuntimeException('You are not authorized to view requisitions.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to view requisitions.');
         }
         if ($locationId !== null && !Authorization::canAccessLocation($membershipId, $organizationId, $locationId)) {
-            throw new RuntimeException('You are not authorized for this location.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for this location.');
         }
         $sql = 'SELECT r.id AS requisition_id, r.request_number, r.location_id, l.name AS location_name,
                        r.requested_by_membership_id, r.requested_at, r.note AS requisition_note,
@@ -213,7 +214,7 @@ final class RequisitionService
     {
         if (!Authorization::allows($membershipId, $organizationId, 'requisition.view_location')
             || !Authorization::allows($membershipId, $organizationId, 'purchase_order.manage')) {
-            throw new RuntimeException('You are not authorized to view the procurement worklist.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to view the procurement worklist.');
         }
 
         $query = Database::connection()->prepare(
@@ -336,7 +337,7 @@ final class RequisitionService
                 throw new InvalidArgumentException('Only active requisition lines can be increased.');
             }
             if (!Authorization::canAccessLocation($requesterMembershipId, $organizationId, (string) $line['location_id'])) {
-                throw new RuntimeException('You are not authorized for this location.');
+                throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for this location.');
             }
 
             $pending = $db->prepare(
@@ -424,10 +425,10 @@ final class RequisitionService
                 throw new InvalidArgumentException('Pending quantity adjustment not found.');
             }
             if ($adjustment['requested_by_membership_id'] === $approverMembershipId) {
-                throw new RuntimeException('The requester cannot approve their own quantity increase.');
+                throw new CodedRuntimeException('requisition.error.self_approval', 'The requester cannot approve their own quantity increase.');
             }
             if (!Authorization::canAccessLocation($approverMembershipId, $organizationId, (string) $adjustment['location_id'])) {
-                throw new RuntimeException('You are not authorized for this location.');
+                throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for this location.');
             }
 
             if ($approve) {
@@ -521,7 +522,7 @@ final class RequisitionService
             $row = $find->fetch(PDO::FETCH_ASSOC);
             if (!$row) { throw new InvalidArgumentException('Requisition item not found.'); }
             if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $row['location_id'])) {
-                throw new RuntimeException('You are not authorized for this location.');
+                throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for this location.');
             }
             if ($target === 'on_hold' && $row['status'] !== 'requested') {
                 throw new InvalidArgumentException('Only requested items can be put on hold.');
@@ -594,7 +595,7 @@ final class RequisitionService
     private function authorize(string $membershipId, string $organizationId, string $permission): void
     {
         if (!Authorization::allows($membershipId, $organizationId, $permission)) {
-            throw new RuntimeException('You are not authorized for this requisition operation.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized for this requisition operation.');
         }
     }
 
