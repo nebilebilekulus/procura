@@ -2441,11 +2441,11 @@ try {
 
 
     // Organization-admin cleanup is transactional, tenant-scoped and preserves reference data.
-    $cleanup = new \\Procura\\Admin\\OperationalDataCleanupService();
-    $cleanupDeniedForNonAdmin = !$cleanup::canManage($membershipA, $organizationA);
+    $cleanup = new \Procura\Admin\OperationalDataCleanupService();
+    $cleanupDeniedForNonAdmin = !\Procura\Admin\OperationalDataCleanupService::canManage($membershipA, $organizationA);
     $db->prepare('UPDATE roles SET code = \'org_admin\' WHERE id = :role AND organization_id = :org')
         ->execute(['role' => $roleA, 'org' => $organizationA]);
-    $cleanupAllowedForOrgAdmin = $cleanup::canManage($membershipA, $organizationA);
+    $cleanupAllowedForOrgAdmin = \Procura\Admin\OperationalDataCleanupService::canManage($membershipA, $organizationA);
 
     $protectedCountsBeforeCleanup = [];
     foreach (['products', 'product_categories', 'suppliers', 'product_suppliers'] as $table) {
@@ -2476,10 +2476,10 @@ try {
     }
     $cleanupAudit = $db->prepare(
         'SELECT COUNT(*) FROM audit_logs
-         WHERE organization_id = :org AND actor_membership_id = :member
-           AND action = \'admin.operational_data.purged\' AND entity_id = :org'
+         WHERE organization_id = :organization_id AND actor_membership_id = :member
+           AND action = \'admin.operational_data.purged\' AND entity_id = :entity_id'
     );
-    $cleanupAudit->execute(['org' => $organizationA, 'member' => $membershipA]);
+    $cleanupAudit->execute(['organization_id' => $organizationA, 'entity_id' => $organizationA, 'member' => $membershipA]);
     $assert(
         'operational_cleanup_is_restricted_to_org_admin',
         $cleanupDeniedForNonAdmin && $cleanupAllowedForOrgAdmin
