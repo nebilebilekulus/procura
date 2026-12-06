@@ -377,6 +377,19 @@ $checks['catalogue_alias_and_product_api_localization_are_present'] = (function 
         && str_contains($indexSource, "if (\$path === '/api/requisition-products' && \$method === 'GET')")
         && str_contains($indexSource, "Translator::instance()->translate('common.error.unauthenticated')");
 })();
+$checks['procurement_export_and_not_found_pages_are_localized'] = (function () use ($translator, $srKeys, $enKeys, $indexSource): bool {
+    $required = ['procurement.export.title', 'procurement.export.location_note', 'procurement.export.print', 'procurement.export.empty', 'procurement.export.status.partial'];
+    foreach ($required as $key) { if (!isset($srKeys[$key], $enKeys[$key])) { return false; } }
+    $translator->useLocale('sr');
+    $sr = $translator->translate('procurement.export.title') === 'Spisak za nabavku'
+        && $translator->translate('procurement.export.status.partial') === 'Poručeno delimično · ostatak za nabavku';
+    $translator->useLocale('en');
+    return $sr && $translator->translate('procurement.export.title') === 'Procurement list'
+        && $translator->translate('procurement.export.status.partial') === 'Partially ordered · remaining to procure'
+        && str_contains($indexSource, "renderPage(Translator::instance()->translate('procurement.export.title'), \$exportContent, true)")
+        && str_contains($indexSource, "renderPage(Translator::instance()->translate('common.error.not_found')")
+        && str_contains($indexSource, "translate('supplier_import.error.batch_not_found')");
+})();
 $checks['supplier_registry_values_are_marked_as_business_data'] = is_string($indexSource)
     && str_contains($indexSource, 'data-i18n-raw')
     && str_contains($indexSource, "\$data['Naziv']")
