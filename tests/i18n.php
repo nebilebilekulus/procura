@@ -306,6 +306,16 @@ $checks['dashboard_and_admin_render_through_localization_helper'] = is_string($i
     && str_contains($indexSource, "renderPage(Translator::instance()->translate('common.dashboard'), translateUiMarkup(\$dashboard), true)")
     && str_contains($indexSource, 'translate("admin.language.organization_title")')
     && str_contains($indexSource, "translate('dashboard.menu.procurement')");
+$checks['catalogue_and_supplier_import_screens_use_translated_ui'] = is_string($indexSource)
+    && str_contains($indexSource, "renderPage(Translator::instance()->translate('dashboard.menu.import'), $content, true)")
+    && str_contains($indexSource, "renderPage(Translator::instance()->translate('suppliers.title'), $content, true)")
+    && str_contains($indexSource, "renderPage(Translator::instance()->translate('supplier_import.title'), $content, true)")
+    && str_contains($indexSource, "translate('import.catalog.upload_title')")
+    && str_contains($indexSource, "translate('supplier_import.upload_title')");
+$checks['supplier_registry_values_are_marked_as_business_data'] = is_string($indexSource)
+    && str_contains($indexSource, "data-i18n-raw>' . Html::escape((string) ($data['Naziv'] ?? ''))")
+    && str_contains($indexSource, "data-i18n-raw>' . Html::escape((string) ($data['Adresa'] ?? ''))")
+    && str_contains($indexSource, "data-i18n-raw>' . Html::escape((string) $row['match_method'])");
 $checks['ui_translation_changes_text_nodes_only_not_html_attributes'] = is_string($indexSource)
     && str_contains($indexSource, "preg_replace_callback('/>([^<>]+)</s'")
     && str_contains($indexSource, "return '>' . strtr($match[1], $replacements) . '<'")
