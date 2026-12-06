@@ -64,6 +64,66 @@ function translateUiMarkup(string $html): string
     }, $html) ?? $html;
     $replacements = [
         "Kontrolna tabla" => Html::escape($translator->translate("common.dashboard")),
+        "Uvoz nije pronađen" => Html::escape($translator->translate("import.error.not_found")),
+        "Tražena uvozna serija nije pronađena." => Html::escape($translator->translate("import.error.batch_missing")),
+        "Fajl je sačuvan u privremenu evidenciju. Aktivni šifarnik nije menjan." => Html::escape($translator->translate("import.notice.catalog_staged")),
+        "Mapiranje reda je sačuvano; prethodno odobrenje je poništeno." => Html::escape($translator->translate("import.notice.row_resolved")),
+        "Tačna verzija uvozne serije je odobrena." => Html::escape($translator->translate("import.notice.batch_approved")),
+        "U katalog je upisano" => Html::escape($translator->translate("import.notice.products_applied")),
+        "Učitaj Excel katalog" => Html::escape($translator->translate("import.catalog.upload_title")),
+        "Prihvata se XLSX do 10 MB sa radnim listom ARTIKLI i očekivanim kolonama iz Be Well prototipa." => Html::escape($translator->translate("import.catalog.upload_help")),
+        "Excel fajl (.xlsx)" => Html::escape($translator->translate("import.file.label")),
+        "Učitaj i proveri" => Html::escape($translator->translate("import.catalog.upload_button")),
+        "Uvozne serije" => Html::escape($translator->translate("import.batches.title")),
+        "Fajl" => Html::escape($translator->translate("import.table.file")),
+        "Vreme" => Html::escape($translator->translate("import.table.time")),
+        "Status" => Html::escape($translator->translate("import.table.status")),
+        "Ukupno" => Html::escape($translator->translate("import.table.total")),
+        "Ispravni" => Html::escape($translator->translate("import.table.valid")),
+        "Upozorenja" => Html::escape($translator->translate("import.table.warnings")),
+        "Blokirani" => Html::escape($translator->translate("import.table.blocked")),
+        "Još nema učitanih fajlova." => Html::escape($translator->translate("import.empty.catalog_batches")),
+        "Izaberi jedinicu mere" => Html::escape($translator->translate("import.option.unit")),
+        "Izaberi kategoriju ili bez kategorije" => Html::escape($translator->translate("import.option.category")),
+        "Bez kategorije" => Html::escape($translator->translate("import.option.no_category")),
+        "Izaberi dobavljača" => Html::escape($translator->translate("import.option.supplier")),
+        "Mapiranje potvrđeno" => Html::escape($translator->translate("import.mapping.confirmed")),
+        "Izaberite status" => Html::escape($translator->translate("import.status.choose")),
+        "Aktivan" => Html::escape($translator->translate("import.status.active")),
+        "Neaktivan" => Html::escape($translator->translate("import.status.inactive")),
+        "Kategorija" => Html::escape($translator->translate("import.mapping.category")),
+        "Jedinica mere" => Html::escape($translator->translate("import.mapping.unit")),
+        "Dobavljač" => Html::escape($translator->translate("import.mapping.supplier")),
+        "Izaberite odluku" => Html::escape($translator->translate("import.mapping.supplier_decision")),
+        "Nema dobavljača / ne povezuj" => Html::escape($translator->translate("import.mapping.no_supplier")),
+        "Poveži sa postojećim dobavljačem" => Html::escape($translator->translate("import.mapping.link_supplier")),
+        "Status artikla" => Html::escape($translator->translate("import.mapping.item_status")),
+        "Potvrdi mapiranje" => Html::escape($translator->translate("import.mapping.confirm")),
+        "Pregled i mapiranje uvozne serije" => Html::escape($translator->translate("import.preview.title")),
+        "Radni list:" => Html::escape($translator->translate("import.preview.sheet")),
+        "Verzija:" => Html::escape($translator->translate("import.preview.version")),
+        "Ukupno:" => Html::escape($translator->translate("import.preview.total")),
+        "Ispravni:" => Html::escape($translator->translate("import.preview.valid")),
+        "Upozorenja:" => Html::escape($translator->translate("import.preview.warnings")),
+        "Blokirani:" => Html::escape($translator->translate("import.preview.blocked")),
+        "Mapiranje ne kreira dobavljačka pakovanja niti pretpostavlja konverzije. Dobavljačke veze i pakovanja uređuju se zasebno nakon uvoza." => Html::escape($translator->translate("import.preview.mapping_note")),
+        "Excel red" => Html::escape($translator->translate("import.preview.excel_row")),
+        "Izvorni ID" => Html::escape($translator->translate("import.preview.source_id")),
+        "Naziv" => Html::escape($translator->translate("import.preview.name")),
+        "Kategorija iz izvora" => Html::escape($translator->translate("import.preview.source_category")),
+        "Dobavljač iz izvora" => Html::escape($translator->translate("import.preview.source_supplier")),
+        "JM iz izvora" => Html::escape($translator->translate("import.preview.source_unit")),
+        "Aktivan iz izvora" => Html::escape($translator->translate("import.preview.source_active")),
+        "Provera" => Html::escape($translator->translate("import.preview.check")),
+        "Mapiranje" => Html::escape($translator->translate("import.preview.mapping")),
+        "Nema redova za prikaz." => Html::escape($translator->translate("import.preview.no_rows")),
+        "Odobravanje" => Html::escape($translator->translate("import.approval.title")),
+        "Odobrava se tačno verzija" => Html::escape($translator->translate("import.approval.exact_version")),
+        "Svaka naknadna izmena mapiranja poništava odobrenje." => Html::escape($translator->translate("import.approval.invalidate")),
+        "Odobri ovu verziju" => Html::escape($translator->translate("import.approval.button")),
+        "Primena" => Html::escape($translator->translate("import.apply.title")),
+        "Primena kreira nove proizvode u jednoj transakciji. Ako jedan red ne prođe, cela transakcija se vraća." => Html::escape($translator->translate("import.apply.atomic")),
+        "Primeni u aktivni katalog" => Html::escape($translator->translate("import.apply.button")),
         "Sačuvaj" => Html::escape($translator->translate("common.save")),
         "Sistemski podrazumevani jezik" => Html::escape($translator->translate("admin.language.system")),
         "Podrazumevani jezik organizacije" => Html::escape($translator->translate("admin.language.organization_title")),
@@ -553,7 +613,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
 
         $batchRows = '';
         foreach ($batches as $batch) {
-            $batchRows .= '<tr><td><a href="/catalog-import?batch=' . rawurlencode((string) $batch['id']) . '">' . Html::escape((string) $batch['source_filename']) . '</a></td><td>' . Html::escape((string) $batch['created_at']) . '</td><td>' . Html::escape((string) $batch['status']) . '</td><td>' . (int) $batch['total_rows'] . '</td><td>' . (int) $batch['valid_rows'] . '</td><td>' . (int) $batch['warning_rows'] . '</td><td>' . (int) $batch['blocked_rows'] . '</td></tr>';
+            $batchRows .= '<tr><td><a href="/catalog-import?batch=' . rawurlencode((string) $batch['id']) . '">' . '<span data-i18n-raw>' . Html::escape((string) $batch['source_filename']) . '</span></a></td><td><span data-i18n-raw>' . Html::escape((string) $batch['created_at']) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $batch['status']) . '</span> . '</td><td>' . (int) $batch['total_rows'] . '</td><td>' . (int) $batch['valid_rows'] . '</td><td>' . (int) $batch['warning_rows'] . '</td><td>' . (int) $batch['blocked_rows'] . '</td></tr>';
         }
         $batchTable = '<section class="panel"><h2>Uvozne serije</h2><table><thead><tr><th>Fajl</th><th>Vreme</th><th>Status</th><th>Ukupno</th><th>Ispravni</th><th>Upozorenja</th><th>Blokirani</th></tr></thead><tbody>' . ($batchRows ?: '<tr><td colspan="7">Još nema učitanih fajlova.</td></tr>') . '</tbody></table></section>';
 
@@ -570,7 +630,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 $messages = json_decode((string) $row['validation_messages'], true) ?: [];
                 $messageHtml = '';
                 foreach ($messages as $message) {
-                    $messageHtml .= '<div class="' . (($message['severity'] ?? '') === 'error' ? 'error' : 'muted') . '">' . Html::escape((string) ($message['message'] ?? '')) . '</div>';
+                    $messageHtml .= '<div class="' . (($message['severity'] ?? '') === 'error' ? 'error' : 'muted') . '" data-i18n-raw>' . Html::escape((string) ($message['message'] ?? '')) . '</div>';
                 }
                 $sourceUnit = (string) ($normalized['Jedinica mere'] ?? '');
                 $sourceCategory = (string) ($normalized['Kategorija'] ?? '');
@@ -584,19 +644,19 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 foreach ($unitRows as $unit) {
                     $exactSourceMatch = $sourceUnit !== '' && ($sourceUnit === $unit['code'] || $sourceUnit === $unit['name'] || $sourceUnit === $unit['symbol']);
                     $selected = (($row['mapped_unit_id'] ?? null) === $unit['id'] || (($row['mapped_unit_id'] ?? null) === null && $exactSourceMatch)) ? ' selected' : '';
-                    $unitOptions .= '<option value="' . Html::escape((string) $unit['id']) . '"' . $selected . '>' . Html::escape((string) $unit['name']) . ' (' . Html::escape((string) $unit['symbol']) . ')</option>';
+                    $unitOptions .= '<option data-i18n-raw value="' . Html::escape((string) $unit['id']) . '"' . $selected . '>' . Html::escape((string) $unit['name']) . ' (' . Html::escape((string) $unit['symbol']) . ')</option>';
                 }
                 $categoryNoneSelected = ($row['category_resolved'] ?? 0) == 1 && ($row['mapped_category_id'] ?? null) === null;
                 $categoryOptions = '<option value="">Izaberi kategoriju ili bez kategorije</option><option value="__none__"' . (($sourceCategory === '' && ($row['category_resolved'] ?? 0) != 1) || $categoryNoneSelected ? ' selected' : '') . '>Bez kategorije</option>';
                 foreach ($categoryRows as $category) {
                     if ((int) $category['is_active'] !== 1) { continue; }
                     $selected = (($row['mapped_category_id'] ?? null) === $category['id'] || (($row['mapped_category_id'] ?? null) === null && $sourceCategory !== '' && $sourceCategory === $category['name'])) ? ' selected' : '';
-                    $categoryOptions .= '<option value="' . Html::escape((string) $category['id']) . '"' . $selected . '>' . Html::escape((string) $category['name']) . '</option>';
+                    $categoryOptions .= '<option data-i18n-raw value="' . Html::escape((string) $category['id']) . '"' . $selected . '>' . Html::escape((string) $category['name']) . '</option>';
                 }
                 $supplierOptions = '<option value="">Izaberi dobavljača</option>';
                 foreach ($supplierRows as $supplier) {
                     $selected = ($row['mapped_supplier_id'] ?? null) === $supplier['id'] ? ' selected' : '';
-                    $supplierOptions .= '<option value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . '</option>';
+                    $supplierOptions .= '<option data-i18n-raw value="' . Html::escape((string) $supplier['id']) . '"' . $selected . '>' . Html::escape((string) $supplier['name']) . '</option>';
                 }
                 $resolved = (int) ($row['mapping_confirmed'] ?? 0) === 1;
                 $mapping = $resolved ? '<span class="status">Mapiranje potvrđeno</span>' : '';
@@ -614,11 +674,11 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                         <label>Status artikla</label><select name="resolved_active" required>' . $activeOptions . '</select>
                         <button type="submit">Potvrdi mapiranje</button></form>';
                 }
-                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td>' . Html::escape((string) ($normalized['ID artikla'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Naziv artikla (latinica)'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Kategorija'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Dobavljač iz izvora'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Jedinica mere'] ?? '')) . '</td><td>' . Html::escape((string) ($normalized['Aktivan'] ?? '')) . '</td><td>' . Html::escape((string) $row['status']) . '</td><td>' . ($messageHtml ?: '—') . '</td><td>' . $mapping . '</td></tr>';
+                $rowsHtml .= '<tr><td>' . (int) $row['source_row_number'] . '</td><td>' . '<span data-i18n-raw>' . Html::escape((string) ($normalized['ID artikla'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Naziv artikla (latinica)'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Kategorija'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Dobavljač iz izvora'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Jedinica mere'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) ($normalized['Aktivan'] ?? '')) . '</span></td><td><span data-i18n-raw>' . Html::escape((string) $row['status']) . '</span> . '</td><td>' . ($messageHtml ?: '—') . '</td><td>' . $mapping . '</td></tr>';
             }
             $previewHtml = '<section class="panel"><h2>Pregled i mapiranje uvozne serije</h2>
-                <p><strong>' . Html::escape((string) $preview['source_filename']) . '</strong> · SHA-256: <code>' . Html::escape((string) $preview['source_sha256']) . '</code></p>
-                <p>Radni list: ' . Html::escape((string) $preview['source_sheet']) . ' · Verzija: ' . (int) $preview['version'] . ' · Status: ' . Html::escape((string) $preview['status']) . '</p>
+                <p><strong>' . '<span data-i18n-raw>' . Html::escape((string) $preview['source_filename']) . '</span></strong> · SHA-256: <code data-i18n-raw>' . Html::escape((string) $preview['source_sha256']) . '</code></p>
+                <p>Radni list: ' . '<span data-i18n-raw>' . Html::escape((string) $preview['source_sheet']) . '</span> · Verzija: ' . (int) $preview['version'] . ' · Status: ' . '<span data-i18n-raw>' . Html::escape((string) $preview['status']) . '</span></p>
                 <p>Ukupno: ' . (int) $preview['total_rows'] . ' · Ispravni: ' . (int) $preview['valid_rows'] . ' · Upozorenja: ' . (int) $preview['warning_rows'] . ' · Blokirani: ' . (int) $preview['blocked_rows'] . '</p>
                 <p class="notice">Mapiranje ne kreira dobavljačka pakovanja niti pretpostavlja konverzije. Dobavljačke veze i pakovanja uređuju se zasebno nakon uvoza.</p>
                 <table><thead><tr><th>Excel red</th><th>Izvorni ID</th><th>Naziv</th><th>Kategorija iz izvora</th><th>Dobavljač iz izvora</th><th>JM iz izvora</th><th>Aktivan iz izvora</th><th>Status</th><th>Provera</th><th>Mapiranje</th></tr></thead><tbody>' . ($rowsHtml ?: '<tr><td colspan="10">Nema redova za prikaz.</td></tr>') . '</tbody></table></section>';
@@ -631,8 +691,9 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                     <form method="post" action="/catalog-import/apply"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><input type="hidden" name="batch_id" value="' . Html::escape((string) $preview['id']) . '"><button type="submit">Primeni u aktivni katalog</button></form></section>';
             }
         }
-        $content = '<div class="toolbar"><div><h2>Uvoz kataloga</h2><p>' . Html::escape(Translator::instance()->translate('common.organization')) . ': <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/suppliers">Dobavljači</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $uploadForm . $previewHtml . $batchControls . $batchTable;
-        renderPage('Uvoz kataloga', $content, true);
+        $content = '<div class="toolbar"><div><h2>Uvoz kataloga</h2><p>' . Html::escape(Translator::instance()->translate('common.organization')) . ': <strong>' . '<span data-i18n-raw>' . Html::escape((string) $_SESSION['organization_name']) . '</span></strong></p></div><div><a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/suppliers">Dobavljači</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $uploadForm . $previewHtml . $batchControls . $batchTable;
+        $content = translateUiMarkup($content);
+        renderPage(Translator::instance()->translate('dashboard.menu.import'), $content, true);
     }
 }
 
