@@ -364,6 +364,19 @@ $checks['delivery_procurement_and_requisition_translations_are_complete'] = (fun
         && str_contains($indexSource, "renderPage(Translator::instance()->translate('procurement.title'), \$content, true)")
         && str_contains($indexSource, "renderPage(Translator::instance()->translate('requisition.title'), \$content, true)");
 })();
+$checks['catalogue_alias_and_product_api_localization_are_present'] = (function () use ($translator, $srKeys, $enKeys, $indexSource): bool {
+    $required = ['catalog.alias.title', 'catalog.alias.help', 'catalog.alias.add', 'catalog.alias.remove', 'catalog.alias.empty', 'catalog.alias.notice.saved'];
+    foreach ($required as $key) { if (!isset($srKeys[$key], $enKeys[$key])) { return false; } }
+    $translator->useLocale('sr');
+    $sr = $translator->translate('catalog.alias.title') === 'Alternativni nazivi za pretragu'
+        && $translator->translate('catalog.alias.notice.saved') === 'Alternativni naziv je sačuvan.';
+    $translator->useLocale('en');
+    return $sr && $translator->translate('catalog.alias.title') === 'Alternative search names'
+        && $translator->translate('catalog.alias.notice.saved') === 'Alternative name saved.'
+        && str_contains($indexSource, "renderPage(Translator::instance()->translate('catalog.title'), \$content, true)")
+        && str_contains($indexSource, "if (\$path === '/api/requisition-products' && \$method === 'GET')")
+        && str_contains($indexSource, "Translator::instance()->translate('common.error.unauthenticated')");
+})();
 $checks['supplier_registry_values_are_marked_as_business_data'] = is_string($indexSource)
     && str_contains($indexSource, 'data-i18n-raw')
     && str_contains($indexSource, "\$data['Naziv']")
