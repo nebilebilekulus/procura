@@ -17,7 +17,7 @@ final class LoginThrottle
     {
         $key = Config::get('APP_KEY');
         if ($key === null || strlen($key) < 32 || str_contains($key, 'replace-with')) {
-            throw new \RuntimeException('Set a unique APP_KEY with at least 32 random characters.');
+            throw new CodedRuntimeException('common.error.generic', 'Set a unique APP_KEY with at least 32 random characters.');
         }
         return $key;
     }
