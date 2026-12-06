@@ -126,7 +126,7 @@ jobs:
           for bundle in database/manual-deploy/001*.sql; do
             name="$(basename "$bundle")"
             source="database/migrations/$name"
-            awk 'NR > 4 && !/^-- RECORD MIGRATION ONLY AFTER/ { print }' "$bundle" | sed '${/^$/d;}' > "$RUNNER_TEMP/manual-migration.sql"
+            awk 'NR > 4 { if (/^-- RECORD MIGRATION ONLY AFTER/) exit; print }' "$bundle" | sed '${/^$/d;}' > "$RUNNER_TEMP/manual-migration.sql"
             cmp "$source" "$RUNNER_TEMP/manual-migration.sql"
             expected="$(sha256sum "$source" | awk '{print $1}')"
             grep -F "VALUES ('$name', '$expected', UTC_TIMESTAMP());" "$bundle"
