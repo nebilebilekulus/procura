@@ -107,7 +107,7 @@ $runProcuraI18nHttpE2E = static function (
             'password' => $password,
         ], $cookie);
         if ($submitted['status'] !== 303 || $submitted['location'] !== '/select-organization') {
-            throw new RuntimeException('Language E2E login did not reach organization selection.');
+            throw new RuntimeException('Language E2E login did not reach organization selection: HTTP ' . $submitted['status'] . ', location=' . (string) $submitted['location'] . ', body=' . substr(strip_tags($submitted['body']), 0, 240));
         }
         $selection = $request('GET', '/select-organization', [], $cookie);
         if ($selection['status'] !== 200 || !str_contains($selection['body'], $membershipId)) {
