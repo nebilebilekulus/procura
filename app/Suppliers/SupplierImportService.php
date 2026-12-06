@@ -9,6 +9,7 @@ use Procura\Audit\AuditLogger;
 use Procura\Auth\Authorization;
 use Procura\Core\Database;
 use RuntimeException;
+use Procura\Core\CodedRuntimeException;
 use Throwable;
 
 /**
@@ -706,7 +707,7 @@ final class SupplierImportService
     private function authorize(string $membershipId, string $organizationId): void
     {
         if (!Authorization::allows($membershipId, $organizationId, 'supplier.manage')) {
-            throw new RuntimeException('You are not authorized to import suppliers.');
+            throw new CodedRuntimeException('common.error.forbidden', 'You are not authorized to import suppliers.');
         }
     }
 
