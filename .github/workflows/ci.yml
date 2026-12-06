@@ -72,6 +72,9 @@ jobs:
           mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password procura_test < database/seeds/0001_be_well_pilot.sql
           mysql --host=127.0.0.1 --port=3306 --user=procura --password=procura_test_password procura_test < database/seeds/0002_be_well_roles.sql
 
+      - name: Translation foundation checks
+        run: php tests/i18n.php
+
       - name: Security unit checks
         run: php tests/security.php
 
