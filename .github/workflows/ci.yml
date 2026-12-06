@@ -126,7 +126,7 @@ jobs:
           cd ..
           zip -qr procura-deploy-php85.zip procura
           unzip -t procura-deploy-php85.zip
-          if unzip -Z1 procura-deploy-php85.zip | grep -Eq '(^|/)\\.env          mkdir -p verify
+          if unzip -Z1 procura-deploy-php85.zip | grep -Eq '(^|/)\.env$'; then echo 'ERROR: deployment artifact contains a private .env file'; exit 1; fi
           unzip -q procura-deploy-php85.zip -d verify
           cd verify/procura
           php scripts/deployment-preflight.php --package-only
