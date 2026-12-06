@@ -55,6 +55,22 @@ $checks['invalid_locale_uses_system_default'] = (function () use ($translator): 
 $checks['number_formatting_uses_locale'] = str_contains($translator->formatNumber(1234.5, 1), ',');
 $checks['date_formatting_is_available'] = $translator->formatDate(new DateTimeImmutable('2026-12-06')) !== '';
 
+$checks['invalid_argument_is_presented_as_localized_validation'] = (function () use ($translator): bool {
+    $translator->useLocale('en');
+    return \Procura\Core\ErrorPresenter::message(new InvalidArgumentException('internal validation detail')) === 'Please check the entered information.';
+})();
+$checks['technical_exception_is_not_exposed'] = (function () use ($translator): bool {
+    $translator->useLocale('en');
+    $message = \Procura\Core\ErrorPresenter::message(new RuntimeException('SQLSTATE[HY000] private database detail'));
+    return $message === 'An error occurred. Please try again or contact an administrator.'
+        && !str_contains($message, 'SQLSTATE')
+        && !str_contains($message, 'private database detail');
+})();
+$checks['known_business_error_is_translated'] = (function () use ($translator): bool {
+    $translator->useLocale('en');
+    return \Procura\Core\ErrorPresenter::message(new InvalidArgumentException('Requisition unit must match the product base unit.'))
+        === 'The requisition unit must match the product base unit.';
+})();
 $failed = array_filter($checks, static fn (bool $passed): bool => !$passed);
 foreach ($checks as $name => $passed) {
     echo ($passed ? 'PASS ' : 'FAIL ') . $name . PHP_EOL;
