@@ -25,6 +25,7 @@ $checks['catalogue_import_screen_has_complete_translations'] = (function () use 
         ["Mapiranje reda je sačuvano; prethodno odobrenje je poništeno.", "import.notice.row_resolved"],
         ["Tačna verzija uvozne serije je odobrena.", "import.notice.batch_approved"],
         ["U katalog je upisano", "import.notice.products_applied"],
+        [" proizvoda.", "import.notice.products_applied_suffix"],
         ["Učitaj Excel katalog", "import.catalog.upload_title"],
         ["Prihvata se XLSX do 10 MB sa radnim listom ARTIKLI i očekivanim kolonama iz Be Well prototipa.", "import.catalog.upload_help"],
         ["Excel fajl (.xlsx)", "import.file.label"],
