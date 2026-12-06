@@ -17,11 +17,11 @@ final class Decimal
     public static function normalize(mixed $value): string
     {
         if (!is_string($value) && !is_int($value)) {
-            throw new InvalidArgumentException('Quantity must be a decimal string or number.');
+            throw new CodedInvalidArgumentException('common.error.quantity_numeric', 'Quantity must be a decimal string or number.');
         }
         $raw = trim((string) $value);
         if (!preg_match('/^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/D', $raw)) {
-            throw new InvalidArgumentException('Quantity must have at most 14 integer and 4 fractional digits.');
+            throw new CodedInvalidArgumentException('common.error.quantity_precision', 'Quantity must have at most 14 integer and 4 fractional digits.');
         }
         [$whole, $fraction] = array_pad(explode('.', $raw, 2), 2, '');
         return str_pad($whole, 14, '0', STR_PAD_LEFT)
@@ -65,7 +65,7 @@ final class Decimal
     {
         $sum = self::addDigits(self::normalize($left), self::normalize($right));
         if (strlen($sum) > self::MAX_DIGITS) {
-            throw new InvalidArgumentException('Resulting quantity exceeds DECIMAL(18,4).');
+            throw new CodedInvalidArgumentException('common.error.quantity_precision', 'Resulting quantity exceeds DECIMAL(18,4).');
         }
         return self::format(str_pad($sum, self::MAX_DIGITS, '0', STR_PAD_LEFT));
     }
@@ -75,7 +75,7 @@ final class Decimal
         $a = self::normalize($left);
         $b = self::normalize($right);
         if (strcmp($a, $b) < 0) {
-            throw new InvalidArgumentException('Quantity arithmetic would become negative.');
+            throw new CodedInvalidArgumentException('common.error.validation', 'Quantity arithmetic would become negative.');
         }
         return self::format(self::subtractDigits($a, $b));
     }
@@ -108,7 +108,7 @@ final class Decimal
     private static function assertScaled(string $value): void
     {
         if (!preg_match('/^\d{18}$/D', $value)) {
-            throw new InvalidArgumentException('Invalid scaled decimal value.');
+            throw new CodedInvalidArgumentException('common.error.validation', 'Invalid scaled decimal value.');
         }
     }
 }
