@@ -212,4 +212,5 @@ return [
     "auth.back_to_sign_in" => "Back to sign in",
     'common.error.invalid_language_title' => 'Invalid language',
     'common.error.invalid_language' => 'The selected language is not supported.',
+    'common.access_denied_title' => 'Access denied',
 ];
