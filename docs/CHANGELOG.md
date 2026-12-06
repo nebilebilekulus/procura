@@ -4,7 +4,7 @@ This file records material repository, release, product-scope and pilot mileston
 
 ## 2026-11-24 — PR #7 receiving and administration foundation (in progress)
 
-- **PR #7 opened as draft:** `[WIP] Receiving, admin and financial workflows`. Development is on `feature/receiving-admin-product-search`. The PR is still open and draft; none of this work is merged or released.
+- **PR #7 opened as draft (historical status on 2026-11-24):** `[WIP] Receiving, admin and financial workflows`. Development was on `feature/receiving-admin-product-search`. This describes the state at the date of this historical entry only; PR #7 was subsequently merged on 2026-11-29.
 - **Migration 0009 — receiving confirmation and product aliases** (`5d15349`): adds the organization-level communication-channel setting, delivery confirmation/notification fields and tenant-scoped `product_search_aliases`.
 - **Migration 0010 — delivery stock-entry state** (current PR head): replaces the superseded financial/integration migration with delivery stock-entry fields only. Supplier invoices, accounting postings, payments and integration schemas are excluded from this release; integrations remain future work.
 - **Schema integration checks:** current CI asserts that the deferred financial/integration tables are absent and validates the delivery stock-entry columns.
@@ -14,7 +14,7 @@ This file records material repository, release, product-scope and pilot mileston
 - **CI verification after the fixture correction:** run `45507344818` passed both PHP 8.4 and 8.5. The subsequent documentation commits `497731b` and `f16a3d7` also passed CI on both PHP versions (runs `45507684439` and `45507712176` respectively). Earlier failed runs remain in Actions history as debugging history; the latest branch head is green.
 - **Documentation expanded:** `docs/PRODUCT_SEARCH.md`, `docs/DELIVERY_CONFIRMATION.md`, `docs/ADMIN.md` and access-control documentation describe the current implemented scope. Removed README links to deferred financial/integration documents.
 - **Current implementation boundary:** product search, supplier resolution, organization membership administration, individual financial permission grants, delivery confirmation and delegated stock-entry completion are implemented and covered by current CI. Invoice capture, accounting postings, payments and connector API/adapters are not part of this release. Production acceptance and independent security review remain outstanding.
-- **Release state:** PR #7 remains draft. CI #207 passed on PHP 8.4 and 8.5, including migrations, integration tests and HTTP smoke checks; the PHP 8.5 deployment artifact was produced. CI success is not a production deployment or user acceptance. No production deployment is recorded for PR #7.
+- **Release state as of 2026-11-24:** PR #7 was still draft at that point. CI #207 passed on PHP 8.4 and 8.5, including migrations, integration tests and HTTP smoke checks; the PHP 8.5 deployment artifact was produced. CI success is not a production deployment or user acceptance. The PR was subsequently merged on 2026-11-29; production deployment/acceptance remains a separate status.
 
 ## 2026-11-23 — MVP scope decisions
 
