@@ -370,6 +370,7 @@ return [
     'import.notice.row_resolved' => "Mapiranje reda je sačuvano; prethodno odobrenje je poništeno.",
     'import.notice.batch_approved' => "Tačna verzija uvozne serije je odobrena.",
     'import.notice.products_applied' => "U katalog je upisano",
+    'import.notice.products_applied_suffix' => " proizvoda.",
     'import.catalog.upload_title' => "Učitaj Excel katalog",
     'import.catalog.upload_help' => "Prihvata se XLSX do 10 MB sa radnim listom ARTIKLI i očekivanim kolonama iz Be Well prototipa.",
     'import.file.label' => "Excel fajl (.xlsx)",
