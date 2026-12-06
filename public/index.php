@@ -152,7 +152,7 @@ if ($path === '/settings/language' && $method === 'POST') {
     }
     if (!Csrf::verify($_POST['_csrf'] ?? null)) {
         http_response_code(419);
-        renderPage('Istekla forma', '<p class="error">Forma je istekla. Osvežite stranicu.</p>');
+        renderPage(Translator::instance()->translate('common.form_expired'), '<p class="error">' . Html::escape(Translator::instance()->translate('common.form_expired_message')) . '</p>');
     }
     $language = trim((string) ($_POST['language_preference'] ?? ''));
     if ($language !== '' && !in_array($language, Translator::supportedLocales(), true)) {
@@ -173,7 +173,7 @@ if ($path === '/api/requisition-products' && $method === 'GET') {
     header('Content-Type: application/json; charset=utf-8');
     if (!isset($_SESSION['user_id'], $_SESSION['membership_id'], $_SESSION['organization_id'])) {
         http_response_code(401);
-        echo json_encode(['error' => 'Prijavite se da biste pretražili proizvode.'], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['code' => 'common.error.unauthenticated', 'error' => Translator::instance()->translate('common.error.unauthenticated')], JSON_UNESCAPED_UNICODE);
         exit;
     }
     $activeMemberships = (new AuthService())->activeMembershipsForUser((string) $_SESSION['user_id']);
@@ -187,7 +187,7 @@ if ($path === '/api/requisition-products' && $method === 'GET') {
     }
     if (!$active || !Authorization::allows((string) $_SESSION['membership_id'], (string) $_SESSION['organization_id'], 'requisition.create')) {
         http_response_code(403);
-        echo json_encode(['error' => 'Nemate dozvolu za pretragu proizvoda.'], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['code' => 'common.error.forbidden', 'error' => Translator::instance()->translate('common.error.forbidden')], JSON_UNESCAPED_UNICODE);
         exit;
     }
     $suggestions = (new ProductSearchService())->suggestForRequisition(
@@ -205,15 +205,15 @@ if ($path === '/login' && $method === 'GET') {
             : '/select-organization';
         redirectTo($destination);
     }
-    $error = isset($_GET['error']) ? '<p class="error">Prijava nije uspela. Proverite podatke ili pokušajte kasnije.</p>' : '';
-    renderPage('Prijava', $error . '
-        <h2>Prijava</h2>
-        <p>Pristup sistemu za upravljanje nabavkom.</p>
+    $error = isset($_GET['error']) ? '<p class="error">' . Html::escape(Translator::instance()->translate('auth.login_failed')) . '</p>' : '';
+    renderPage(Translator::instance()->translate('auth.login_title'), $error . '
+        <h2>' . Html::escape(Translator::instance()->translate('auth.login_title')) . '</h2>
+        <p>' . Html::escape(Translator::instance()->translate('auth.login_description')) . '</p>
         <form method="post" action="/login">
             <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
-            <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" maxlength="190" autocomplete="username" required></div>
-            <div class="field"><label for="password">Lozinka</label><input id="password" name="password" type="password" maxlength="4096" autocomplete="current-password" required></div>
-            <button type="submit">Prijavi se</button>
+            <div class="field"><label for="email">' . Html::escape(Translator::instance()->translate('common.email')) . '</label><input id="email" name="email" type="email" maxlength="190" autocomplete="username" required></div>
+            <div class="field"><label for="password">' . Html::escape(Translator::instance()->translate('common.password')) . '</label><input id="password" name="password" type="password" maxlength="4096" autocomplete="current-password" required></div>
+            <button type="submit">' . Html::escape(Translator::instance()->translate('auth.sign_in')) . '</button>
         </form><div class="muted">PROCURA · Be Well pilot</div>');
 }
 
@@ -275,13 +275,13 @@ if ($path === '/select-organization' && $method === 'GET') {
         $options .= '<option value="' . $id . '">' . $name . '</option>';
     }
 
-    renderPage('Izbor organizacije', '
-        <h2>Izaberite organizaciju</h2>
-        <p>Vaš nalog ima pristup više organizacija.</p>
+    renderPage(Translator::instance()->translate('auth.select_organization'), '
+        <h2>' . Html::escape(Translator::instance()->translate('auth.select_organization')) . '</h2>
+        <p>' . Html::escape(Translator::instance()->translate('auth.multiple_organizations')) . '</p>
         <form method="post" action="/select-organization">
             <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
-            <div class="field"><label for="membership">Organizacija</label><select id="membership" name="membership_id" required>' . $options . '</select></div>
-            <button type="submit">Nastavi</button>
+            <div class="field"><label for="membership">' . Html::escape(Translator::instance()->translate('common.organization')) . '</label><select id="membership" name="membership_id" required>' . $options . '</select></div>
+            <button type="submit">' . Html::escape(Translator::instance()->translate('common.continue')) . '</button>
         </form>');
 }
 
