@@ -39,56 +39,75 @@
 
 After migrations and seeds have been applied, create the first administrator using the CLI-only script documented in [Seed data](../database/seeds/README.md). Do not create an administrator by inserting a raw password hash manually.
 
-## PR #7 production release gate
+## Current production baseline — 2026-12-06
 
-PR #7 adds delivery confirmation, product aliases/search, procurement and organization administration, financial permission grants, location-scope changes and purchase-order cancellation. It includes database migrations through 0013 and must be deployed as a complete application increment, not by replacing `public/index.php` alone.
+### Release identity
 
-The PR #7 branch has a CI-built PHP 8.5 deployment artifact. Use the artifact from the latest successful CI run for the exact reviewed commit; do not use an older artifact or build from an unverified local checkout.
+- PR #12, titled **Draft: Octopus supplier registry import**, was merged to main on 2026-12-06.
+- Reviewed PR head: e.g. bbd3d187a344def7aca1bc6330c844ee515df872.
+- Merge commit deployed: e.g. e13880a281e8043b5b8bbacf9da35cd28f70b17b.
+- Exact merge-commit CI run: [#429](https://github.com/nebilebilekulus/procura/actions/runs/47592829179). Both PHP 8.4 and 8.5 quality jobs passed. The run completed PHP syntax checks, migrations, Be Well seed, security checks, MariaDB integration checks and HTTP smoke checks. The PHP 8.5 job built and uploaded the production deployment package.
+- The operator confirmed that the application files and database migrations were deployed to the Be Well production hosting on 2026-12-06.
+- The operator confirmed that migrations 0001–0018 are recorded in the production migration ledger. In particular, migrations 0015–0018 were applied and recorded. This is an operator-provided production record; this repository cannot independently inspect the live server or database.
+- The site experienced a temporary HTTP 503 during the deployment period and subsequently became available again. The available evidence does not establish its root cause; do not attribute it to a specific application or hosting fault without logs.
 
-### Pre-deployment
+### Changes included in this release
 
-- Confirm the approved PR head SHA and successful PHP 8.4 / PHP 8.5 CI checks.
-- Confirm the hosting runtime is PHP 8.5 and MariaDB is 10.11; verify the required PHP extensions from the Composer/PhpSpreadsheet deployment requirements.
-- Confirm the dedicated PROCURA document root and private application/configuration/storage paths. Never point PROCURA at the WordPress database or expose `.env`, `vendor`, source, import files or product-image storage publicly.
-- Preserve the existing production `.env` and `APP_KEY`; update only values that have been explicitly reviewed. Set `APP_DEBUG=false`, the correct `APP_URL`, production database credentials, `APP_TIMEZONE=Europe/Belgrade` and secure session cookies under HTTPS.
-- Take a database backup and separate copies of private uploaded/imported files. Verify the backup is non-empty and perform a restore rehearsal against an isolated database before the production change.
-- Record the currently deployed release/files and current database migration version. Keep the previous application package available for code rollback.
+- Supplier legal-registry fields: PIB, registration number, JBKJS, VAT status, customer/supplier classification.
+- Organization-scoped, staged XLSX supplier import with explicit matching/review, approval tied to the exact batch version and transactional apply.
+- Existing supplier IDs and product-supplier mappings are preserved by the import design; deactivation disables mappings rather than deleting them.
+- Migration 0017 grants catalog.manage to location-manager roles; this does not grant supplier.manage.
+- Migration 0018 adds delivery-receipt idempotency keys and request fingerprints.
+- Receiving retries with the same key and same payload return the existing delivery; changed payload under the same key is rejected.
+- Bounded transaction retries were added for retryable InnoDB deadlocks and lock-wait timeouts in requisition creation, purchase-order creation/confirmation/cancellation and delivery receiving.
+- Service-level destination-location authorization is enforced during receiving.
 
-### Deployment
+### Production database migration record
 
-1. Extract the approved PHP 8.5 artifact into a new release directory outside the public document root.
-2. Preserve the production `.env` and private storage; do not overwrite them with artifact/example files.
-3. Confirm required private storage directories exist and are writable by the PHP process, but are not web-accessible.
-4. Put the application into a short maintenance window or otherwise prevent writes while the schema and code are changed.
-5. Apply the reviewed pending migrations using the repository migration runner from the release root. Confirm the migration runner reports success through migration 0013; never rerun seed scripts against an existing production tenant unless a separately reviewed seed operation requires it.
-6. Switch the document root/release to the new version using the hosting provider's supported atomic method where available. Retain the previous release until acceptance is complete.
-7. Verify HTTPS, `/health`, login, organization selection, and authenticated access before reopening normal use.
+| Migration | Purpose |
+|---|---|
+| 0015 | Supplier legal-registry fields and indexes |
+| 0016 | Supplier import staging tables |
+| 0017 | Location-manager catalog.manage grant |
+| 0018 | Delivery idempotency key and payload fingerprint |
 
-### Post-deployment acceptance
+The operator reported all four migrations applied and recorded, with the production ledger at 0018. Existing production data and the migration ledger must be rechecked from a fresh backup before any later release. Migration files are immutable after application; corrections require a new forward migration.
 
-- Confirm existing users, memberships, roles, locations, suppliers, products, requisitions, purchase orders and delivery history remain present.
-- Confirm Procurement membership has the intended all-location scope; confirm assigned-location users cannot view or act outside their assigned locations.
-- Test requisition creation and visibility for both all-location and assigned-location memberships.
-- Test product search in Latin and Cyrillic and add/remove a product alias.
-- Test purchase-order draft creation, sending, partial receipt and full receipt.
-- Test cancellation permissions: creator can cancel own in-scope draft; ordinary users cannot cancel another user's draft or a sent order; Procurement/Finance/Admin with `purchase_order.cancel_any` can cancel an eligible draft/sent order within the same organization; any recorded receipt blocks cancellation.
-- Test delivery confirmation with notification attestation, delegated stock entry, and separate completion by another authorized member.
-- Test Admin membership creation/update, location-scope changes and individual financial permission grant/revoke.
-- Inspect audit records for the tested actions. Confirm there is no cross-organization access.
-- Obtain operational acceptance from designated users at Zvezdara, Voždovac and Zemun and record any defects before declaring the release accepted.
+**Hosting execution note:** the repository migration runner remains CLI-only. For the 2026-12-06 deployment, the operator applied the reviewed migration SQL through phpMyAdmin and recorded the corresponding migration checksums in schema_migrations. This records what was done for this release; it does not establish phpMyAdmin as a generally approved substitute for the migration runner. Any future manual execution must have a separately reviewed, exact migration procedure, checksum verification and a verified backup. Never replay an already-recorded migration.
+
+### Deployment and verification record
+
+- Application release: merge commit e13880a281e8043b5b8bbacf9da35cd28f70b17b.
+- CI: run #429 successful on PHP 8.4 and 8.5; PHP 8.5 package build/upload successful.
+- Production deployment date: 2026-12-06, operator-confirmed.
+- Production migration ledger: 0001–0018, operator-confirmed.
+- Production web availability: application returned to service after a temporary 503, as reported by the operator.
+- The application was used after deployment, including catalog product editing and a successful 249-product catalog import performed separately. The latter is an operator-reported data operation and is not the Octopus supplier import.
+- This record does not claim a completed restore rehearsal, independent security review, formal acceptance at all three locations, or live Octopus supplier import.
+
+### Next-release deployment checklist
+
+Before the next production release:
+
+1. Identify the exact reviewed merge commit and require a green CI run on that exact commit.
+2. Confirm the artifact contains the complete application and Composer dependencies; retain its checksum/manifest.
+3. Back up the dedicated PROCURA database and private storage; verify the backup is downloadable and non-empty.
+4. Record current production release identity and migration ledger before changes.
+5. Review only pending forward migrations; never edit or replay applied migrations.
+6. Preserve production .env, APP_KEY, private uploads and storage.
+7. Run deployment preflight for required files, Composer autoload and critical class loading. This is a mandatory tracked requirement in [Issue #14](https://github.com/nebilebilekulus/procura/issues/14); until implemented, perform and record the checks manually.
+8. Deploy the complete package, not a partial replacement of public/index.php.
+9. Run /health, login, organization selection and authenticated smoke checks.
+10. Verify catalog, supplier, requisition, purchase-order and receiving workflows affected by the release.
+11. Record release SHA, migration versions, operator, timestamp, test results and any rollback action.
 
 ### Rollback
 
-- If application behavior fails before normal writes resume, switch back to the retained previous code release and keep logs for diagnosis.
-- Do not assume code rollback reverses database migrations. Do not manually drop or reverse applied migrations.
-- If a migration or production write has changed data incompatibly, stop writes and use the verified backup/restore plan only after assessing data loss and obtaining explicit approval.
-- Record the failed release SHA, migration version, observed symptoms and recovery actions.
-
-The CI deployment artifact build/upload is not a production deployment. PR merge, production deployment and production acceptance are separate release decisions.
-
-## Current status
-
-The initial procurement worklist (PR #1) was merged to `main` and deployed to the Be Well pilot hosting on 2026-11-23 by replacing `public/index.php` only; the prior file was retained as `index.php.pre-PR1`. The production procurement page loaded successfully and the hold action changed the line state as expected. PR #2 (visible hold reasons and derived procurement lifecycle stages) is merged to `main` and passed CI on PHP 8.4 and 8.5, but is not yet deployed or functionally verified in production. PR #7 is CI-verified on PHP 8.4 and 8.5 but remains open and undeployed. Backup/restore rehearsal, production configuration review, independent security review and authenticated user acceptance at all three locations remain release gates.
+- Retain the previous complete application package and production configuration.
+- If application behavior fails before normal writes resume, switch back to the previous code release and retain logs.
+- Code rollback does not reverse database migrations. Do not manually drop or reverse applied migrations.
+- If schema or data changes are incompatible, stop writes and assess the verified backup/restore plan. Obtain explicit approval before restoring because restoration may discard writes made after the backup.
+- Record the failed release SHA, migration version, symptoms and recovery actions.
 
 ## Health checks
 
@@ -96,28 +115,11 @@ The initial procurement worklist (PR #1) was merged to `main` and deployed to th
 - /health does not connect to the database and reveals no infrastructure details.
 - Login requires migration 0002, a unique APP_KEY and the reviewed Be Well role seed.
 
+## Release-state definitions
 
-## PR #12 — supplier registry and location-manager catalog permissions
+- **Merged:** source changes are present on main.
+- **CI-verified:** the exact commit passed the documented automated checks.
+- **Deployed:** the operator confirms the release was installed on production.
+- **Production-accepted:** designated users have exercised the relevant workflows and the acceptance result is recorded.
 
-PR #12 (`feat/supplier-registry-octopus`) adds migrations 0015–0017 and the staged Octopus supplier import. It is a draft feature increment and is not merged or deployed. Do not apply these migrations or run the supplier import in production until the PR is reviewed, approved and a deployment path is confirmed.
-
-### Additional pre-deployment checks
-
-- Confirm the exact approved PR #12 head SHA and successful CI on that SHA (PHP 8.4 and PHP 8.5).
-- Export and verify a fresh backup of the dedicated PROCURA database and private import/storage files.
-- Inspect the production `schema_migrations` ledger; determine whether migrations 0015, 0016 or 0017 are already recorded. Never assume they are absent.
-- Review the existing supplier records and product-supplier mappings. Record baseline counts and preserve all existing supplier IDs and valid references.
-- Verify the source Octopus workbook and all ambiguous legal-identity matches. PIB `000000000`, name-only candidates and the two agricultural holding records with unusual PIB lengths require manual review.
-- Confirm the migration runner can be executed safely on the actual hosting account. The repository runner is CLI-only. If the cPanel account has no SSH or approved CLI execution facility, stop: do not substitute ad-hoc SQL pasted into phpMyAdmin. A separate reviewed and tested execution mechanism is required.
-- Confirm that the approved import workbook is no larger than 500 data rows per batch, or split it into separately reviewed batches.
-
-### Post-deployment verification
-
-- Confirm migrations 0015–0017 are recorded exactly once and the expected columns, staging tables and permission grant exist.
-- Confirm supplier count, supplier IDs and product-supplier mapping count/references match the pre-deployment baseline except for explicitly approved changes.
-- Confirm `catalog.manage` is present for the intended location-manager roles and `supplier.manage` has not been added to those roles by migration 0017.
-- Test product/category create, edit, category reassignment and deactivation using a location-manager account; test denial for supplier registry/import/mapping operations.
-- Run the Octopus import first against a disposable database. Verify match decisions, exclusions, approval/version checks, rollback behavior and preservation of existing mappings before considering a production batch.
-- Record the exact release SHA, applied migration versions, import batch identifier, operator, timestamp and acceptance outcome.
-
-No production deployment, production migration or live Octopus import is recorded for PR #12.
+Never infer a later state from an earlier one.
