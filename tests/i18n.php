@@ -344,6 +344,26 @@ $checks['purchase_order_translation_keys_and_screens_are_localized'] = (function
         && str_contains($indexSource, "renderPage(Translator::instance()->translate('po.title'), \$content, true)")
         && str_contains($indexSource, "renderPage(Translator::instance()->translate('po.new.title'), \$content, true)");
 })();
+$checks['delivery_procurement_and_requisition_translations_are_complete'] = (function () use ($translator, $srKeys, $enKeys, $indexSource): bool {
+    $required = [
+        'delivery.title', 'delivery.description', 'delivery.confirm.button', 'delivery.stock.confirmed',
+        'procurement.title', 'procurement.search.placeholder', 'procurement.status.ordered',
+        'procurement.hold.button', 'requisition.title', 'requisition.new.title',
+        'requisition.product.placeholder', 'requisition.submit', 'requisition.status.delivered',
+    ];
+    foreach ($required as $key) { if (!isset($srKeys[$key], $enKeys[$key])) { return false; } }
+    $translator->useLocale('sr');
+    $sr = $translator->translate('delivery.title') === 'Prijem robe'
+        && $translator->translate('procurement.title') === 'Nabavni pregled'
+        && $translator->translate('requisition.title') === 'Trebovanja';
+    $translator->useLocale('en');
+    return $sr && $translator->translate('delivery.title') === 'Goods receipt'
+        && $translator->translate('procurement.title') === 'Procurement overview'
+        && $translator->translate('requisition.title') === 'Requisitions'
+        && str_contains($indexSource, "renderPage(Translator::instance()->translate('delivery.title'), \$content, true)")
+        && str_contains($indexSource, "renderPage(Translator::instance()->translate('procurement.title'), \$content, true)")
+        && str_contains($indexSource, "renderPage(Translator::instance()->translate('requisition.title'), \$content, true)");
+})();
 $checks['supplier_registry_values_are_marked_as_business_data'] = is_string($indexSource)
     && str_contains($indexSource, 'data-i18n-raw')
     && str_contains($indexSource, "\$data['Naziv']")
