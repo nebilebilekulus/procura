@@ -390,7 +390,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
                 redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&applied=' . $count);
             }
         } catch (Throwable $exception) {
-            redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -413,7 +413,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
             );
             redirectTo('/catalog-import?batch=' . rawurlencode($batchId) . '&staged=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog-import?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/catalog-import?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -430,7 +430,7 @@ if (in_array($path, ['/catalog-import', '/catalog-import/upload', '/catalog-impo
             }
         }
         $notice = isset($_GET['staged']) ? '<p class="notice">Fajl je sačuvan u privremenu evidenciju. Aktivni šifarnik nije menjan.</p>' : '';
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         if (isset($_GET['resolved'])) { $notice = '<p class="notice">Mapiranje reda je sačuvano; prethodno odobrenje je poništeno.</p>'; }
         if (isset($_GET['approved'])) { $notice = '<p class="notice">Tačna verzija uvozne serije je odobrena.</p>'; }
         if (isset($_GET['applied'])) { $notice = '<p class="notice">U katalog je upisano ' . (int) $_GET['applied'] . ' proizvoda.</p>'; }
@@ -570,7 +570,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
             );
             redirectTo('/suppliers?saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/suppliers?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/suppliers?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
     if ($path === '/suppliers/map' && $method === 'POST') {
@@ -599,7 +599,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
             }
             redirectTo('/suppliers?mapped=1');
         } catch (Throwable $exception) {
-            redirectTo('/suppliers?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/suppliers?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
     if ($path === '/suppliers/mapping-deactivate' && $method === 'POST') {
@@ -609,7 +609,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
             );
             redirectTo('/suppliers?mapping_deactivated=1');
         } catch (Throwable $exception) {
-            redirectTo('/suppliers?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/suppliers?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
     if ($path === '/suppliers' && $method === 'GET') {
@@ -677,7 +677,7 @@ if (in_array($path, ['/suppliers', '/suppliers/save', '/suppliers/map', '/suppli
         $notice = isset($_GET['saved']) ? '<p class="notice">Dobavljač je dodat.</p>' : '';
         if (isset($_GET['mapped'])) { $notice = '<p class="notice">Veza proizvoda i dobavljača je sačuvana.</p>'; }
         if (isset($_GET['mapping_deactivated'])) { $notice = '<p class="notice">Veza je deaktivirana.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Dobavljači i veze proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/supplier-import">Uvoz dobavljača</a> · <a href="/catalog">Proizvodi</a> · <a href="/categories">Kategorije</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $supplierForm . $mappingForm .
             '<section class="panel"><h2>Aktivni dobavljači (' . count($supplierRows) . ')</h2><table><thead><tr><th>Naziv</th><th>PIB</th><th>Matični broj</th><th>JBKJS</th><th>Kontakt</th><th>Telefon</th><th>Email</th><th>Kupac</th><th>PDV</th><th>Valuta</th></tr></thead><tbody>' . ($supplierTable ?: '<tr><td colspan="10">Nema dobavljača.</td></tr>') . '</tbody></table></section>' .
             '<section class="panel"><h2>Veze proizvoda i dobavljača (' . count($mappings) . ')</h2><table><thead><tr><th>Proizvod</th><th>Dobavljač</th><th>Šifra dobavljača</th><th>Pakovanje</th><th>Preferirani</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . ($mappingTable ?: '<tr><td colspan="7">Nema veza.</td></tr>') . '</tbody></table></section>';
@@ -736,7 +736,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
             );
             redirectTo('/supplier-import?batch=' . rawurlencode($batchId) . '&staged=1');
         } catch (Throwable $exception) {
-            redirectTo('/supplier-import?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/supplier-import?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -751,7 +751,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
             );
             redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&resolved=1');
         } catch (Throwable $exception) {
-            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -764,7 +764,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
             );
             redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&approved=1');
         } catch (Throwable $exception) {
-            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -775,7 +775,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
             );
             redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&applied=' . $count);
         } catch (Throwable $exception) {
-            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/supplier-import?batch=' . rawurlencode((string) ($_POST['batch_id'] ?? '')) . '&error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -798,7 +798,7 @@ if (in_array($path, ['/supplier-import', '/supplier-import/upload', '/supplier-i
         if (isset($_GET['resolved'])) { $notice = '<p class="notice">Odluka za red je sačuvana; prethodno odobrenje je poništeno.</p>'; }
         if (isset($_GET['approved'])) { $notice = '<p class="notice">Tačna verzija uvozne serije je odobrena.</p>'; }
         if (isset($_GET['applied'])) { $notice = '<p class="notice">Izmenjeno ili dodato dobavljača: ' . (int) $_GET['applied'] . '.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
 
         $uploadForm = '<section class="panel"><h2>Učitaj Octopus registar dobavljača</h2>
             <p>Prihvata se XLSX do 10 MB. Potrebna su polja PIB, Matični broj, JBKJS, Naziv, Adresa, Telefon, Email, Kupac, Dobavljač, U sistemu PDV i Aktivan. Prvi radni list se koristi za uvoz.</p>
@@ -925,7 +925,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
             }
             redirectTo('/categories?saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/categories?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/categories?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
     if ($path === '/categories/deactivate' && $method === 'POST') {
@@ -933,7 +933,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
             $catalog->deactivateCategory($membershipId, $organizationId, (string) ($_POST['category_id'] ?? ''));
             redirectTo('/categories?deactivated=1');
         } catch (Throwable $exception) {
-            redirectTo('/categories?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/categories?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
     if ($path === '/categories' && $method === 'GET') {
@@ -980,7 +980,7 @@ if (in_array($path, ['/categories', '/categories/save', '/categories/deactivate'
         }
         $notice = isset($_GET['saved']) ? '<p class="notice">Kategorija je sačuvana.</p>' : '';
         if (isset($_GET['deactivated'])) { $notice = '<p class="notice">Kategorija je deaktivirana.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Šifarnik kategorija</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/catalog">Proizvodi</a> · <a href="/app">Kontrolna tabla</a></div></div>' . $notice . $form .
             '<section class="panel"><table><thead><tr><th>Kategorija</th><th>Nadređena</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . ($rows ?: '<tr><td colspan="4">Nema kategorija.</td></tr>') . '</tbody></table></section>';
         renderPage('Šifarnik kategorija', $content, true);
@@ -1099,7 +1099,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             );
             redirectTo('/catalog?saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/catalog?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1108,7 +1108,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             $catalog->deactivateProduct($membershipId, $organizationId, (string) ($_POST['product_id'] ?? ''));
             redirectTo('/catalog?deactivated=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/catalog?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1120,7 +1120,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             );
             redirectTo('/catalog?edit=' . rawurlencode($productId) . '&alias_saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1132,7 +1132,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
             );
             redirectTo('/catalog?edit=' . rawurlencode($productId) . '&alias_saved=1');
         } catch (Throwable $exception) {
-            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/catalog?edit=' . rawurlencode($productId) . '&error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1230,7 +1230,7 @@ if (in_array($path, ['/catalog', '/catalog/save', '/catalog/deactivate', '/catal
         if (isset($_GET['saved'])) { $notice = '<p class="notice">Promene su sačuvane.</p>'; }
         if (isset($_GET['deactivated'])) { $notice = '<p class="notice">Proizvod je deaktiviran. Istorija je sačuvana.</p>'; }
         if (isset($_GET['alias_saved'])) { $notice = '<p class="notice">Alternativni naziv je sačuvan.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
 
         $content = '<div class="toolbar"><div><h2>Šifarnik proizvoda</h2><p>Organizacija: <strong>' . Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a> · <form method="post" action="/logout" style="display:inline"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '"><button class="inline secondary" type="submit">Odjava</button></form></div></div>' . $notice . $editForm . $aliasManager .
             '<section class="panel"><div class="toolbar"><h2>Aktivni proizvodi (' . count($allProducts) . ')</h2><form method="get" action="/catalog" class="actions"><input name="q" placeholder="Pretraga: šifra, naziv, kategorija, barkod" value="' . Html::escape($search) . '" style="min-width:280px"><button class="inline secondary" type="submit">Pretraži</button>' . ($search !== '' ? '<a class="link" href="/catalog">Poništi</a>' : '') . '</form></div><table><thead><tr><th>Šifra</th><th>Proizvod</th><th>Kategorija</th><th>JM</th><th>Status</th><th>Akcije</th></tr></thead><tbody>' . $rows . '</tbody></table></section>' .
@@ -1277,7 +1277,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
             (new PurchaseOrderService())->cancel($membershipId, $organizationId, $purchaseOrderId);
             redirectTo('/purchase-orders?cancelled=1');
         } catch (Throwable $exception) {
-            redirectTo('/purchase-orders?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/purchase-orders?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1294,7 +1294,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
             (new PurchaseOrderService())->markOrdered($membershipId, $organizationId, $purchaseOrderId);
             redirectTo('/purchase-orders?ordered=1');
         } catch (Throwable $exception) {
-            redirectTo('/purchase-orders?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/purchase-orders?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1358,7 +1358,7 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
         }
         $notice = isset($_GET['ordered']) ? '<p class="notice">Slanje porudžbenice je evidentirano. Povezana trebovanja su ažurirana.</p>' : '';
         if (isset($_GET['cancelled'])) { $notice = '<p class="notice">Porudžbenica je otkazana. Raspoložive količine su oslobođene.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Porudžbenice</h2><p>Pregled nacrta, poslatih i primljenih porudžbenica.</p></div><div><a href="/deliveries">Prijem robe</a> · <a href="/purchase-orders">Porudžbenice</a> · <a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . ($cards !== '' ? $cards : '<section class="panel">Nema porudžbenica za lokacije kojima imate pristup.</section>');
         renderPage('Porudžbenice', $content, true);
@@ -1409,7 +1409,7 @@ if (in_array($path, ['/deliveries/confirm', '/deliveries/stock-entered'], true))
         );
         redirectTo('/deliveries?stock_entered=1');
     } catch (Throwable $exception) {
-        redirectTo('/deliveries?error=' . rawurlencode(ErrorPresenter::message($exception)));
+        redirectTo('/deliveries?error=' . rawurlencode(ErrorPresenter::code($exception)));
     }
 }
 
@@ -1510,7 +1510,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
             redirectTo('/deliveries?received=' . rawurlencode((string) ($result['delivery_number'] ?? $result['delivery_id'])) .
                 '&status=' . rawurlencode((string) $result['purchase_order_status']));
         } catch (Throwable $exception) {
-            redirectTo('/deliveries?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/deliveries?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1624,7 +1624,7 @@ if (in_array($path, ['/deliveries', '/deliveries/receive'], true)) {
             ' je evidentiran. Status porudžbenice: ' . Html::escape((string) ($_GET['status'] ?? '')) . '.</p>' : '';
         if (isset($_GET['confirmed'])) { $notice = '<p class="notice">Potvrda otpremnice je evidentirana.</p>'; }
         if (isset($_GET['stock_entered'])) { $notice = '<p class="notice">Robni unos je potvrđen.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Prijem robe</h2><p>Evidentiranje otpremnica i raspodele primljene robe po objektima.</p></div><div><a href="/purchase-orders">Porudžbenice</a> · <a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . ($canConfirm ? '<h2>Potvrda otpremnica / robni unos</h2>' . ($confirmationCards !== '' ? $confirmationCards : '<section class="panel">Nema otpremnica koje čekaju potvrdu ili završetak robnog unosa.</section>') : '') .
             ($canReceive ? ($orderCards !== '' ? $orderCards : '<section class="panel">Nema porudžbenica sa količinom koja čeka prijem.</section>') : '');
@@ -1725,7 +1725,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
             );
             redirectTo('/purchase-orders/new?created=' . rawurlencode($created['order_number']));
         } catch (Throwable $exception) {
-            redirectTo('/purchase-orders/new?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/purchase-orders/new?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1756,7 +1756,7 @@ if (in_array($path, ['/purchase-orders/new', '/purchase-orders/create'], true)) 
         }
         $notice = '';
         if (isset($_GET['created'])) { $notice = '<p class="notice">Nacrt porudžbenice ' . Html::escape((string) $_GET['created']) . ' je kreiran. Potrebe još nisu označene kao poručene.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Nova porudžbenica</h2><p>Izaberite dobavljača i stavke koje želite da objedinite u jednu porudžbenicu.</p></div><div><a href="/procurement">Nabavni pregled</a> · <a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . '<section class="panel"><form method="post" action="/purchase-orders/create"><input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
             '<div class="grid"><div class="field"><label for="supplier_id">Dobavljač</label><select id="supplier_id" name="supplier_id" required>' . $supplierOptions . '</select></div>' .
@@ -1812,7 +1812,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
             }
             redirectTo('/procurement?updated=1');
         } catch (Throwable $exception) {
-            redirectTo('/procurement?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/procurement?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -1993,7 +1993,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
         $options .= '<option value="' . Html::escape($value) . '"' . ($statusFilter === $value ? ' selected' : '') . '>' . Html::escape($label) . '</option>';
     }
     $notice = isset($_GET['updated']) ? '<p class="notice">Status stavke je ažuriran.</p>' : '';
-    if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+    if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
     $activeCount = count(array_filter($worklist, static fn(array $r): bool => $r['procurement_stage'] !== 'received'));
     $content = $notice . '<div class="toolbar"><div><h2>Nabavni pregled</h2><p>Objedinjene potrebe svih lokacija kojima imate pristup.</p></div><div><a href="/purchase-orders">Porudžbenice</a> · <a href="/purchase-orders/new">Nova porudžbenica</a> · <a href="/procurement/export" target="_blank">Izvezi spisak za nabavku</a> · <a href="/app">Kontrolna tabla</a> · <a href="/requisitions">Trebovanja</a></div></div>' .
         '<div class="grid"><section class="panel"><strong>' . $activeCount . '</strong><div class="muted">Aktivne stavke</div></section>' .
@@ -2067,7 +2067,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
             );
             redirectTo('/requisitions?created=' . rawurlencode($created['request_number']));
         } catch (Throwable $exception) {
-            redirectTo('/requisitions?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/requisitions?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -2162,7 +2162,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
         }
         $notice = '';
         if (isset($_GET['created'])) { $notice = '<p class="notice">Trebovanje ' . Html::escape((string) $_GET['created']) . ' je evidentirano.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Trebovanja</h2><p>Organizacija: <strong>' .
             Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . $form . '<h2>Pregled trebovanja</h2>' .
@@ -2275,7 +2275,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
             );
             redirectTo('/admin?updated=1');
         } catch (Throwable $exception) {
-            redirectTo('/admin?error=' . rawurlencode(ErrorPresenter::message($exception)));
+            redirectTo('/admin?error=' . rawurlencode(ErrorPresenter::code($exception)));
         }
     }
 
@@ -2389,7 +2389,7 @@ if (in_array($path, ['/admin', '/admin/users/create', '/admin/users/update', '/a
         if (isset($_GET['password_policy_updated'])) { $notice = '<p class="notice">Pravila lozinki su sačuvana.</p>'; }
         if (isset($_GET['password_updated'])) { $notice = '<p class="notice">Lozinka je promenjena. Korisnik koristi novu lozinku pri prijavi u sve organizacije.</p>'; }
         if (isset($_GET['default_language_updated'])) { $notice = '<p class="notice">Podrazumevani jezik organizacije je sačuvan.</p>'; }
-        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape((string) $_GET['error']) . '</p>'; }
+        if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         $minimumPasswordLength = (int) ($policy['minimum_length'] ?? 4);
         $complexityText = [];
         foreach ([['require_uppercase', 'veliko slovo'], ['require_lowercase', 'malo slovo'], ['require_number', 'cifru'], ['require_symbol', 'poseban znak']] as [$key, $label]) {
