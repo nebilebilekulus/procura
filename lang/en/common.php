@@ -187,7 +187,7 @@ return [
     "delivery_confirmation.error.delivery_not_found" => "The delivery note was not found in this organization.",
     "delivery_confirmation.error.already_confirmed" => "The delivery note has already been confirmed. Use the dedicated action to complete a delegated entry.",
     "delivery_confirmation.error.delegated_only" => "Only a delegated entry that has not yet been completed can be confirmed.",
-    "common.error.forbidden" => "You are not allowed to confirm the delivery note.",
+    "delivery_confirmation.error.forbidden" => "You are not allowed to confirm the delivery note.",
     "purchase_order.error.line_invalid" => "The purchase order line is invalid.",
     "purchase_order.error.allocation_invalid" => "The requisition allocation is invalid.",
     "delivery.error.line_invalid" => "The delivery line is invalid.",
