@@ -417,7 +417,7 @@ final class ErrorPresenter
             $exception->getMessage()
         ));
 
-        if ($exception instanceof CodedRuntimeException) {
+        if ($exception instanceof CodedRuntimeException || $exception instanceof CodedInvalidArgumentException) {
             $code = $exception->errorCode();
             return in_array($code, self::ALLOWED_CODES, true) ? $code : 'common.error.generic';
         }
