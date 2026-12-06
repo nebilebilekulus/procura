@@ -1737,14 +1737,14 @@ if (in_array($path, ['/purchase-orders', '/purchase-orders/mark-ordered', '/purc
             $status = (string) $order['status'];
             $action = '';
             if ($status === 'draft') {
-                $action = '<form method="post" action="/purchase-orders/mark-ordered" onsubmit="return confirm(\'Potvrdite da je porudžbenica poslata dobavljaču. Ova akcija menja status povezanih trebovanja.\')">' .
+                $action = '<form method="post" action="/purchase-orders/mark-ordered" onsubmit="return confirm(\'' . Html::escape(Translator::instance()->translate('po.confirm.send')) . '\')">' .
                     '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
                     '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
                     '<button class="inline" type="submit">Potvrdi slanje dobavljaču</button></form>';
             }
             if (in_array($status, ['draft', 'ordered'], true)
                 && (new PurchaseOrderService())->canCancel($membershipId, $organizationId, (string) $order['id'])) {
-                $action .= '<form method="post" action="/purchase-orders/cancel" onsubmit="return confirm(\'Otkazati porudžbenicu? Oslobođene količine biće vraćene u raspoloživo trebovanje.\')">' .
+                $action .= '<form method="post" action="/purchase-orders/cancel" onsubmit="return confirm(\'' . Html::escape(Translator::instance()->translate('po.confirm.cancel')) . '\')">' .
                     '<input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">' .
                     '<input type="hidden" name="purchase_order_id" value="' . Html::escape((string) $order['id']) . '">' .
                     '<button class="inline danger" type="submit">Otkaži porudžbenicu</button></form>';
