@@ -124,7 +124,7 @@ function translateUiMarkup(string $html): string
         "Primeni u aktivni katalog" => Html::escape($translator->translate("import.apply.button")),
         "Proizvodi" => Html::escape($translator->translate("dashboard.menu.products")),
         "Kategorije" => Html::escape($translator->translate("dashboard.menu.categories")),
-        "Dobavljači" => Html::escape($translator->translate("suppliers.title")),
+        "Dobavljači" => Html::escape($translator->translate("dashboard.menu.suppliers")),
         "Kontrolna tabla" => Html::escape($translator->translate("common.dashboard")),
         "Uvoz kataloga" => Html::escape($translator->translate("dashboard.menu.import")),
         "Kontrolna tabla" => Html::escape($translator->translate("common.dashboard")),
