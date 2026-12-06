@@ -12,3 +12,35 @@
 
 - `0014_organization_password_policy.sql` creates per-organization password policy settings. The default is a minimum of 4 characters and no added complexity requirements.
 - Review and apply this migration through the documented cPanel/database administration process for the dedicated PROCURA database. Back up first and verify the migration record; do not run it against production until the deployment step is deliberately scheduled.
+
+
+
+## Supplier registry and catalog permissions (PR #12)
+
+The following migrations are present on `feat/supplier-registry-octopus` and are not to be treated as applied to production merely because they exist in the repository:
+
+- `0015_supplier_legal_registry.sql` — adds supplier legal identity and classification fields (PIB, registration number, JBKJS, VAT registration, customer/supplier flags) and indexes.
+- `0016_supplier_import_staging.sql` — adds organization-scoped staging structures for reviewed supplier imports, including match-reason metadata.
+- `0017_location_manager_catalog_management.sql` — grants `catalog.manage` to existing `location_manager` roles across organizations. It does not grant `supplier.manage`.
+
+### Safe application requirements
+
+1. Confirm the target is the dedicated PROCURA database, never the WordPress database.
+2. Take a fresh database export and verify it is non-empty and downloadable. Prefer a restore rehearsal to an isolated database.
+3. Inspect the current `schema_migrations` ledger and confirm which migrations have already been applied. Do not infer schema state from the source files.
+4. Apply only pending migrations, in numeric order, using the repository migration runner and its checksum/ledger handling. Do not manually replay SQL from an already-recorded migration.
+5. Verify the migration ledger, expected columns/tables/indexes, and preservation of existing supplier IDs and `product_suppliers` rows.
+6. Record the exact release commit, migration versions, operator, date and result.
+
+Migration files are immutable after application. If an applied migration needs correction, add a new forward migration; never edit its historical file.
+
+### Hosting limitation
+
+The repository migration runner is CLI-only. A cPanel/phpMyAdmin-only deployment without SSH or another approved CLI execution path cannot safely be assumed to run it. Do not paste migration SQL manually into phpMyAdmin as a substitute for the runner unless a separately reviewed, checksum-safe web/hosting procedure is added and explicitly approved. Resolve the execution path before scheduling production deployment.
+
+
+## Receiving idempotency (PR #12 follow-up)
+
+- `0018_delivery_idempotency.sql` adds a nullable 64-character request key and payload fingerprint to deliveries, unique per organization, purchase order and receiving membership.
+- Existing delivery rows remain valid with NULL keys. New application receipts require a key.
+- The key is generated per receiving form and retained across a browser/network retry. It is not derived from the supplier's delivery-note number.

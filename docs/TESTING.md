@@ -59,6 +59,9 @@ substitute for using an isolated database.
 - Expand cross-tenant isolation tests to catalog, requisition, order and receiving queries.
 - Password setup/reset and administrator provisioning tests.
 - Duplicate requisition concurrency tests.
+- Purchase-order reservation concurrency: use two independent DB connections, hold the demand-row lock, commit a full reservation from one connection, and verify the waiting `createDraft()` rejects an additional allocation and leaves the cumulative reservation within requested quantity.
+- Concurrent order cancellation must re-evaluate other active reservations after acquiring the demand-row lock; a remaining order must keep the requisition in `ordered_pending_delivery`.
+- Concurrent receiving across different purchase orders must re-evaluate cumulative receipt totals after acquiring the demand-row lock so the final receipt closes the requisition.
 - Allocation and partial-receipt invariants.
 - Backup restore rehearsal.
 - Mobile browser acceptance test at each pilot location.
@@ -138,3 +141,54 @@ Passing these grant-management checks does not verify invoice, posting or paymen
 - Verify draft creator cancellation succeeds without purchase_order.manage, sent-order cancellation requires purchase_order.cancel_any, and partially/fully received orders remain blocked.
 - Verify cancellation permission is role-derived for Procurement, Finance and organization Admin, not inferred from hard-coded role names in application code.
 - Verify a member with `purchase_order.cancel_any` can cancel a sent order whose allocations include another active organization location outside that member's assigned-location scope; active membership and tenant isolation must still be enforced.
+
+
+
+## Supplier registry and Octopus import (PR #12)
+
+Run the integration suite against a disposable MariaDB database with migrations through 0017. Do not use the production database as a test fixture.
+
+Verify:
+- Migrations 0015 and 0016 create the supplier legal-identity fields, indexes and import staging structures without dropping or rewriting existing supplier/product-supplier data.
+- Migration 0017 grants `catalog.manage` to every existing `location_manager` role across organizations, without granting `supplier.manage`.
+- The seed grants the same catalog permission to newly seeded location-manager roles.
+- A location manager can create/update products, reassign a product category, create/update categories and deactivate products through authorized application paths.
+- A location manager cannot access supplier-registry administration, supplier import or product-supplier mapping mutations without `supplier.manage`.
+- XLSX staging accepts no more than 500 data rows (worksheet row 501 including the header) and rejects larger sheets clearly.
+- The two source rows not marked as suppliers are not automatically created as suppliers.
+- Matching prefers valid PIB, then registration number; name-only candidates and ambiguous/placeholder identifiers require explicit review.
+- PIB `000000000` is treated as a placeholder requiring manual review; zero-padded identifiers are normalized without silently changing legal identity.
+- Manual link/create/exclude decisions are validated and retained with the batch's match reason.
+- Approval applies only to the current batch version; changing a staged row invalidates stale approval.
+- Applying an approved batch is atomic; force a conflict and verify no partial supplier writes remain.
+- A matched supplier retains its original primary key and existing references.
+- Existing product-supplier mappings are not deleted by import or supplier deactivation.
+- Deactivation disables related mappings and clears preferred status; reactivation does not silently reactivate mappings.
+- A batch cannot be applied twice; cross-organization batch/supplier/product references are rejected.
+- Audit events and business changes commit or roll back together where the service defines them as one transaction.
+
+## PR #12 release evidence
+
+The recorded feature-branch head `b713766cb977269adc3672c6015a714b19963b95` passed the GitHub Actions CI runs on PHP 8.4 and PHP 8.5; latest recorded run: [47153103603](https://github.com/nebilebilekulus/procura/actions/runs/47153103603). Re-check CI against the exact head SHA before merge. CI does not replace production backup/restore rehearsal, migration execution, live data reconciliation or user acceptance.
+
+## Functional concurrency review (2026-12-04)
+
+Verified on the feature branch with two independent PHP processes and database connections:
+
+- Concurrent reservation: one transaction holds the requisition-item lock, another attempts a reservation, and the first commits the full quantity. The waiting reservation must reject the excess quantity.
+- Concurrent cancellation: while cancellation waits on the requisition-item lock, another sent purchase order is committed. Cancellation must preserve `ordered_pending_delivery` while that other sent allocation remains active.
+- Cancellation with a surviving draft: cancelling the last sent order returns demand to `requested`; a draft reservation does not count as a sent order. The draft can subsequently be marked ordered.
+- Concurrent receiving: while one receipt waits on the requisition-item lock, a receipt allocated to another purchase order is committed. The waiting receipt must see the committed allocation and close demand only when total received equals requested quantity.
+- Destination authorization: direct `receive()` calls must enforce access to every destination location, matching the receivable worklist filter; access to the physical receiving location alone is insufficient.
+
+The verified integration suite reported 136 passed and 0 failed on PHP 8.4 and PHP 8.5. This does not cover every possible deadlock ordering or client retry/idempotency scenario.
+
+
+## Idempotent receiving and transaction retry (migration 0018)
+
+- Apply migration 0018 only after verifying the isolated test schema and migration ledger.
+- Every receiving form submits a fresh 64-character random idempotency key. A browser/network retry of the same form must return the original delivery ID without creating a second delivery.
+- Reusing the same key with changed order, location, lines, quantities, allocations, delivery number, received-at value or note must be rejected.
+- Different forms/receipts use different keys; supplier delivery-note numbers are not assumed globally unique.
+- InnoDB deadlocks (1213 / SQLSTATE 40001) and lock-wait timeouts (1205) roll back and retry the entire transaction at most twice after the initial attempt. All other exceptions fail immediately.
+- Verify duplicate-key replay, changed-payload rejection, bounded retry classification and the two-process duplicate-requisition test against MariaDB.

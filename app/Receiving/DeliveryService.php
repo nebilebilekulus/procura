@@ -14,6 +14,8 @@ use Throwable;
 
 final class DeliveryService
 {
+    private int $deadlockRetryDepth = 0;
+
     /**
      * Record one supplier delivery note. Every received quantity is distributed
      * across the original demand allocations; no quantity can be received twice.
@@ -28,7 +30,8 @@ final class DeliveryService
         array $items,
         ?string $deliveryNumber = null,
         ?string $receivedAt = null,
-        ?string $note = null
+        ?string $note = null,
+        ?string $idempotencyKey = null
     ): array {
         if (!Authorization::allows($membershipId, $organizationId, 'delivery.receive')) {
             throw new RuntimeException('You are not authorized to receive deliveries.');
@@ -42,8 +45,23 @@ final class DeliveryService
         $deliveryNumber = self::nullableText($deliveryNumber, 100, 'Delivery number');
         $note = self::nullableText($note, 2000, 'Delivery note');
         $receivedAt = self::dateTime($receivedAt);
+        $idempotencyKey = trim((string) $idempotencyKey);
+        if (!preg_match('/^[a-f0-9]{64}$/', $idempotencyKey)) {
+            throw new InvalidArgumentException('A valid 64-character idempotency key is required for every delivery receipt.');
+        }
+        $fingerprint = hash('sha256', json_encode([
+            'purchase_order_id' => $purchaseOrderId,
+            'receiving_location_id' => $receivingLocationId,
+            'items' => $items,
+            'delivery_number' => $deliveryNumber,
+            'received_at' => $receivedAt,
+            'note' => $note,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 
         $db = Database::connection();
+        // Receiving recalculates cumulative receipt totals after locking demand
+        // rows; READ COMMITTED prevents a stale snapshot after waiting on another PO.
+        $db->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         $db->beginTransaction();
         try {
             $poQuery = $db->prepare(
@@ -52,19 +70,49 @@ final class DeliveryService
             );
             $poQuery->execute(['id' => $purchaseOrderId, 'org' => $organizationId]);
             $po = $poQuery->fetch(PDO::FETCH_ASSOC);
-            if (!$po || !in_array($po['status'], ['ordered', 'partially_received'], true)) {
+            if (!$po) {
+                throw new InvalidArgumentException('Purchase order was not found in this organization.');
+            }
+            $existingRequest = $db->prepare(
+                'SELECT id, delivery_number, request_fingerprint
+                 FROM deliveries
+                 WHERE organization_id = :org AND purchase_order_id = :po
+                   AND received_by_membership_id = :member AND idempotency_key = :key
+                 LIMIT 1'
+            );
+            $existingRequest->execute([
+                'org' => $organizationId, 'po' => $purchaseOrderId,
+                'member' => $membershipId, 'key' => $idempotencyKey,
+            ]);
+            $existingDelivery = $existingRequest->fetch(PDO::FETCH_ASSOC);
+            if ($existingDelivery) {
+                if (!hash_equals((string) $existingDelivery['request_fingerprint'], $fingerprint)) {
+                    throw new InvalidArgumentException('This idempotency key was already used with different delivery data.');
+                }
+                $statusQuery = $db->prepare('SELECT status FROM purchase_orders WHERE id = :po AND organization_id = :org');
+                $statusQuery->execute(['po' => $purchaseOrderId, 'org' => $organizationId]);
+                $currentPoStatus = (string) $statusQuery->fetchColumn();
+                $db->commit();
+                return [
+                    'delivery_id' => (string) $existingDelivery['id'],
+                    'delivery_number' => $existingDelivery['delivery_number'],
+                    'purchase_order_status' => $currentPoStatus,
+                    'idempotent_replay' => true,
+                ];
+            }
+            if (!in_array($po['status'], ['ordered', 'partially_received'], true)) {
                 throw new InvalidArgumentException('Only an ordered or partially received purchase order can be received.');
             }
 
             $deliveryId = self::uuid();
             $db->prepare(
                 'INSERT INTO deliveries
-                 (id, organization_id, purchase_order_id, delivery_number, received_at,
+                 (id, organization_id, purchase_order_id, delivery_number, idempotency_key, request_fingerprint, received_at,
                   received_at_location_id, received_by_membership_id, note, created_at)
-                 VALUES (:id, :org, :po, :number, :received_at, :location, :member, :note, UTC_TIMESTAMP())'
+                 VALUES (:id, :org, :po, :number, :idempotency_key, :fingerprint, :received_at, :location, :member, :note, UTC_TIMESTAMP())'
             )->execute([
                 'id' => $deliveryId, 'org' => $organizationId, 'po' => $purchaseOrderId,
-                'number' => $deliveryNumber, 'received_at' => $receivedAt ?? gmdate('Y-m-d H:i:s'),
+                'number' => $deliveryNumber, 'idempotency_key' => $idempotencyKey, 'fingerprint' => $fingerprint, 'received_at' => $receivedAt ?? gmdate('Y-m-d H:i:s'),
                 'location' => $receivingLocationId, 'member' => $membershipId, 'note' => $note,
             ]);
 
@@ -149,6 +197,12 @@ final class DeliveryService
                         || $demand['unit_id'] !== $unitId
                         || $demand['status'] !== 'ordered_pending_delivery') {
                         throw new InvalidArgumentException('Received quantity must map to an ordered requisition line with the same product and unit.');
+                    }
+                    // The receivable worklist hides orders unless every destination
+                    // is accessible. Enforce the same boundary in the service so a
+                    // direct call cannot bypass the worklist's location filtering.
+                    if (!Authorization::canAccessLocation($membershipId, $organizationId, (string) $demand['location_id'])) {
+                        throw new RuntimeException('You are not authorized for every destination location included in this delivery.');
                     }
 
                     $poAllocationQuery = $db->prepare(
@@ -278,6 +332,18 @@ final class DeliveryService
             return ['delivery_id' => $deliveryId, 'delivery_number' => $deliveryNumber, 'purchase_order_status' => $poStatus];
         } catch (Throwable $exception) {
             if ($db->inTransaction()) { $db->rollBack(); }
+            if (Database::isRetryableTransactionError($exception) && $this->deadlockRetryDepth < 2) {
+                $this->deadlockRetryDepth++;
+                Database::pauseBeforeTransactionRetry($this->deadlockRetryDepth);
+                try {
+                    return $this->receive(
+                        $membershipId, $organizationId, $purchaseOrderId, $receivingLocationId,
+                        $items, $deliveryNumber, $receivedAt, $note, $idempotencyKey
+                    );
+                } finally {
+                    $this->deadlockRetryDepth--;
+                }
+            }
             throw $exception;
         }
     }
