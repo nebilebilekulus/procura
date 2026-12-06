@@ -64,6 +64,72 @@ function translateUiMarkup(string $html): string
     }, $html) ?? $html;
     $replacements = [
         "Kontrolna tabla" => Html::escape($translator->translate("common.dashboard")),
+        "Nabavni pregled" => Html::escape($translator->translate("procurement.title")),
+        "Objedinjene potrebe svih lokacija kojima imate pristup." => Html::escape($translator->translate("procurement.description")),
+        "Porudžbenice" => Html::escape($translator->translate("procurement.link.orders")),
+        "Nova porudžbenica" => Html::escape($translator->translate("procurement.link.new_order")),
+        "Izvezi spisak za nabavku" => Html::escape($translator->translate("procurement.link.export")),
+        "Trebovanja" => Html::escape($translator->translate("procurement.link.requisitions")),
+        "Aktivne stavke" => Html::escape($translator->translate("procurement.active")),
+        "Za poručivanje" => Html::escape($translator->translate("procurement.requested")),
+        "U nacrtu" => Html::escape($translator->translate("procurement.draft")),
+        "Čeka isporuku" => Html::escape($translator->translate("procurement.awaiting")),
+        "Delimično primljeno" => Html::escape($translator->translate("procurement.partial")),
+        "Primljeno" => Html::escape($translator->translate("procurement.received")),
+        "Na čekanju" => Html::escape($translator->translate("procurement.hold")),
+        "Pretraga" => Html::escape($translator->translate("procurement.search.label")),
+        "Proizvod, šifra, objekat, trebovanje, dobavljač" => Html::escape($translator->translate("procurement.search.placeholder")),
+        "Status" => Html::escape($translator->translate("procurement.filter.status")),
+        "Filtriraj" => Html::escape($translator->translate("procurement.filter.button")),
+        "Poništi" => Html::escape($translator->translate("procurement.filter.reset")),
+        "Nema aktivnih potreba koje odgovaraju filterima." => Html::escape($translator->translate("procurement.empty")),
+        "Nema otvorenih stavki sa preostalom količinom." => Html::escape($translator->translate("procurement.empty_products")),
+        "Za poručivanje" => Html::escape($translator->translate("procurement.status.requested")),
+        "U nacrtu porudžbenice" => Html::escape($translator->translate("procurement.status.draft")),
+        "Poručeno – čeka isporuku" => Html::escape($translator->translate("procurement.status.ordered")),
+        "Delimično primljeno" => Html::escape($translator->translate("procurement.status.partial")),
+        "Primljeno" => Html::escape($translator->translate("procurement.status.received")),
+        "Na čekanju" => Html::escape($translator->translate("procurement.status.hold")),
+        "Sve aktivne potrebe" => Html::escape($translator->translate("procurement.status.all")),
+        "Razlog čekanja" => Html::escape($translator->translate("procurement.hold.reason")),
+        "Razlog čekanja" => Html::escape($translator->translate("procurement.hold.placeholder")),
+        "Stavi na čekanje" => Html::escape($translator->translate("procurement.hold.button")),
+        "Vrati u nabavku" => Html::escape($translator->translate("procurement.release.button")),
+        "Razlog:" => Html::escape($translator->translate("procurement.reason.label")),
+        "Ukupno traženo" => Html::escape($translator->translate("procurement.total_requested")),
+        "Objekat" => Html::escape($translator->translate("procurement.table.location")),
+        "Količina" => Html::escape($translator->translate("procurement.table.quantity")),
+        "Trebovanje" => Html::escape($translator->translate("procurement.table.requisition")),
+        "Status" => Html::escape($translator->translate("procurement.table.status")),
+        "Dobavljač" => Html::escape($translator->translate("procurement.table.supplier")),
+        "Nacrt / poručeno / primljeno" => Html::escape($translator->translate("procurement.table.quantities")),
+        "Akcija" => Html::escape($translator->translate("procurement.table.action")),
+        "Status stavke je ažuriran." => Html::escape($translator->translate("procurement.updated")),
+        "Trebovanja" => Html::escape($translator->translate("requisition.title")),
+        "Novo trebovanje" => Html::escape($translator->translate("requisition.new.title")),
+        "Pregled trebovanja" => Html::escape($translator->translate("requisition.overview")),
+        "Organizacija:" => Html::escape($translator->translate("requisition.organization")),
+        "Lokacija" => Html::escape($translator->translate("requisition.location")),
+        "Proizvod" => Html::escape($translator->translate("requisition.product")),
+        "Počnite da kucate naziv ili šifru…" => Html::escape($translator->translate("requisition.product.placeholder")),
+        "Unesite bar 2 slova i izaberite proizvod sa liste." => Html::escape($translator->translate("requisition.product.help")),
+        "Količina" => Html::escape($translator->translate("requisition.quantity")),
+        "Jedinica" => Html::escape($translator->translate("requisition.unit")),
+        "Napomena za stavku" => Html::escape($translator->translate("requisition.line_note")),
+        "Dodaj još jednu stavku" => Html::escape($translator->translate("requisition.add_line")),
+        "Napomena za celo trebovanje" => Html::escape($translator->translate("requisition.note")),
+        "Pošalji trebovanje" => Html::escape($translator->translate("requisition.submit")),
+        "Nema dostupne lokacije ili aktivnih proizvoda za unos trebovanja." => Html::escape($translator->translate("requisition.no_setup")),
+        "Proizvod" => Html::escape($translator->translate("requisition.table.product")),
+        "Količina" => Html::escape($translator->translate("requisition.table.quantity")),
+        "Status" => Html::escape($translator->translate("requisition.table.status")),
+        "Trebovano" => Html::escape($translator->translate("requisition.status.requested")),
+        "Poručeno – čeka isporuku" => Html::escape($translator->translate("requisition.status.ordered")),
+        "Na čekanju" => Html::escape($translator->translate("requisition.status.hold")),
+        "Isporučeno" => Html::escape($translator->translate("requisition.status.delivered")),
+        "Trebovanje" => Html::escape($translator->translate("requisition.created")),
+        "je evidentirano." => Html::escape($translator->translate("requisition.created_suffix")),
+        "Trenutno nema trebovanja za prikaz." => Html::escape($translator->translate("requisition.empty")),
         "Prijem robe" => Html::escape($translator->translate("delivery.title")),
         "Evidentiranje otpremnica i raspodele primljene robe po objektima." => Html::escape($translator->translate("delivery.description")),
         "Izaberite mesto prijema" => Html::escape($translator->translate("delivery.location.choose")),
@@ -2260,12 +2326,12 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
     }
 
     $labels = [
-        'requested' => 'Za poručivanje',
-        'draft' => 'U nacrtu porudžbenice',
-        'ordered_pending_delivery' => 'Poručeno · čeka isporuku',
-        'partially_received' => 'Delimično primljeno',
-        'received' => 'Primljeno',
-        'on_hold' => 'Na čekanju',
+        'requested' => Translator::instance()->translate('procurement.status.requested'),
+        'draft' => Translator::instance()->translate('procurement.status.draft'),
+        'ordered_pending_delivery' => Translator::instance()->translate('procurement.status.ordered'),
+        'partially_received' => Translator::instance()->translate('procurement.status.partial'),
+        'received' => Translator::instance()->translate('procurement.status.received'),
+        'on_hold' => Translator::instance()->translate('procurement.status.hold'),
     ];
     $requestedCount = count(array_filter($worklist, static fn(array $r): bool => $r['procurement_stage'] === 'requested'));
     $draftCount = count(array_filter($worklist, static fn(array $r): bool => $r['procurement_stage'] === 'draft'));
@@ -2278,14 +2344,14 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
         $product = $group['product'];
         $detailRows = '';
         foreach ($group['rows'] as $line) {
-            $detailRows .= '<tr><td>' . Html::escape((string) $line['location_name']) . '</td><td>' .
+            $detailRows .= '<tr><td>' . '<span data-i18n-raw>' . Html::escape((string) $line['location_name']) . '</span></td><td>' .
                 Html::escape(Decimal::formatLocalized((string) $line['requested_quantity'])) . ' ' . Html::escape((string) $line['unit_symbol']) .
-                '</td><td>' . Html::escape((string) $line['request_number']) . '<div class="muted">' . Html::escape((string) $line['requested_at']) . '</div></td><td><span class="status">' .
+                '</td><td>' . '<span data-i18n-raw>' . Html::escape((string) $line['request_number']) . '</span><div class="muted" data-i18n-raw>' . Html::escape((string) $line['requested_at']) . '</div></td><td><span class="status">' .
                 Html::escape($labels[(string) $line['procurement_stage']] ?? (string) $line['status']) . '</span>' .
                 ((string) $line['procurement_stage'] === 'on_hold' && trim((string) ($line['hold_note'] ?? '')) !== ''
-                    ? '<div class="muted">Razlog: ' . Html::escape((string) $line['hold_note']) . '</div>' : '') .
+                    ? '<div class="muted">Razlog: <span data-i18n-raw>' . Html::escape((string) $line['hold_note']) . '</span></div>' : '') .
                 '</td><td>' .
-                Html::escape((string) ($line['selected_supplier_name'] ?? ((string) ($line['supplier_selection_source'] ?? '') === 'ambiguous' ? 'Više povezanih dobavljača — potreban izbor' : 'Dobavljač nije povezan'))) . '</td><td>' .
+                '<span data-i18n-raw>' . Html::escape((string) ($line['selected_supplier_name'] ?? ((string) ($line['supplier_selection_source'] ?? '') === 'ambiguous' ? 'Više povezanih dobavljača — potreban izbor' : 'Dobavljač nije povezan'))) . '</span></td><td>' .
                 Html::escape(Decimal::formatLocalized((string) $line['draft_quantity'])) . ' / ' . Html::escape(Decimal::formatLocalized((string) $line['ordered_quantity'])) . ' / ' . Html::escape(Decimal::formatLocalized((string) $line['received_quantity'])) . ' ' .
                 Html::escape((string) $line['unit_symbol']) . '</td><td>';
             if ((string) $line['status'] === 'requested') {
@@ -2306,7 +2372,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
         }
         $total = (string) $group['total'];
         $cards .= '<section class="panel"><div class="toolbar"><div><strong>' .
-            Html::escape((string) $product['product_name']) . '</strong><div class="muted">' .
+            '<span data-i18n-raw>' . Html::escape((string) $product['product_name']) . '</span></strong><div class="muted" data-i18n-raw>' .
             Html::escape((string) ($product['sku'] ?? '')) . ' · ' . count($group['locations']) . ' lokacija · ' .
             count($group['rows']) . ' stavki</div></div><div><strong>' .
             Html::escape(Decimal::formatLocalized($total)) . ' ' .
@@ -2316,7 +2382,7 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
     }
 
     $statusOptions = [
-        'active' => 'Sve aktivne potrebe',
+        'active' => Translator::instance()->translate('procurement.status.all'),
         'requested' => 'Za poručivanje',
         'draft' => 'U nacrtu porudžbenice',
         'ordered_pending_delivery' => 'Poručeno – čeka isporuku',
@@ -2341,7 +2407,8 @@ if (in_array($path, ['/procurement', '/procurement/status', '/procurement/export
         '<section class="panel"><strong>' . $holdCount . '</strong><div class="muted">Na čekanju</div></section></div>' .
         '<section class="panel"><form method="get" action="/procurement" class="toolbar"><div class="field"><label for="q">Pretraga</label><input id="q" name="q" placeholder="Proizvod, šifra, objekat, trebovanje, dobavljač" value="' . Html::escape($search) . '"></div><div class="field"><label for="status">Status</label><select id="status" name="status">' . $options . '</select></div><button class="inline" type="submit">Filtriraj</button><a href="/procurement">Poništi</a></form></section>' .
         ($cards !== '' ? $cards : '<section class="panel"><p>Nema aktivnih potreba koje odgovaraju filterima.</p></section>');
-    renderPage('Nabavni pregled', $content, true);
+    $content = translateUiMarkup($content);
+    renderPage(Translator::instance()->translate('procurement.title'), $content, true);
 }
 
 // Requisition entry and location-scoped worklist.
@@ -2432,12 +2499,12 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
         $units = (new CatalogService())->listUnits();
         $unitOptions = '';
         foreach ($units as $unit) {
-            $unitOptions .= '<option value="' . Html::escape((string) $unit['id']) . '">' .
+            $unitOptions .= '<option data-i18n-raw value="' . Html::escape((string) $unit['id']) . '">' .
                 Html::escape((string) $unit['symbol']) . '</option>';
         }
-        $locationOptions = '<option value="">Izaberite lokaciju</option>';
+        $locationOptions = '<option value="">' . Html::escape(Translator::instance()->translate('requisition.location')) . '</option>';
         foreach ($locations as $location) {
-            $locationOptions .= '<option value="' . Html::escape((string) $location['id']) . '">' .
+            $locationOptions .= '<option data-i18n-raw value="' . Html::escape((string) $location['id']) . '">' .
                 Html::escape((string) $location['name']) . '</option>';
         }
 
@@ -2448,7 +2515,7 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
                 <input type="hidden" name="_csrf" value="' . Html::escape(Csrf::token()) . '">
                 <div class="field"><label for="location_id">Lokacija</label><select id="location_id" name="location_id" required>' . $locationOptions . '</select></div>
                 <div id="requisition-lines" data-no-results="' . Html::escape(Translator::instance()->translate('requisition.search.no_results')) . '" data-select-product="' . Html::escape(Translator::instance()->translate('requisition.search.select_product')) . '" data-remove-line="' . Html::escape(Translator::instance()->translate('requisition.form.remove_line')) . '"><div class="request-line">
-                    <div class="field"><label>Proizvod</label><div class="product-autocomplete"><input type="hidden" name="product_id[]" class="product-id"><input type="search" class="product-search" placeholder="Počnite da kucate naziv ili šifru…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" required><div class="product-suggestions" role="listbox" hidden></div></div><div class="muted">Unesite bar 2 slova i izaberite proizvod sa liste.</div></div>
+                    <div class="field"><label>Proizvod</label><div class="product-autocomplete"><input type="hidden" name="product_id[]" class="product-id"><input type="search" class="product-search" placeholder="' . Html::escape(Translator::instance()->translate('requisition.product.placeholder')) . '" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" required><div class="product-suggestions" role="listbox" hidden></div></div><div class="muted">Unesite bar 2 slova i izaberite proizvod sa liste.</div></div>
                     <div class="grid"><div class="field"><label>Količina</label><input name="quantity[]" type="number" min="0.0001" max="999999999999.9999" step="0.0001" inputmode="decimal" required></div>
                     <div class="field"><label>Jedinica</label><select name="unit_id[]" required>' . $unitOptions . '</select></div></div>
                     <div class="field"><label>Napomena za stavku</label><input name="line_note[]" maxlength="500"></div>
@@ -2487,23 +2554,24 @@ if (in_array($path, ['/requisitions', '/requisitions/create'], true)) {
             $head = $group['head'];
             $itemRows = '';
             foreach ($group['items'] as $item) {
-                $itemRows .= '<tr><td>' . Html::escape((string) $item['product_name']) . '</td><td>' .
+                $itemRows .= '<tr><td>' . '<span data-i18n-raw>' . Html::escape((string) $item['product_name']) . '</span></td><td>' .
                     Html::escape(Decimal::formatLocalized((string) $item['requested_quantity'])) . ' ' . Html::escape((string) $item['unit_symbol']) .
                     '</td><td><span class="status">' . Html::escape($statusLabels[(string) $item['status']] ?? (string) $item['status']) . '</span></td></tr>';
             }
-            $cards .= '<section class="panel"><div class="toolbar"><div><strong>' . Html::escape((string) $head['request_number']) .
-                '</strong><div class="muted">' . Html::escape((string) $head['location_name']) . ' · ' .
-                Html::escape((string) $head['requested_at']) . '</div></div></div><table><thead><tr><th>Proizvod</th><th>Količina</th><th>Status</th></tr></thead><tbody>' .
+            $cards .= '<section class="panel"><div class="toolbar"><div><strong>' . '<span data-i18n-raw>' . Html::escape((string) $head['request_number']) . '</span>' .
+                '</strong><div class="muted"><span data-i18n-raw>' . Html::escape((string) $head['location_name']) . ' · ' .
+                Html::escape((string) $head['requested_at']) . '</span> . '</div></div></div><table><thead><tr><th>Proizvod</th><th>Količina</th><th>Status</th></tr></thead><tbody>' .
                 $itemRows . '</tbody></table></section>';
         }
         $notice = '';
-        if (isset($_GET['created'])) { $notice = '<p class="notice">Trebovanje ' . Html::escape((string) $_GET['created']) . ' je evidentirano.</p>'; }
+        if (isset($_GET['created'])) { $notice = '<p class="notice">Trebovanje <span data-i18n-raw>' . Html::escape((string) $_GET['created']) . '</span> je evidentirano.</p>'; }
         if (isset($_GET['error'])) { $notice = '<p class="error">' . Html::escape(ErrorPresenter::messageForCode((string) $_GET['error'])) . '</p>'; }
         $content = '<div class="toolbar"><div><h2>Trebovanja</h2><p>Organizacija: <strong>' .
-            Html::escape((string) $_SESSION['organization_name']) . '</strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' .
+            '<span data-i18n-raw>' . Html::escape((string) $_SESSION['organization_name']) . '</span></strong></p></div><div><a href="/app">Kontrolna tabla</a></div></div>' .
             $notice . $form . '<h2>Pregled trebovanja</h2>' .
             ($cards !== '' ? $cards : '<section class="panel"><p>Trenutno nema trebovanja za prikaz.</p></section>');
-        renderPage('Trebovanja', $content, true);
+        $content = translateUiMarkup($content);
+        renderPage(Translator::instance()->translate('requisition.title'), $content, true);
     }
 }
 
