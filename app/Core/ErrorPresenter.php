@@ -210,6 +210,8 @@ final class ErrorPresenter
         'admin.error.permission_selection_invalid',
         'admin.error.password_rule_selection_invalid',
         'common.error.invalid_language',
+        'import.error.required_column',
+        'supplier_import.error.required_column',
     ];
 
     public static function code(Throwable $exception): string
