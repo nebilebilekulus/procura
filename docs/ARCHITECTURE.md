@@ -110,3 +110,17 @@ Supplier workbook imports use a staging-and-approval workflow. Matching uses val
 Existing supplier primary keys and foreign-key references must be preserved when a legal record is matched or corrected. Product-supplier mappings are independent business relationships: import must not delete them. Deactivation disables related mappings and preferred status without deleting the mapping rows; reactivation does not automatically reactivate those relationships.
 
 Supplier administration and import require `supplier.manage`. The `catalog.manage` permission granted to location managers is intentionally narrower and does not imply supplier administration.
+
+
+## Product–supplier relationship cardinality and invariants
+
+The product/supplier relationship is many-to-many and is represented by the organization-scoped `product_suppliers` mapping entity, not by a single supplier field on the product:
+
+- One product may have multiple active supplier mappings; one supplier may map to multiple products.
+- The same product/supplier pair must not have duplicate active mappings within an organization.
+- A product may have at most one active preferred supplier mapping at a time. Replacing the preferred supplier must be transactional and audited.
+- Mapping-specific attributes (for example supplier SKU/name, order unit, conversion, price or commercial terms where supported) belong to the mapping, not the product or supplier master record.
+- Deactivating one mapping must not delete other mappings or historical order/receipt references. Supplier deactivation disables related mappings without deleting their history; reactivation requires deliberate review rather than silently reactivating mappings.
+- Imports and cleanup operations must preserve supplier/product identifiers, valid foreign keys, product images and audit history.
+
+These are domain invariants. The completeness of the current manual supplier/mapping UI is tracked separately in [Supplier registry](SUPPLIER_REGISTRY.md) and Issue #18.

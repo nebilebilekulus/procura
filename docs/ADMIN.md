@@ -77,4 +77,4 @@ The permission is assigned by the role seed for new role setup and by migration 
 
 **Boundary:** `catalog.manage` is not `supplier.manage`. It does not authorize supplier registry maintenance, supplier import, or product-supplier mapping administration. Those operations continue to require the supplier-specific permission and their own server-side checks.
 
-This is documented as implemented and CI-verified on the PR #12 feature branch. It is not a statement that migration 0017 has been applied to production.
+This was implemented and CI-verified in PR #12, which merged on 2026-12-06. This is not evidence that migration 0017 has been applied to production; verify the live migration ledger and effective permission state separately.

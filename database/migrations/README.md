@@ -17,7 +17,7 @@
 
 ## Supplier registry and catalog permissions (PR #12)
 
-The following migrations are present on `feat/supplier-registry-octopus` and are not to be treated as applied to production merely because they exist in the repository:
+The following migrations are merged into `main` through PR #12. Merge status does not establish production application; inspect the live ledger and schema before deployment:
 
 - `0015_supplier_legal_registry.sql` — adds supplier legal identity and classification fields (PIB, registration number, JBKJS, VAT registration, customer/supplier flags) and indexes.
 - `0016_supplier_import_staging.sql` — adds organization-scoped staging structures for reviewed supplier imports, including match-reason metadata.
@@ -58,4 +58,12 @@ The repository migration runner is CLI-only. A cPanel/phpMyAdmin-only deployment
 
 For the current cPanel account without SSH/CLI access, reviewed manual bundles are stored in \`database/manual-deploy/\`. They mirror selected canonical migration files and record the canonical SHA-256 checksum in \`schema_migrations\` after the SQL statements succeed.
 
-Use only one file at a time, in numeric order, on staging first. Read \`database/manual-deploy/README.md\` before use. These bundles do not replace the CLI migration runner for environments where CLI access is available, and they must be regenerated and retested if a canonical migration changes.
+Use only approved pending migrations, one file at a time and in numeric order. The current cPanel account has no separate staging host; rehearse on an isolated disposable database where available. Read \`database/manual-deploy/README.md\` before use. These bundles do not replace the CLI migration runner for environments where CLI access is available, and they must be regenerated and retested if a canonical migration changes.
+
+
+## Production ledger status note (2026-12-06)
+
+- Migration `0019_language_preferences.sql` is already applied in production; multilingual functionality has been confirmed. **Never run 0019 again.**
+- Production application status of migrations 0015, 0016, 0017 and 0018 must be checked directly in the live `schema_migrations` ledger and against the actual schema. This repository does not assert that they are applied or pending.
+- PR #12 merged on 2026-12-06. This is a repository state, not evidence of production database migration or deployment.
+- The current hosting account has no SSH/CLI, terminal, cron or separate staging host. Do not write deployment instructions that assume those facilities exist.

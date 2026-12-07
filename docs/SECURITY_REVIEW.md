@@ -18,7 +18,7 @@
 1. **Decimal arithmetic:** replaced float/scaled-integer quantity arithmetic with a shared string-based exact DECIMAL(18,4) helper across requisitions, purchasing, receiving and procurement UI grouping. The helper rejects binary-float inputs and checks overflow. Boundary tests cover maximum values, addition, subtraction, comparison, overflow and excess precision. The change passed CI on PHP 8.4 and 8.5 (runs 101–104). Add boundary tests.
 2. **Receiving workflow acceptance:** run authenticated user-acceptance tests at each pilot location, including partial deliveries, split allocations, multiple delivery notes, and users with access to only a subset of locations.
 3. **Operational traceability:** add a delivery history screen/report so staff can retrieve prior delivery notes and discrepancies without relying only on audit records.
-4. **Production readiness:** complete the independent security review, backup/restore rehearsal, performance checks and deployment rehearsal. No production deployment has been performed.
+4. **Production readiness:** complete the independent security review, backup/restore rehearsal, performance checks and deployment rehearsal for the release under review. PR #1 was deployed to the pilot; this does not establish deployment or acceptance of later increments.
 
 A passing CI run confirms the tested code paths, not production readiness or real-world acceptance.
 
@@ -26,7 +26,7 @@ A passing CI run confirms the tested code paths, not production readiness or rea
 
 ## Supplier registry, XLSX import and catalog permission review — PR #12
 
-### Controls implemented on the feature branch
+### Controls implemented in PR #12 (merged 2026-12-06)
 
 - Supplier registry and import operations are protected by the supplier-specific `supplier.manage` permission; catalog management is not treated as supplier administration.
 - Import is staged and reviewed before apply. Matching reasons are retained; ambiguous/name-only and placeholder identifier cases require human resolution rather than an automatic legal-entity merge.
@@ -44,6 +44,11 @@ A passing CI run confirms the tested code paths, not production readiness or rea
 - Verify the live database backup can be restored before migration or import.
 - Review production storage, uploaded workbook retention and access controls; imported source files may contain business contact information.
 - Confirm production migration 0017 has been applied before relying on the manager permission grant.
-- Complete independent security review and production acceptance. No production deployment or live Octopus import is recorded for PR #12.
+- Complete independent security review and production acceptance. Production deployment, production migration state for 0015–0017 and live Octopus import status are not verified by this repository record.
 
 The CI success recorded for the feature branch is evidence only for the automated paths exercised by that run; it is not a substitute for the checks above.
+
+
+## Release documentation control
+
+Documentation synchronization is part of the release security/operational gate. Before deployment, confirm that migration instructions, data-preservation notes, permissions, known limitations and rollback guidance match the exact release. If deployment reveals a difference, record it immediately after deployment before closing the release. See [Release and documentation synchronization standard](RELEASE_DOCUMENTATION_STANDARD.md).

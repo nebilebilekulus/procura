@@ -110,7 +110,7 @@ The procurement worklist is a first-class operational screen, separate from the 
 - Consolidation is a presentation aid only. It does not merge or rewrite requisition lines; purchase-order allocations remain linked to each source demand line.
 - Organization-wide visibility is never inferred from the procurement role. The worklist is restricted to locations explicitly assigned to the current membership.
 
-The initial screen does not yet create purchase orders, choose/replace suppliers in bulk, compare supplier prices, or schedule delivery. Those actions belong to the next procurement workflow increment.
+The original requisition screen is not itself a bulk supplier-comparison or delivery-scheduling interface. The later purchase-order workflow is documented separately below; supplier price comparison, bulk supplier replacement and delivery scheduling remain outside the currently documented workflow.
 
 
 ## Procurement lifecycle display

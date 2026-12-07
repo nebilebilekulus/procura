@@ -54,13 +54,13 @@ A CI-built ZIP is not, by itself, proof that the release can run. Every release 
 
 ### Shared-hosting procedure (cPanel, without SSH/CLI)
 
-The current hosting workflow has no SSH, terminal or cron access. No separate staging environment is required. Use the exact CI artifact, the protected read-only browser preflight and a separately reviewed phpMyAdmin SQL bundle.
+The current hosting workflow has no SSH, terminal or cron access and there is no separate staging host. Use disposable isolated databases for testing where available; do not treat them as a deployed staging environment. Use the exact CI artifact, the protected read-only browser preflight and a separately reviewed migration procedure. A phpMyAdmin bundle is not permission to replay a migration.
 
 1. Confirm the approved PR head SHA and download the PHP 8.5 artifact from the successful CI run for that exact SHA. Verify the artifact SHA-256 digest recorded by GitHub.
 2. Before changing production, take and verify fresh backups of the dedicated PROCURA database and the complete private application/storage files. Preserve the current `.env`, `APP_KEY`, uploads, imports and product images.
 3. Extract the artifact to a new release directory outside the public document root. Copy the production `.env` and private storage data into that release; do not overwrite either with artifact/example files. Confirm the release configuration points to the dedicated PROCURA database, never the WordPress database.
-4. Confirm the production migration ledger contains migrations through `0018_delivery_idempotency.sql` and does not contain `0019_language_preferences.sql`. Inspect the two target tables and confirm the new columns do not already exist. If either check differs, stop and investigate; do not rerun the migration.
-5. Apply only `database/manual-deploy/0019_language_preferences.sql` through phpMyAdmin, against the dedicated PROCURA database. Run it once. Confirm both columns exist and the `schema_migrations` row contains the expected SHA-256 checksum. If any statement fails, stop; do not rerun blindly.
+4. Inspect the live production `schema_migrations` ledger and verify the expected schema objects. Migration `0019_language_preferences.sql` has already been applied and multilingual functionality confirmed; **do not run migration 0019 again**. If the ledger or schema does not match this known state, stop and reconcile before deployment.
+5. For migrations 0015–0018, do not assume production state from the repository or PR history. Check each migration in the live ledger and apply only a migration demonstrably pending, using the separately reviewed and approved procedure. Never replay an already-recorded migration. If no schema change is pending, do not import a SQL bundle.
 6. Run the protected browser preflight against the extracted release and production database before switching the live document root. The endpoint must execute the preflight script from the new release directory, use its copied production `.env`, require HTTPS and a fresh random `APP_DEPLOYMENT_PREFLIGHT_TOKEN` of at least 32 characters, and return success for the package manifest, Composer/application autoload and exact migration ledger. Do not expose the token in a URL or leave a public endpoint behind.
 7. In cPanel MultiPHP Manager, select PHP 8.5 for the PROCURA domain and click Apply. Recheck the selected version after database work.
 8. Switch the document root/release to the approved release (or use the hosting-supported controlled file replacement). Preserve the existing configuration and mutable storage. Keep the previous application release available for rollback.
@@ -73,7 +73,7 @@ The browser preflight is read-only: it never applies migrations or changes busin
 
 PR #7 adds delivery confirmation, product aliases/search, procurement and organization administration, financial permission grants, location-scope changes and purchase-order cancellation. It includes database migrations through 0013 and must be deployed as a complete application increment, not by replacing `public/index.php` alone.
 
-The PR #7 branch has a CI-built PHP 8.5 deployment artifact. Use the artifact from the latest successful CI run for the exact reviewed commit; do not use an older artifact or build from an unverified local checkout.
+PR #7 was merged on 2026-11-29. Use only a CI-built PHP 8.5 artifact for the exact approved release commit; do not infer production deployment or acceptance from the merge.
 
 ### Pre-deployment
 
@@ -118,7 +118,7 @@ The CI deployment artifact build/upload is not a production deployment. PR merge
 
 ## Current status
 
-The initial procurement worklist (PR #1) was merged to `main` and deployed to the Be Well pilot hosting on 2026-11-23 by replacing `public/index.php` only; the prior file was retained as `index.php.pre-PR1`. The production procurement page loaded successfully and the hold action changed the line state as expected. PR #2 (visible hold reasons and derived procurement lifecycle stages) is merged to `main` and passed CI on PHP 8.4 and 8.5, but is not yet deployed or functionally verified in production. PR #7 is CI-verified on PHP 8.4 and 8.5 but remains open and undeployed. Backup/restore rehearsal, production configuration review, independent security review and authenticated user acceptance at all three locations remain release gates.
+The initial procurement worklist (PR #1) was merged to `main` and deployed to the Be Well pilot hosting on 2026-11-23 by replacing `public/index.php` only; the prior file was retained as `index.php.pre-PR1`. The production procurement page loaded successfully and the hold action changed the line state as expected. PR #2 is merged and CI-verified; its production deployment/acceptance must be tracked independently. PR #7 was merged on 2026-11-29; its production deployment and functional acceptance are not established by merge status. PR #12 was merged on 2026-12-06; production supplier migration/deployment state is not confirmed here. PR #22 was merged on 2026-12-06; no cleanup execution is recorded. PR #24 remains a draft; CI #920 passed on its recorded head SHA. Backup/restore rehearsal, production configuration review, independent security review and authenticated user acceptance remain release gates where not already evidenced.
 
 ## Health checks
 
@@ -129,16 +129,16 @@ The initial procurement worklist (PR #1) was merged to `main` and deployed to th
 
 ## PR #12 — supplier registry and location-manager catalog permissions
 
-PR #12 (`feat/supplier-registry-octopus`) adds migrations 0015–0017 and the staged Octopus supplier import. It is a draft feature increment and is not merged or deployed. Do not apply these migrations or run the supplier import in production until the PR is reviewed, approved and a deployment path is confirmed.
+PR #12 (`feat/supplier-registry-octopus`) added migrations 0015–0017 and the staged Octopus supplier import and was merged on 2026-12-06. The merge does not prove those migrations were applied to production or that the supplier import was deployed/used. Inspect the live migration ledger before any schema action; do not infer pending status from this document.
 
 ### Additional pre-deployment checks
 
-- Confirm the exact approved PR #12 head SHA and successful CI on that SHA (PHP 8.4 and PHP 8.5).
+- Confirm the exact merged PR #12 commit SHA and successful CI evidence for that release commit (PHP 8.4 and PHP 8.5).
 - Export and verify a fresh backup of the dedicated PROCURA database and private import/storage files.
 - Inspect the production `schema_migrations` ledger; determine whether migrations 0015, 0016 or 0017 are already recorded. Never assume they are absent.
 - Review the existing supplier records and product-supplier mappings. Record baseline counts and preserve all existing supplier IDs and valid references.
 - Verify the source Octopus workbook and all ambiguous legal-identity matches. PIB `000000000`, name-only candidates and the two agricultural holding records with unusual PIB lengths require manual review.
-- Confirm the migration runner can be executed safely on the actual hosting account. The repository runner is CLI-only. If the cPanel account has no SSH or approved CLI execution facility, stop: do not substitute ad-hoc SQL pasted into phpMyAdmin. A separate reviewed and tested execution mechanism is required.
+- For the cPanel account without SSH/CLI, use only the reviewed `database/manual-deploy/` bundle for a migration proven pending in the live ledger. Verify the canonical checksum/ledger row and expected schema objects after each import. Do not paste ad-hoc SQL or replay an applied migration. Migration 0019 is already applied and must not be repeated.
 - Confirm that the approved import workbook is no larger than 500 data rows per batch, or split it into separately reviewed batches.
 
 ### Post-deployment verification
@@ -150,4 +150,9 @@ PR #12 (`feat/supplier-registry-octopus`) adds migrations 0015–0017 and the st
 - Run the Octopus import first against a disposable database. Verify match decisions, exclusions, approval/version checks, rollback behavior and preservation of existing mappings before considering a production batch.
 - Record the exact release SHA, applied migration versions, import batch identifier, operator, timestamp and acceptance outcome.
 
-No production deployment, production migration or live Octopus import is recorded for PR #12.
+Production deployment, production migration state for 0015–0017, and live Octopus import status are not verified by this repository record.
+
+
+## Documentation synchronization is a release gate
+
+Every version must have its change list and affected documentation synchronized before deployment. If deployment reveals a difference that could not be known beforehand, update the documentation immediately after deployment and before marking the release complete. Follow [Release and documentation synchronization standard](RELEASE_DOCUMENTATION_STANDARD.md). The release record must distinguish merge, CI, package verification, deployment, production verification and documentation verification.
